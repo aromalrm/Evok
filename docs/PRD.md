@@ -81,7 +81,7 @@ Gmail stays the source of truth; Postgres holds a working copy plus AI results.
 | Table | Key fields |
 |---|---|
 | `users` | id, email, name, tone_preference, created_at |
-| `accounts` | id, user_id, google_sub, refresh_token_enc, history_id, watch_expires_at |
+| `accounts` | id, user_id, google_sub, refresh_token_enc, history_id, watch_expires_at, backfill_completed_at |
 | `threads` | id, account_id, gmail_thread_id (unique per account), subject, last_message_at, state (inbox, done, later), snooze_until |
 | `messages` | id, account_id, thread_id, gmail_message_id (unique per account), from, to, cc, sent_at, body_text_enc, body_html_enc, search_tsv, labels, is_sent_by_user |
 | `annotations` | message_id, category, score, user_score_override, summary, due_date, needs_reply, model, prompt_version |
@@ -95,6 +95,11 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | Method and path | Purpose |
 |---|---|
 | `GET /api/health` | Server and database status |
+| `GET /api/auth/google/start` | Web: redirect to Google consent (state cookie) |
+| `GET /api/auth/google/callback` | Web: exchange code, create user/account, set session cookie |
+| `POST /api/auth/logout` | Clear the session |
+| `GET /api/me` | Signed-in user and backfill status |
+| `POST /api/sync/backfill` | Import one page of the 30-day backfill; client passes the cursor back until done |
 | `POST /api/auth/google` | Exchange Google auth code, return session |
 | `POST /api/webhooks/gmail` | Pub/Sub push; verify the signed token |
 | `GET /api/feed?cursor=` | Ranked inbox threads |
@@ -209,4 +214,7 @@ Create these accounts and keys before M1.
 | D5 | 2026-12-13 | Add `sender_stats` table for sender-history score adjustment. |
 | D6 | 2026-12-13 | A thread's ranking comes from its newest message's annotation. |
 | D7 | 2026-12-13 | Add `messages.account_id` so `gmail_message_id` can be unique per account. |
+| D9 | 2026-12-13 | Add `accounts.backfill_completed_at`; the backfill runs one page per request, driven by the client, so no request exceeds Vercel's time limit. |
+| D10 | 2026-12-13 | Sessions are signed JWTs (HS256, 30 days) in an httpOnly cookie on web; the same token works as a Bearer header for mobile later. |
+| D11 | 2026-12-13 | Row-level security is enabled on every table with no policies, so Supabase's public Data API can read nothing; only the server (table owner) has access. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |

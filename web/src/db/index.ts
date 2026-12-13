@@ -1,10 +1,12 @@
 import "server-only";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-type Db = ReturnType<typeof drizzle<typeof schema>>;
+/** Driver-agnostic database type (postgres.js in the app, PGlite in tests). */
+export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 let cached: Db | null = null;
 
@@ -15,7 +17,7 @@ export function getDb(): Db | null {
   if (!url) return null;
   // Supabase's transaction pooler (port 6543) does not support prepared statements.
   const client = postgres(url, { prepare: false, max: 1 });
-  cached = drizzle(client, { schema });
+  cached = drizzle(client, { schema }) as unknown as Db;
   return cached;
 }
 

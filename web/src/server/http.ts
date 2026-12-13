@@ -1,0 +1,48 @@
+import "server-only";
+import { getDb, type Db } from "@/db";
+import { getSession, type Session } from "./session";
+import { ConfigError } from "./env";
+import { GoogleAuthExpiredError } from "./google/oauth";
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(code);
+  }
+}
+
+export function jsonError(status: number, code: string): Response {
+  return Response.json({ error: code }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+export async function requireSession(request: Request): Promise<Session> {
+  const session = await getSession(request);
+  if (!session) throw new HttpError(401, "unauthenticated");
+  return session;
+}
+
+export function requireDb(): Db {
+  const db = getDb();
+  if (!db) throw new HttpError(503, "database_not_configured");
+  return db;
+}
+
+/** Wraps a route handler: maps known errors to JSON responses, never leaks details. */
+export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      if (err instanceof HttpError) return jsonError(err.status, err.code);
+      if (err instanceof GoogleAuthExpiredError) return jsonError(401, "google_reauth");
+      if (err instanceof ConfigError) {
+        console.error("server not configured:", err.message);
+        return jsonError(503, "server_not_configured");
+      }
+      console.error("unhandled route error", (err as Error)?.name, (err as Error)?.message?.slice(0, 200));
+      return jsonError(500, "internal_error");
+    }
+  };
+}
