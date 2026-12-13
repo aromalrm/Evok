@@ -26,6 +26,17 @@ export type TokenProvider = (forceRefresh?: boolean) => Promise<string>;
 
 export type GmailLabel = { id: string; name: string; type?: string };
 
+type HistoryMessageRef = { message?: { id: string; threadId: string } };
+export type GmailHistoryRecord = {
+  id: string;
+  messages?: { id: string; threadId: string }[];
+  messagesAdded?: HistoryMessageRef[];
+  messagesDeleted?: HistoryMessageRef[];
+  labelsAdded?: HistoryMessageRef[];
+  labelsRemoved?: HistoryMessageRef[];
+};
+export type GmailHistoryPage = { history?: GmailHistoryRecord[]; nextPageToken?: string; historyId: string };
+
 /** Gmail calls used by sync and triage actions. Sending arrives in M5. */
 export class GmailClient {
   constructor(
@@ -77,6 +88,16 @@ export class GmailClient {
 
   getThread(id: string) {
     return this.get<GmailThread>(`/threads/${encodeURIComponent(id)}`, { format: "full" });
+  }
+
+  /** Changes since `startHistoryId`. Throws GoogleApiError 404 when that id is too old. */
+  listHistory(startHistoryId: string, pageToken?: string) {
+    return this.get<GmailHistoryPage>("/history", { startHistoryId, pageToken, maxResults: "500" });
+  }
+
+  /** Starts (or renews) push notifications to a Pub/Sub topic. */
+  watch(topicName: string) {
+    return this.request<{ historyId: string; expiration: string }>("POST", "/watch", {}, { topicName });
   }
 
   modifyThread(id: string, change: { addLabelIds?: string[]; removeLabelIds?: string[] }) {

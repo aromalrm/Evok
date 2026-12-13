@@ -12,6 +12,7 @@ import {
   type QueuedAction,
 } from "@/lib/action-queue";
 import { formatSnooze, snoozeOptions } from "@/lib/snooze";
+import { mergeFeed } from "@/lib/merge-feed";
 
 export type Me = { user: { email: string; name: string | null }; account: { backfillCompletedAt: string | null } };
 
@@ -158,6 +159,29 @@ export function Triage({
     }
     void loadFeed(null);
   }, [loadFeed, hiddenIds]);
+
+  // Live updates: re-check the first page every 15 s and when the tab regains focus.
+  useEffect(() => {
+    const refresh = async () => {
+      if (!navigator.onLine || document.visibilityState !== "visible") return;
+      try {
+        const page = await api<FeedPage>("/api/feed");
+        const hidden = hiddenIds();
+        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        setItems((prev) => (prev ? mergeFeed(prev, fresh, page.nextCursor === null) : fresh));
+      } catch {
+        /* try again on the next tick */
+      }
+    };
+    const timer = setInterval(refresh, 15_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [hiddenIds]);
 
   useEffect(() => {
     if (items) prefetch(items);

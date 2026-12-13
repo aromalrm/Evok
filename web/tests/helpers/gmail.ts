@@ -1,4 +1,4 @@
-import type { GmailMessage, GmailThread } from "@/server/google/gmail";
+import type { GmailHistoryPage, GmailMessage, GmailThread } from "@/server/google/gmail";
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 
@@ -42,11 +42,18 @@ export function fakeMessage(opts: {
  */
 export function fakeGoogle(
   threads: GmailThread[],
-  opts: { pageSize?: number; historyId?: string; labels?: { id: string; name: string }[]; modifyStatus?: number } = {},
+  opts: {
+    pageSize?: number;
+    historyId?: string;
+    labels?: { id: string; name: string }[];
+    modifyStatus?: number;
+    history?: GmailHistoryPage[] | "expired";
+    watchExpiration?: number;
+  } = {},
 ) {
   const requests: { method: string; url: string; body?: unknown }[] = [];
   const labels = [...(opts.labels ?? [])];
-  const state = { modifyStatus: opts.modifyStatus ?? 200 };
+  const state = { modifyStatus: opts.modifyStatus ?? 200, history: opts.history ?? [], historyId: opts.historyId ?? "1000" };
   const pageSize = opts.pageSize ?? 2;
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -81,8 +88,17 @@ export function fakeGoogle(
       }
       return json(t);
     }
+    if (path === "/watch" && method === "POST") {
+      return json({ historyId: state.historyId, expiration: String(opts.watchExpiration ?? Date.UTC(2026, 11, 20)) });
+    }
     if (method !== "GET") return json({ error: "unexpected" }, 500);
-    if (path === "/profile") return json({ emailAddress: "me@example.com", historyId: opts.historyId ?? "1000" });
+    if (path === "/profile") return json({ emailAddress: "me@example.com", historyId: state.historyId });
+    if (path === "/history") {
+      if (state.history === "expired") return json({ error: { status: "NOT_FOUND" } }, 404);
+      const i = Number(url.searchParams.get("pageToken") ?? 0);
+      const page = state.history[i] ?? { historyId: state.historyId };
+      return json({ ...page, nextPageToken: i + 1 < state.history.length ? String(i + 1) : undefined });
+    }
     if (path === "/threads") {
       const start = Number(url.searchParams.get("pageToken") ?? 0);
       const slice = threads.slice(start, start + pageSize);

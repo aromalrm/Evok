@@ -5,6 +5,7 @@ import { gmailForAccount, MissingRefreshTokenError, upsertGoogleAccount } from "
 import { appUrl } from "@/server/env";
 import { exchangeCode, hasRequiredScopes, verifyIdToken } from "@/server/google/oauth";
 import { handle, requireDb } from "@/server/http";
+import { pubsubTopic, startWatch } from "@/server/sync/watch";
 import { createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/server/session";
 
 const OAUTH_STATE_COOKIE = "evok_oauth_state";
@@ -38,9 +39,21 @@ export const GET = handle(async (request: NextRequest) => {
     throw err;
   }
 
-  // Save the mailbox's historyId before backfilling so incremental sync (M3) misses nothing.
-  if (!result.account.historyId) {
-    const profile = await gmailForAccount(result.account).getProfile();
+  // PRD sync step 1: start the Gmail watch and save historyId before the backfill, so
+  // incremental sync misses nothing. A watch failure must not block sign-in: polling covers it.
+  const gmail = gmailForAccount(result.account);
+  let historyId = result.account.historyId;
+  const topic = pubsubTopic();
+  if (topic) {
+    try {
+      const watch = await startWatch(db, result.account, gmail, topic);
+      historyId ??= watch.historyId;
+    } catch (err) {
+      console.error("watch failed at sign-in", (err as Error)?.name);
+    }
+  }
+  if (!historyId) {
+    const profile = await gmail.getProfile();
     await db.update(accounts).set({ historyId: profile.historyId }).where(eq(accounts.id, result.account.id));
   }
 

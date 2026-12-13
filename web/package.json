@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "cron:dev": "node scripts/dev-cron.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

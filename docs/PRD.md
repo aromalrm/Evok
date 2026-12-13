@@ -111,6 +111,8 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `POST /api/drafts` | Generate a draft from points and thread |
 | `POST /api/drafts/{id}/send` | Send the user's approved text |
 | `POST /api/search` | Question to answer with sources |
+| `GET /api/cron/tick` | Every minute (cron secret): restore due snoozes, renew expiring watches, poll history for every account |
+| `GET /api/cron/renew-watch` | Daily (cron secret): renew all Gmail watches |
 | `DELETE /api/account` | Revoke Google access and erase data |
 
 ## Sync and AI pipelines
@@ -222,4 +224,8 @@ Create these accounts and keys before M1.
 | D13 | 2026-12-13 | "Later" uses a Gmail label named `Later` (an existing one is reused). Re-syncs keep a snoozed thread in Later even though Gmail shows it without INBOX. |
 | D14 | 2026-12-13 | Email HTML is sanitised on the server and shown in a sandboxed iframe (no scripts) whose CSP blocks remote images and fonts until the user taps "Show images". |
 | D15 | 2026-12-13 | "Clear all low priority" (`/actions/bulk`) moves to M4, since it needs scores. |
+| D16 | 2026-12-13 | No worker on Vercel: the Pub/Sub push handler runs the incremental sync inside the request and always acks; an every-minute tick (Cloud Scheduler, or Vercel Pro cron) restores snoozes, renews watches and polls `history.list`, so mail arrives even if a push is missed. `vercel.json` only holds the daily watch renewal (Hobby allows daily crons). |
+| D17 | 2026-12-13 | Pub/Sub push requests are verified by their Google-signed OIDC token: issuer, audience (`APP_URL/api/webhooks/gmail`) and the subscription's service-account email. |
+| D18 | 2026-12-13 | A 404 on `history.list` resets `history_id` and clears `backfill_completed_at`, so the app re-runs the 30-day import on next open. |
+| D19 | 2026-12-13 | The app refreshes the first feed page every 15 s and on focus; new threads slot in behind the current card. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |
