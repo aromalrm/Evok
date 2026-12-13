@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { getDb, type Db } from "@/db";
 import { getSession, type Session } from "./session";
 import { ConfigError } from "./env";
@@ -35,6 +36,7 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     try {
       return await fn(...args);
     } catch (err) {
+      unstable_rethrow(err); // let Next.js internal signals (e.g. "this route is dynamic") through
       if (err instanceof HttpError) return jsonError(err.status, err.code);
       if (err instanceof GoogleAuthExpiredError) return jsonError(401, "google_reauth");
       if (err instanceof ConfigError) {
