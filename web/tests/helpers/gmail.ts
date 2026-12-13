@@ -40,21 +40,48 @@ export function fakeMessage(opts: {
  * A fake Gmail + Google token endpoint behind `fetch`. Records every request so tests can
  * assert that nothing but reads happened (no send, archive or delete).
  */
-export function fakeGoogle(threads: GmailThread[], opts: { pageSize?: number; historyId?: string } = {}) {
-  const requests: { method: string; url: string }[] = [];
+export function fakeGoogle(
+  threads: GmailThread[],
+  opts: { pageSize?: number; historyId?: string; labels?: { id: string; name: string }[]; modifyStatus?: number } = {},
+) {
+  const requests: { method: string; url: string; body?: unknown }[] = [];
+  const labels = [...(opts.labels ?? [])];
+  const state = { modifyStatus: opts.modifyStatus ?? 200 };
   const pageSize = opts.pageSize ?? 2;
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = init?.method ?? "GET";
-    requests.push({ method, url: url.href });
+    const body = typeof init?.body === "string" && init.body.startsWith("{") ? JSON.parse(init.body) : undefined;
+    requests.push({ method, url: url.href, body });
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
     if (url.host === "oauth2.googleapis.com" && url.pathname === "/token") {
       return json({ access_token: "access-token", expires_in: 3600, scope: "", token_type: "Bearer" });
     }
-    if (url.host !== "gmail.googleapis.com" || method !== "GET") return json({ error: "unexpected" }, 500);
+    if (url.host !== "gmail.googleapis.com") return json({ error: "unexpected" }, 500);
     const path = url.pathname.replace("/gmail/v1/users/me", "");
+    if (path === "/labels" && method === "GET") return json({ labels });
+    if (path === "/labels" && method === "POST") {
+      const label = { id: `Label_${labels.length + 1}`, name: (body as { name: string }).name };
+      labels.push(label);
+      return json(label);
+    }
+    const modify = /^\/threads\/(.+)\/modify$/.exec(path);
+    if (modify && method === "POST") {
+      if (state.modifyStatus !== 200) return json({ error: { status: "ERR" } }, state.modifyStatus);
+      const t = threads.find((x) => x.id === decodeURIComponent(modify[1]));
+      if (!t) return json({ error: { status: "NOT_FOUND" } }, 404);
+      const change = body as { addLabelIds?: string[]; removeLabelIds?: string[] };
+      for (const m of t.messages ?? []) {
+        const set = new Set(m.labelIds ?? []);
+        change.removeLabelIds?.forEach((l) => set.delete(l));
+        change.addLabelIds?.forEach((l) => set.add(l));
+        m.labelIds = [...set];
+      }
+      return json(t);
+    }
+    if (method !== "GET") return json({ error: "unexpected" }, 500);
     if (path === "/profile") return json({ emailAddress: "me@example.com", historyId: opts.historyId ?? "1000" });
     if (path === "/threads") {
       const start = Number(url.searchParams.get("pageToken") ?? 0);
@@ -69,5 +96,5 @@ export function fakeGoogle(threads: GmailThread[], opts: { pageSize?: number; hi
     }
     return json({ error: "unexpected" }, 500);
   }) as typeof fetch;
-  return { fetch: fetchFn, requests };
+  return { fetch: fetchFn, requests, labels, state };
 }

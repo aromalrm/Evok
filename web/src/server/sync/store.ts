@@ -19,7 +19,12 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread): 
       })
       .onConflictDoUpdate({
         target: [threads.accountId, threads.gmailThreadId],
-        set: { subject: t.subject, lastMessageAt: t.lastMessageAt, state: t.state },
+        set: {
+          subject: t.subject,
+          lastMessageAt: t.lastMessageAt,
+          // A snoozed thread has no INBOX label in Gmail; keep it in "later" until it returns.
+          state: sql`case when ${threads.state} = 'later' and excluded.state = 'done' then 'later'::thread_state else excluded.state end`,
+        },
       })
       .returning({ id: threads.id });
 

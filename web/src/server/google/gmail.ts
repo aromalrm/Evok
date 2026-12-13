@@ -24,26 +24,43 @@ export type GmailThread = { id: string; historyId?: string; messages?: GmailMess
 /** Returns a valid access token; `forceRefresh` after a 401. */
 export type TokenProvider = (forceRefresh?: boolean) => Promise<string>;
 
-/** Read-only Gmail calls used by sync. Actions (archive, send) arrive in M2 and M5. */
+export type GmailLabel = { id: string; name: string; type?: string };
+
+/** Gmail calls used by sync and triage actions. Sending arrives in M5. */
 export class GmailClient {
   constructor(
     private token: TokenProvider,
     private opts: { fetch?: typeof fetch; sleep?: Sleep } = {},
   ) {}
 
-  private async get<T>(path: string, params: Record<string, string | undefined> = {}): Promise<T> {
+  private async request<T>(
+    method: "GET" | "POST",
+    path: string,
+    params: Record<string, string | undefined> = {},
+    body?: unknown,
+  ): Promise<T> {
     const qs = new URLSearchParams(
       Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined),
     );
     const url = `${BASE}${path}${qs.size ? `?${qs}` : ""}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token(attempt > 0);
-      const res = await fetchWithBackoff(url, { headers: { Authorization: `Bearer ${token}` } }, this.opts);
+      const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      const res = await fetchWithBackoff(
+        url,
+        { method, headers, body: body === undefined ? undefined : JSON.stringify(body) },
+        this.opts,
+      );
       if (res.status === 401 && attempt === 0) continue;
       if (!res.ok) throw await toGoogleError(res);
       return (await res.json()) as T;
     }
     throw new Error("unreachable");
+  }
+
+  private get<T>(path: string, params: Record<string, string | undefined> = {}): Promise<T> {
+    return this.request<T>("GET", path, params);
   }
 
   getProfile() {
@@ -60,5 +77,21 @@ export class GmailClient {
 
   getThread(id: string) {
     return this.get<GmailThread>(`/threads/${encodeURIComponent(id)}`, { format: "full" });
+  }
+
+  modifyThread(id: string, change: { addLabelIds?: string[]; removeLabelIds?: string[] }) {
+    return this.request<GmailThread>("POST", `/threads/${encodeURIComponent(id)}/modify`, {}, change);
+  }
+
+  async listLabels(): Promise<GmailLabel[]> {
+    return (await this.get<{ labels?: GmailLabel[] }>("/labels")).labels ?? [];
+  }
+
+  createLabel(name: string) {
+    return this.request<GmailLabel>("POST", "/labels", {}, {
+      name,
+      labelListVisibility: "labelShow",
+      messageListVisibility: "show",
+    });
   }
 }

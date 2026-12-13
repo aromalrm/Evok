@@ -1,16 +1,20 @@
 import "server-only";
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, or } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, messages, threads } from "@/db/schema";
+import { decrypt } from "./crypto";
+import { toPreview } from "./sanitize";
 import { parseAddress } from "./sync/parse";
 
 export type FeedItem = {
   id: string;
   subject: string | null;
   from: { name: string | null; email: string | null };
+  preview: string;
   lastMessageAt: string;
   messageCount: number;
   unread: boolean;
+  snoozeUntil: string | null;
 };
 
 export type FeedPage = { items: FeedItem[]; nextCursor: string | null };
@@ -30,7 +34,7 @@ function decodeCursor(cursor: string): { at: Date; id: string } | null {
 export async function getFeed(db: Db, userId: string, cursor: string | null, limit = 30): Promise<FeedPage> {
   const after = cursor ? decodeCursor(cursor) : null;
   const rows = await db
-    .select({ id: threads.id, subject: threads.subject, lastMessageAt: threads.lastMessageAt })
+    .select({ id: threads.id, subject: threads.subject, lastMessageAt: threads.lastMessageAt, snoozeUntil: threads.snoozeUntil })
     .from(threads)
     .innerJoin(accounts, eq(accounts.id, threads.accountId))
     .where(
@@ -49,6 +53,15 @@ export async function getFeed(db: Db, userId: string, cursor: string | null, lim
     .limit(limit + 1);
 
   const page = rows.slice(0, limit);
+  const items = await toFeedItems(db, page);
+
+  const last = page[page.length - 1];
+  return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.lastMessageAt, last.id) : null };
+}
+
+type ThreadRow = { id: string; subject: string | null; lastMessageAt: Date; snoozeUntil: Date | null };
+
+async function toFeedItems(db: Db, page: ThreadRow[]): Promise<FeedItem[]> {
   const ids = page.map((r) => r.id);
   const msgs = ids.length
     ? await db
@@ -57,6 +70,8 @@ export async function getFeed(db: Db, userId: string, cursor: string | null, lim
           from: messages.from,
           labels: messages.labels,
           isSentByUser: messages.isSentByUser,
+          bodyTextEnc: messages.bodyTextEnc,
+          bodyHtmlEnc: messages.bodyHtmlEnc,
         })
         .from(messages)
         .where(inArray(messages.threadId, ids))
@@ -66,19 +81,39 @@ export async function getFeed(db: Db, userId: string, cursor: string | null, lim
   const byThread = new Map<string, typeof msgs>();
   for (const m of msgs) byThread.set(m.threadId, [...(byThread.get(m.threadId) ?? []), m]);
 
-  const items = page.map((r): FeedItem => {
+  return page.map((r): FeedItem => {
     const list = byThread.get(r.id) ?? [];
     const sender = list.find((m) => !m.isSentByUser) ?? list[0];
+    let preview = "";
+    try {
+      preview = toPreview(
+        sender?.bodyTextEnc ? decrypt(sender.bodyTextEnc) : null,
+        sender?.bodyHtmlEnc ? decrypt(sender.bodyHtmlEnc) : null,
+      );
+    } catch {
+      preview = "";
+    }
     return {
       id: r.id,
       subject: r.subject,
       from: parseAddress(sender?.from ?? null),
+      preview,
       lastMessageAt: r.lastMessageAt.toISOString(),
       messageCount: list.length,
       unread: list.some((m) => m.labels.includes("UNREAD")),
+      snoozeUntil: r.snoozeUntil?.toISOString() ?? null,
     };
   });
+}
 
-  const last = page[page.length - 1];
-  return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.lastMessageAt, last.id) : null };
+/** Snoozed threads for one user, soonest first. */
+export async function getLaterList(db: Db, userId: string, limit = 200): Promise<FeedItem[]> {
+  const rows = await db
+    .select({ id: threads.id, subject: threads.subject, lastMessageAt: threads.lastMessageAt, snoozeUntil: threads.snoozeUntil })
+    .from(threads)
+    .innerJoin(accounts, eq(accounts.id, threads.accountId))
+    .where(and(eq(accounts.userId, userId), eq(threads.state, "later")))
+    .orderBy(asc(threads.snoozeUntil), desc(threads.lastMessageAt))
+    .limit(limit);
+  return toFeedItems(db, rows);
 }

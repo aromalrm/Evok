@@ -1,0 +1,719 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FeedItem, FeedPage } from "@/server/feed";
+import type { ThreadDetail } from "@/server/threads";
+import {
+  ActionQueue,
+  localStorageQueue,
+  newClientActionId,
+  sendResultFor,
+  UNDO_WINDOW_MS,
+  type QueuedAction,
+} from "@/lib/action-queue";
+import { formatSnooze, snoozeOptions } from "@/lib/snooze";
+
+export type Me = { user: { email: string; name: string | null }; account: { backfillCompletedAt: string | null } };
+
+const FEED_CACHE = "evok:feed";
+const LOCAL_KEYS = [FEED_CACHE, "evok:outbox"];
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) {
+    super(code);
+  }
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { cache: "no-store", ...init });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, body.error ?? "error");
+  }
+  return (await res.json()) as T;
+}
+
+export function clearLocalData() {
+  for (const key of LOCAL_KEYS) localStorage.removeItem(key);
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function senderName(item: Pick<FeedItem, "from">): string {
+  return item.from.name ?? item.from.email ?? "Unknown sender";
+}
+
+type Toast = { id: string; text: string; item: FeedItem; clientActionId: string; from: "inbox" | "later" };
+
+export function Triage({
+  me,
+  onSignOut,
+  onError,
+  onReauth,
+}: {
+  me: Me;
+  onSignOut: () => void;
+  onError: (e: unknown) => void;
+  onReauth: () => void;
+}) {
+  const [tab, setTab] = useState<"inbox" | "later">("inbox");
+  const [items, setItems] = useState<FeedItem[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [later, setLater] = useState<FeedItem[] | null>(null);
+  const [picker, setPicker] = useState<FeedItem | null>(null);
+  const [openThread, setOpenThread] = useState<FeedItem | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [threadCache] = useState(() => new Map<string, ThreadDetail>());
+  // Threads snoozed on this device whose action may not have reached the server yet.
+  const [localLater] = useState(() => new Map<string, FeedItem>());
+  const loadingMore = useRef(false);
+
+  // --- outbox ---------------------------------------------------------------
+  const queue = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    return new ActionQueue(
+      localStorageQueue(),
+      async (a: QueuedAction) =>
+        sendResultFor(
+          await fetch("/api/actions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ clientActionId: a.clientActionId, threadId: a.threadId, type: a.type, snoozeUntil: a.snoozeUntil }),
+          }),
+        ),
+      Date.now,
+      { onReauth },
+    );
+  }, [onReauth]);
+
+  useEffect(() => {
+    if (!queue) return;
+    const tick = () => {
+      if (navigator.onLine) void queue.flush().then(() => setPendingCount(queue.pending().length));
+      else setPendingCount(queue.pending().length);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    window.addEventListener("online", tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", tick);
+    };
+  }, [queue]);
+
+  /** Threads with an unsent done/later action stay hidden even if the server still lists them. */
+  const hiddenIds = useCallback(() => {
+    const hidden = new Set<string>();
+    for (const a of queue?.pending() ?? []) {
+      if (a.type === "undo") hidden.delete(a.threadId);
+      else hidden.add(a.threadId);
+    }
+    return hidden;
+  }, [queue]);
+
+  // --- loading ----------------------------------------------------------------
+  const prefetch = useCallback((list: FeedItem[]) => {
+    for (const item of list.slice(0, 3)) {
+      if (threadCache.has(item.id)) continue;
+      api<ThreadDetail>(`/api/threads/${item.id}`)
+        .then((t) => threadCache.set(item.id, t))
+        .catch(() => {});
+    }
+  }, [threadCache]);
+
+  const loadFeed = useCallback(
+    async (after: string | null) => {
+      try {
+        const page = await api<FeedPage>(`/api/feed${after ? `?cursor=${encodeURIComponent(after)}` : ""}`);
+        const hidden = hiddenIds();
+        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        setItems((prev) => {
+          const next = after && prev ? [...prev, ...fresh.filter((f) => !prev.some((p) => p.id === f.id))] : fresh;
+          if (!after) localStorage.setItem(FEED_CACHE, JSON.stringify(next.slice(0, 50)));
+          return next;
+        });
+        setCursor(page.nextCursor);
+      } catch (err) {
+        if (!navigator.onLine) return; // keep showing the cache
+        onError(err);
+      }
+    },
+    [hiddenIds, onError],
+  );
+
+  useEffect(() => {
+    // Cached cards first (no spinner), then refresh from the server.
+    try {
+      const cached = JSON.parse(localStorage.getItem(FEED_CACHE) ?? "null") as FeedItem[] | null;
+      const hidden = hiddenIds();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from the local cache once
+      if (cached) setItems(cached.filter((i) => !hidden.has(i.id)));
+    } catch {
+      /* ignore a corrupt cache */
+    }
+    void loadFeed(null);
+  }, [loadFeed, hiddenIds]);
+
+  useEffect(() => {
+    if (items) prefetch(items);
+    if (items && cursor && items.length < 5 && !loadingMore.current) {
+      loadingMore.current = true;
+      void loadFeed(cursor).finally(() => (loadingMore.current = false));
+    }
+  }, [items, cursor, prefetch, loadFeed]);
+
+  useEffect(() => {
+    if (tab !== "later") return;
+    api<{ items: FeedItem[] }>("/api/later")
+      .then((r) => {
+        const pending = queue?.pending() ?? [];
+        const fromServer = r.items.filter((i) => !pending.some((a) => a.threadId === i.id && a.type !== "later"));
+        const local = [...localLater.values()].filter((i) => !fromServer.some((s) => s.id === i.id));
+        setLater([...fromServer, ...local]);
+      })
+      .catch((err) => (navigator.onLine ? onError(err) : undefined));
+  }, [tab, queue, onError, localLater]);
+
+  // --- actions ------------------------------------------------------------------
+  const showToast = useCallback((t: Omit<Toast, "id">) => {
+    const id = newClientActionId();
+    setToast({ ...t, id });
+    setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), UNDO_WINDOW_MS);
+  }, []);
+
+  const removeFromInbox = (id: string) => setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev);
+
+  const markDone = useCallback(
+    (item: FeedItem) => {
+      if (!queue) return;
+      const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
+      removeFromInbox(item.id);
+      setOpenThread(null);
+      showToast({ text: "Done", item, clientActionId: a.clientActionId, from: "inbox" });
+    },
+    [queue, showToast],
+  );
+
+  const snooze = useCallback(
+    (item: FeedItem, until: Date) => {
+      if (!queue) return;
+      const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later", snoozeUntil: until.toISOString() });
+      removeFromInbox(item.id);
+      const snoozed = { ...item, snoozeUntil: until.toISOString() };
+      localLater.set(item.id, snoozed);
+      setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
+      setPicker(null);
+      setOpenThread(null);
+      showToast({ text: `Snoozed until ${formatSnooze(until)}`, item, clientActionId: a.clientActionId, from: "inbox" });
+    },
+    [queue, showToast, localLater],
+  );
+
+  const moveToInbox = useCallback(
+    (item: FeedItem) => {
+      if (!queue) return;
+      queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
+      localLater.delete(item.id);
+      setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
+      setItems((prev) => (prev ? [{ ...item, snoozeUntil: null }, ...prev] : prev));
+    },
+    [queue, localLater],
+  );
+
+  const undo = useCallback(() => {
+    if (!toast || !queue) return;
+    // Not sent yet: just drop it. Already sent: send an undo.
+    if (!queue.cancel(toast.clientActionId)) {
+      queue.enqueue({ clientActionId: newClientActionId(), threadId: toast.item.id, type: "undo" }, 0);
+    }
+    localLater.delete(toast.item.id);
+    setLater((prev) => prev?.filter((i) => i.id !== toast.item.id) ?? prev);
+    setItems((prev) => (prev ? [toast.item, ...prev.filter((i) => i.id !== toast.item.id)] : prev));
+    setToast(null);
+  }, [toast, queue, localLater]);
+
+  // --- keyboard -----------------------------------------------------------------
+  const top = items?.[0] ?? null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") {
+        setPicker(null);
+        setOpenThread(null);
+        return;
+      }
+      if (e.key === "z" || e.key === "u") return void undo();
+      if (picker || tab !== "inbox") return;
+      const current = openThread ?? top;
+      if (!current) return;
+      if (e.key === "ArrowRight" || e.key === "e") markDone(current);
+      else if (e.key === "ArrowLeft" || e.key === "l") setPicker(current);
+      else if ((e.key === "Enter" || e.key === "o") && !openThread) setOpenThread(current);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [top, openThread, picker, tab, markDone, undo]);
+
+  const signOut = async () => {
+    await queue?.flush();
+    clearLocalData();
+    onSignOut();
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-1 flex-col">
+      <header className="flex items-center justify-between px-5 pb-2 pt-4">
+        <span className="text-xl font-semibold tracking-tight">Evok</span>
+        <div className="flex items-center gap-3 text-sm text-zinc-500">
+          {pendingCount > 0 && <span title="Actions waiting to reach Gmail">Syncing {pendingCount}…</span>}
+          <span className="hidden sm:inline">{me.user.email}</span>
+          <button onClick={signOut} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <nav className="mx-5 mb-4 flex gap-1 rounded-xl bg-zinc-200/70 p-1 text-sm dark:bg-zinc-800/70">
+        {(["inbox", "later"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`flex-1 rounded-lg px-3 py-1.5 font-medium capitalize ${
+              tab === t ? "bg-white shadow-sm dark:bg-zinc-900" : "text-zinc-600 dark:text-zinc-400"
+            }`}
+          >
+            {t === "inbox" ? `Inbox${items ? ` · ${items.length}${cursor ? "+" : ""}` : ""}` : "Later"}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "inbox" ? (
+        items === null ? (
+          <Centered>Loading inbox…</Centered>
+        ) : items.length === 0 && !cursor ? (
+          <Centered>
+            <p className="text-3xl font-semibold">Inbox clear</p>
+            <p className="text-zinc-500">Nothing left to triage from the last 30 days.</p>
+          </Centered>
+        ) : (
+          <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
+        )
+      ) : (
+        <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
+      )}
+
+      {openThread && (
+        <ThreadView
+          item={openThread}
+          cache={threadCache}
+          inInbox={tab === "inbox"}
+          onClose={() => setOpenThread(null)}
+          onDone={() => markDone(openThread)}
+          onLater={() => setPicker(openThread)}
+          onError={onError}
+        />
+      )}
+      {picker && <LaterPicker item={picker} onPick={(d) => snooze(picker, d)} onClose={() => setPicker(null)} />}
+      {toast && (
+        <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+          <div className="flex items-center gap-4 rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">
+            <span className="max-w-[16rem] truncate">
+              {toast.text} · {senderName(toast.item)}
+            </span>
+            <button onClick={undo} className="font-semibold text-amber-300 dark:text-amber-700">
+              Undo
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-24 text-center">{children}</div>;
+}
+
+// --- card stack -------------------------------------------------------------------
+
+const SWIPE_THRESHOLD = 110;
+
+function CardStack({
+  items,
+  onDone,
+  onLater,
+  onOpen,
+}: {
+  items: FeedItem[];
+  onDone: (i: FeedItem) => void;
+  onLater: (i: FeedItem) => void;
+  onOpen: (i: FeedItem) => void;
+}) {
+  const visible = items.slice(0, 3);
+  return (
+    <div className="flex flex-1 flex-col items-center px-5">
+      <div className="relative h-[22rem] w-full">
+        {visible
+          .map((item, depth) => ({ item, depth }))
+          .reverse()
+          .map(({ item, depth }) =>
+            depth === 0 ? (
+              <SwipeCard key={item.id} item={item} onDone={onDone} onLater={onLater} onOpen={onOpen} />
+            ) : (
+              <div
+                key={item.id}
+                aria-hidden
+                className="absolute inset-0 rounded-3xl border border-zinc-200 bg-white shadow-sm transition-transform dark:border-zinc-800 dark:bg-zinc-900"
+                style={{ transform: `translateY(${depth * 10}px) scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.25 }}
+              />
+            ),
+          )}
+      </div>
+      <div className="mt-8 flex w-full gap-3">
+        <button
+          onClick={() => onLater(items[0])}
+          className="flex-1 rounded-2xl border border-zinc-300 bg-white py-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+        >
+          ← Later
+        </button>
+        <button
+          onClick={() => onDone(items[0])}
+          className="flex-1 rounded-2xl bg-zinc-900 py-3 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+        >
+          Done →
+        </button>
+      </div>
+      <p className="mt-4 hidden text-xs text-zinc-400 sm:block">
+        Keys: → done · ← later · Enter open · Z undo
+      </p>
+    </div>
+  );
+}
+
+function SwipeCard({
+  item,
+  onDone,
+  onLater,
+  onOpen,
+}: {
+  item: FeedItem;
+  onDone: (i: FeedItem) => void;
+  onLater: (i: FeedItem) => void;
+  onOpen: (i: FeedItem) => void;
+}) {
+  const [dx, setDx] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const moved = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    start.current = { x: e.clientX, y: e.clientY };
+    moved.current = false;
+    setDragging(true);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!start.current) return;
+    const d = e.clientX - start.current.x;
+    if (Math.abs(d) > 6) moved.current = true;
+    setDx(d);
+  };
+  const onPointerUp = () => {
+    if (!start.current) return;
+    start.current = null;
+    setDragging(false);
+    if (dx > SWIPE_THRESHOLD) {
+      setLeaving(true);
+      setDx(window.innerWidth);
+      setTimeout(() => onDone(item), 160);
+      return;
+    }
+    if (dx < -SWIPE_THRESHOLD) onLater(item);
+    else if (!moved.current) onOpen(item);
+    setDx(0);
+  };
+
+  const progress = Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 1);
+  return (
+    <article
+      role="button"
+      tabIndex={0}
+      aria-label={`${senderName(item)}: ${item.subject ?? "no subject"}. Swipe right for done, left for later.`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => {
+        start.current = null;
+        setDragging(false);
+        setDx(0);
+      }}
+      className="absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col rounded-3xl border border-zinc-200 bg-white p-6 shadow-md active:cursor-grabbing dark:border-zinc-800 dark:bg-zinc-900"
+      style={{
+        transform: `translateX(${dx}px) rotate(${dx / 25}deg)`,
+        transition: dragging && !leaving ? "none" : "transform 160ms ease-out",
+      }}
+    >
+      <div
+        className="pointer-events-none absolute left-6 top-6 rounded-lg border-2 border-emerald-500 px-2 py-0.5 text-sm font-bold uppercase text-emerald-500"
+        style={{ opacity: dx > 0 ? progress : 0 }}
+      >
+        Done
+      </div>
+      <div
+        className="pointer-events-none absolute right-6 top-6 rounded-lg border-2 border-amber-500 px-2 py-0.5 text-sm font-bold uppercase text-amber-500"
+        style={{ opacity: dx < 0 ? progress : 0 }}
+      >
+        Later
+      </div>
+      <div className="mt-8 flex items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-2">
+          {item.unread && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />}
+          <span className="truncate font-semibold">{senderName(item)}</span>
+        </span>
+        <span className="shrink-0 text-sm text-zinc-500">{formatDate(item.lastMessageAt)}</span>
+      </div>
+      <h2 className="mt-3 line-clamp-2 text-xl font-semibold leading-snug tracking-tight">{item.subject ?? "(no subject)"}</h2>
+      <p className="mt-3 line-clamp-4 text-zinc-600 dark:text-zinc-400">{item.preview || "No preview available."}</p>
+      <div className="mt-auto flex items-center justify-between pt-4 text-sm text-zinc-500">
+        <span>{item.messageCount > 1 ? `${item.messageCount} messages` : "1 message"}</span>
+        <span>Tap to read</span>
+      </div>
+    </article>
+  );
+}
+
+// --- later picker -----------------------------------------------------------------
+
+function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Date) => void; onClose: () => void }) {
+  const [now] = useState(() => new Date());
+  const options = useMemo(() => snoozeOptions(now), [now]);
+  const [custom, setCustom] = useState("");
+  const customDate = custom ? new Date(custom) : null;
+  const customValid = customDate && !Number.isNaN(customDate.getTime()) && customDate.getTime() > now.getTime();
+
+  return (
+    <Sheet onClose={onClose} label="Snooze until">
+      <p className="mb-1 truncate text-sm text-zinc-500">{item.subject ?? "(no subject)"}</p>
+      <h2 className="mb-4 text-lg font-semibold">Snooze until…</h2>
+      <div className="grid gap-2">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            onClick={() => onPick(o.at)}
+            className="flex items-center justify-between rounded-xl border border-zinc-200 px-4 py-3 text-left hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"
+          >
+            <span className="font-medium">{o.label}</span>
+            <span className="text-sm text-zinc-500">{formatSnooze(o.at, now)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 flex gap-2">
+        <input
+          type="datetime-local"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          aria-label="Custom snooze time"
+          className="flex-1 rounded-xl border border-zinc-200 bg-transparent px-3 py-2 dark:border-zinc-800"
+        />
+        <button
+          disabled={!customValid}
+          onClick={() => customDate && onPick(customDate)}
+          className="rounded-xl bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          Snooze
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Sheet({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+  return (
+    <div role="dialog" aria-modal aria-label={label} className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40" />
+      <div className="relative w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl dark:bg-zinc-900">{children}</div>
+    </div>
+  );
+}
+
+// --- later list -------------------------------------------------------------------
+
+function LaterList({
+  items,
+  onOpen,
+  onMoveToInbox,
+}: {
+  items: FeedItem[] | null;
+  onOpen: (i: FeedItem) => void;
+  onMoveToInbox: (i: FeedItem) => void;
+}) {
+  if (items === null) return <Centered>Loading…</Centered>;
+  if (items.length === 0)
+    return (
+      <Centered>
+        <p className="text-xl font-semibold">Nothing snoozed</p>
+        <p className="text-zinc-500">Swipe left on a card to bring it back later.</p>
+      </Centered>
+    );
+  return (
+    <ul className="mx-5 mb-8 divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+      {[...items]
+        .sort((a, b) => (a.snoozeUntil ?? "").localeCompare(b.snoozeUntil ?? ""))
+        .map((item) => (
+          <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+            <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
+              <span className="block truncate font-medium">{senderName(item)}</span>
+              <span className="block truncate text-sm text-zinc-600 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
+              {item.snoozeUntil && (
+                <span className="text-xs text-amber-600">Back {formatSnooze(new Date(item.snoozeUntil))}</span>
+              )}
+            </button>
+            <button
+              onClick={() => onMoveToInbox(item)}
+              className="shrink-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              Move to inbox
+            </button>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+// --- thread view ------------------------------------------------------------------
+
+function ThreadView({
+  item,
+  cache,
+  inInbox,
+  onClose,
+  onDone,
+  onLater,
+  onError,
+}: {
+  item: FeedItem;
+  cache: Map<string, ThreadDetail>;
+  inInbox: boolean;
+  onClose: () => void;
+  onDone: () => void;
+  onLater: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<ThreadDetail>(`/api/threads/${item.id}`)
+      .then((t) => {
+        cache.set(item.id, t);
+        if (!cancelled) setThread(t);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) onError(err);
+        else setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item.id, cache, onError]);
+
+  return (
+    <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex flex-col bg-zinc-50 dark:bg-black">
+      <header className="flex items-center gap-3 border-b border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <button onClick={onClose} className="rounded-md px-2 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          ← Back
+        </button>
+        <h1 className="min-w-0 flex-1 truncate font-semibold">{item.subject ?? "(no subject)"}</h1>
+      </header>
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-3 p-4">
+          {!thread && !failed && <p className="p-8 text-center text-zinc-500">Loading…</p>}
+          {!thread && failed && <p className="p-8 text-center text-zinc-500">Could not load this conversation. Check your connection.</p>}
+          {thread?.messages.map((m) => (
+            <section key={m.id} className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="truncate font-medium">
+                  {m.isSentByUser ? "You" : m.from.name ?? m.from.email}
+                  {m.from.name && !m.isSentByUser && <span className="ml-1 text-sm font-normal text-zinc-500">{m.from.email}</span>}
+                </span>
+                <span className="shrink-0 text-xs text-zinc-500">{new Date(m.sentAt).toLocaleString()}</span>
+              </div>
+              {m.to && <p className="mt-0.5 truncate text-xs text-zinc-500">To: {m.to}</p>}
+              <div className="mt-3">
+                {m.html ? (
+                  <EmailHtml html={m.html} />
+                ) : (
+                  <p className="whitespace-pre-wrap break-words text-sm">{m.text ?? "(empty message)"}</p>
+                )}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+      {inInbox && (
+        <footer className="flex gap-3 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+          <button onClick={onLater} className="flex-1 rounded-xl border border-zinc-300 py-2.5 font-medium dark:border-zinc-700">
+            Later
+          </button>
+          <button onClick={onDone} className="flex-1 rounded-xl bg-zinc-900 py-2.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
+            Done
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Renders sanitised email HTML in a sandboxed frame: no scripts (no allow-scripts),
+ * and a CSP that blocks remote images and fonts until the user asks for them.
+ */
+function EmailHtml({ html }: { html: string }) {
+  const [showImages, setShowImages] = useState(false);
+  const [height, setHeight] = useState(200);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const hasRemoteImages = /<img[^>]+src=["']?https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html);
+
+  const imgSrc = showImages ? "data: cid: https: http:" : "data: cid:";
+  const doc = `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:">
+<base target="_blank">
+<style>body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style>
+</head><body>${html}</body></html>`;
+
+  const measure = () => {
+    const body = frame.current?.contentDocument?.body;
+    if (body) setHeight(Math.min(Math.max(body.scrollHeight + 8, 60), 20000));
+  };
+
+  return (
+    <div>
+      {hasRemoteImages && !showImages && (
+        <button onClick={() => setShowImages(true)} className="mb-2 rounded-lg bg-zinc-100 px-3 py-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+          Remote images blocked · Show images
+        </button>
+      )}
+      <iframe
+        ref={frame}
+        title="Email content"
+        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+        srcDoc={doc}
+        onLoad={measure}
+        className="w-full rounded-lg bg-white"
+        style={{ height }}
+      />
+    </div>
+  );
+}

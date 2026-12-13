@@ -103,9 +103,10 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `POST /api/auth/google` | Exchange Google auth code, return session |
 | `POST /api/webhooks/gmail` | Pub/Sub push; verify the signed token |
 | `GET /api/feed?cursor=` | Ranked inbox threads |
-| `GET /api/threads/{id}` | Full thread |
+| `GET /api/threads/{id}` | Full thread (bodies decrypted, HTML sanitised) |
+| `GET /api/later` | Snoozed threads, soonest first |
 | `POST /api/actions` | done, later, undo; idempotent by client_action_id |
-| `POST /api/actions/bulk` | Clear low priority |
+| `POST /api/actions/bulk` | Clear low priority (built in M4, once scores exist) |
 | `POST /api/transcribe` | Audio to text |
 | `POST /api/drafts` | Generate a draft from points and thread |
 | `POST /api/drafts/{id}/send` | Send the user's approved text |
@@ -217,4 +218,8 @@ Create these accounts and keys before M1.
 | D9 | 2026-12-13 | Add `accounts.backfill_completed_at`; the backfill runs one page per request, driven by the client, so no request exceeds Vercel's time limit. |
 | D10 | 2026-12-13 | Sessions are signed JWTs (HS256, 30 days) in an httpOnly cookie on web; the same token works as a Bearer header for mobile later. |
 | D11 | 2026-12-13 | Row-level security is enabled on every table with no policies, so Supabase's public Data API can read nothing; only the server (table owner) has access. |
+| D12 | 2026-12-13 | Undo works by holding each swipe in a browser outbox (localStorage) for 5 s before it is sent; undo inside the window never touches Gmail. The same outbox keeps offline swipes and retries them with backoff, in order per thread. `POST /api/actions` still accepts `undo` (used by "Move to inbox" and late undos). |
+| D13 | 2026-12-13 | "Later" uses a Gmail label named `Later` (an existing one is reused). Re-syncs keep a snoozed thread in Later even though Gmail shows it without INBOX. |
+| D14 | 2026-12-13 | Email HTML is sanitised on the server and shown in a sandboxed iframe (no scripts) whose CSP blocks remote images and fonts until the user taps "Show images". |
+| D15 | 2026-12-13 | "Clear all low priority" (`/actions/bulk`) moves to M4, since it needs scores. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |

@@ -1,5 +1,5 @@
 // Tables follow docs/PRD.md "Data model and API" (plus decisions D7 and D9).
-// Later milestones add annotations, sender_stats, embeddings, actions and drafts.
+// Later milestones add annotations, sender_stats, embeddings and drafts.
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -87,3 +87,23 @@ export type User = typeof users.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type Thread = typeof threads.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+
+export const actionType = pgEnum("action_type", ["done", "later", "undo"]);
+export const actionStatus = pgEnum("action_status", ["pending", "applied", "failed"]);
+
+export const actions = pgTable(
+  "actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    type: actionType("type").notNull(),
+    clientActionId: text("client_action_id").notNull().unique(),
+    status: actionStatus("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("actions_thread").on(t.threadId)],
+).enableRLS();
+
+export type Action = typeof actions.$inferSelect;
