@@ -1,0 +1,212 @@
+# Evok — AI email client PRD
+
+Dec 13, 2026 · Aromal
+
+> Working name in the original draft was `mailstack`; the product is now **Evok**.
+> See [Decisions log](#decisions-log) at the end for changes made after this draft.
+
+## How to use this with Claude Code
+
+Build one milestone at a time, and do not start the next until the current one passes its checks.
+
+For each milestone: `Implement Milestone N from docs/PRD.md. Write tests, run them, and show me how to verify it.`
+
+### Rules for Claude Code
+
+- Work on one milestone at a time; commit after each passing check.
+- Write tests for sync, ranking and every API endpoint.
+- Never commit secrets; keep them in `.env` and maintain `.env.example`.
+- Never send, delete or archive real mail in tests; mock Gmail.
+- The developer uses Windows with CMD: give all commands in CMD syntax.
+- Check current library docs before adding a dependency.
+- Ask before changing the stack or data model.
+
+## Overview and scope
+
+The product is an email client for Gmail that lets a user clear their inbox by swiping through AI-ranked cards and replying by voice. It takes its idea from Avec but uses its own name, design and code.
+
+**Target user:** a busy professional who gets many emails and triages mostly on the phone.
+
+**MVP success targets** (proposed; adjust as needed):
+
+- Triage 50 emails in under 3 minutes.
+- At least 8 of the top 10 ranked emails are ones the user agrees matter.
+- A voice draft is ready within 6 seconds of the user finishing speaking.
+- At least half of AI drafts are sent with only small edits.
+
+| In MVP | Later | Not planned |
+|---|---|---|
+| Gmail, one account | Multiple accounts | Own mail server |
+| Swipe triage and undo | Mac app | Team inboxes |
+| AI ranking and summaries | Push notifications | Auto-sending without approval |
+| Voice and text drafts | Ask-your-inbox search | Calendar features |
+| Web app first, then iOS and Android | Outlook, unsubscribe | |
+
+## Features and acceptance criteria
+
+Seven features make up the product; F1 to F5 are the MVP.
+
+| ID | Feature | Behaviour | Done when |
+|---|---|---|---|
+| F1 | Sign in and sync | Google sign-in; import the last 30 days of inbox mail, then keep it current | New mail appears within 60 s; re-running sync creates no duplicates |
+| F2 | Card stack | One thread per card: sender, subject, 2-line summary, urgency, due date; tap to read the thread | Cards open with no spinner when cached; HTML mail renders safely |
+| F3 | Swipe actions | Right = Done (archive). Left = Later (pick a time). Undo for 5 s. Clear all low priority in one action | Gmail matches the app; offline swipes sync on reconnect |
+| F4 | AI priority | Each thread gets category, score 0–100, summary, due date, needs-reply flag | Results are stored once per message; user can correct a ranking |
+| F5 | Voice and text reply | Hold to talk or type points; AI writes a draft; user edits and taps Send | Nothing sends without a tap; reply stays in the same thread |
+| F6 | Ask your inbox | Natural-language question returns an answer with source emails | Every claim links to a message; says so when nothing is found |
+| F7 | Notifications | Push only for high-score mail, with summary and suggested action | User can set the threshold or turn it off |
+
+**Screens:** sign in, card stack (home), thread view, draft composer, Later list, search, settings (voice tone, notifications, delete account).
+
+**States every screen must handle:** loading, empty ("inbox clear"), offline, expired Google login, and failed AI call (show the raw email).
+
+## Architecture and tech stack
+
+Original draft: one API server (FastAPI) and one background worker (Celery + Redis) share a Postgres database; mobile app in Expo. **Superseded for the web phase — see Decisions log D1.**
+
+| Layer | Choice (web phase) |
+|---|---|
+| Web | Next.js (App Router), TypeScript, Tailwind, deployed on Vercel |
+| Backend | Next.js Route Handlers on Vercel, Drizzle ORM and migrations |
+| Jobs | Gmail Pub/Sub push to a webhook; Vercel Cron for snooze, watch renewal and safety resync |
+| Data | Supabase Postgres with pgvector |
+| AI | Claude Haiku 5.5 (ranking), Claude Sonnet 5.5 (drafts, search), Deepgram (speech), Voyage AI (embeddings) |
+| Quality | Vitest, Playwright, Sentry, GitHub Actions |
+| Mobile (later) | Expo (React Native) calling the same API |
+
+## Data model and API
+
+Gmail stays the source of truth; Postgres holds a working copy plus AI results.
+
+| Table | Key fields |
+|---|---|
+| `users` | id, email, name, tone_preference, created_at |
+| `accounts` | id, user_id, google_sub, refresh_token_enc, history_id, watch_expires_at |
+| `threads` | id, account_id, gmail_thread_id (unique per account), subject, last_message_at, state (inbox, done, later), snooze_until |
+| `messages` | id, account_id, thread_id, gmail_message_id (unique per account), from, to, cc, sent_at, body_text_enc, body_html_enc, search_tsv, labels, is_sent_by_user |
+| `annotations` | message_id, category, score, user_score_override, summary, due_date, needs_reply, model, prompt_version |
+| `sender_stats` | account_id, sender_email, replied_count, dismissed_count, updated_at |
+| `embeddings` | message_id, chunk_index, vector(1024) |
+| `actions` | id, thread_id, type, client_action_id (unique), status, created_at |
+| `drafts` | id, thread_id, input_text, output_text, final_text, status |
+
+All endpoints require a session except health and the Gmail webhook. Paths are under `/api`.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/health` | Server and database status |
+| `POST /api/auth/google` | Exchange Google auth code, return session |
+| `POST /api/webhooks/gmail` | Pub/Sub push; verify the signed token |
+| `GET /api/feed?cursor=` | Ranked inbox threads |
+| `GET /api/threads/{id}` | Full thread |
+| `POST /api/actions` | done, later, undo; idempotent by client_action_id |
+| `POST /api/actions/bulk` | Clear low priority |
+| `POST /api/transcribe` | Audio to text |
+| `POST /api/drafts` | Generate a draft from points and thread |
+| `POST /api/drafts/{id}/send` | Send the user's approved text |
+| `POST /api/search` | Question to answer with sources |
+| `DELETE /api/account` | Revoke Google access and erase data |
+
+## Sync and AI pipelines
+
+The sync job must be safe to run twice on the same event.
+
+### Gmail sync
+
+1. On sign-in, call `users.watch`, save `historyId`, then backfill 30 days (in batches, so no request exceeds the function time limit).
+2. On each Pub/Sub event, call `history.list` from the saved `historyId`, upsert changes and advance it.
+3. Renew `watch` daily; Gmail requires renewal at least every 7 days.
+4. If `historyId` is too old (404), run a full resync. Poll `history.list` (cron) if no event arrives for a while.
+5. Retry 429 and 5xx errors with exponential backoff.
+
+**Actions:** Done removes the `INBOX` label. Later removes `INBOX`, adds a `Later` label and stores `snooze_until`; a scheduled job restores it.
+
+### Ranking
+
+1. Rules run first: newsletter headers and known bulk senders get a low score with no AI call.
+2. Otherwise call `claude-haiku-5-5` and validate the JSON:
+   `{"category": "action | reply | fyi | promo", "score": 0, "summary": "", "due_date": null, "needs_reply": false}`
+3. Adjust the score using sender history: how often the user replies to or dismisses them.
+4. A thread's score is the annotation of its newest message (or the user's override).
+
+### Drafting
+
+1. Deepgram transcribes the audio.
+2. Fetch the thread and up to 5 of the user's sent emails, preferring the same recipient.
+3. `claude-sonnet-5-5` writes the draft. It must not invent facts, dates or commitments.
+
+### Search
+
+Combine Postgres full-text and pgvector results, filtered by user. Send the top matches to `claude-sonnet-5-5` and require message IDs as citations.
+
+Keep prompts in versioned files under `web/src/server/prompts`. Build a test set of 50 labelled fake emails and run it whenever a prompt changes.
+
+## Security, privacy and performance
+
+Email is both private and untrusted, so the model never acts on its own.
+
+- Request only `openid`, `email`, `profile` and `gmail.modify`.
+- Encrypt refresh tokens and message bodies at rest; keep keys outside the database.
+- Filter every query by user; test that one user cannot read another's data.
+- Treat email content as data in prompts. The model gets no tools that send, archive or delete.
+- Sanitise HTML mail, disable scripts and block remote images by default.
+- Never log bodies, subjects or tokens. Discard audio after transcription.
+- Use AI providers only under terms that do not train on user mail.
+- Account deletion removes all data and revokes Google access.
+
+**Before public launch:** `gmail.modify` is a restricted scope. Apps that handle such data through a server need Google verification and an annual security assessment. Until then, use test users only; in testing mode, expect to sign in again every 7 days.
+
+| Target | Value |
+|---|---|
+| Cached app open | under 1 s |
+| Swipe response | instant (update the screen before the server) |
+| Feed API, 95th percentile | under 400 ms |
+| New mail to ranked card | under 60 s |
+| AI cost | log tokens per user per day; set a daily cap |
+
+## Build milestones
+
+Build in this order; each milestone ends with something you can check (web phase: checks run in the browser on the Vercel deployment).
+
+| # | Build | Check before moving on |
+|---|---|---|
+| M0 | Repo (`web`, `docs`), CI, health endpoint, Supabase connection, Vercel deploy | The Vercel URL shows "Server OK" from Supabase |
+| M1 | Google sign-in, encrypted tokens, 30-day backfill | Your real inbox lists in the app |
+| M2 | Card stack, thread view, done, later, undo, offline queue | Swipes show correctly in Gmail |
+| M3 | Pub/Sub incremental sync, snooze job, watch renewal | New mail arrives within 60 s |
+| M4 | Rules and AI ranking, summaries, eval set | 8 of top 10 feel right |
+| M5 | Voice and text drafting, send in thread | Send a reply to yourself by voice |
+| M6 | Error states, rate limits, cost cap, account deletion | A second test user works end to end |
+| M7 | Search and push notifications | Answers cite real emails |
+
+Mobile app (Expo), Mac, multiple accounts and Outlook come after M7.
+
+## Setup
+
+Create these accounts and keys before M1.
+
+- [ ] Node.js LTS and Git
+- [ ] Vercel account, linked to the GitHub repo
+- [ ] Google Cloud project: Gmail API, Pub/Sub, OAuth consent screen, test users
+- [ ] Supabase project with `pgvector` enabled
+- [ ] API keys: Anthropic, Deepgram, Voyage AI
+
+## Open questions
+
+- [x] What is the product's real name? **Evok.**
+- [ ] Is this a portfolio project or a public product? Decides whether to pay for Google's assessment. Until decided: test users only.
+- [x] Which platform matters first? **Web first**, mobile after.
+- [ ] What monthly budget is there for AI and hosting? Until decided: daily AI cap set by env var.
+
+## Decisions log
+
+| # | Date | Decision |
+|---|---|---|
+| D1 | 2026-12-13 | Build the web app first on Vercel. Stack: Next.js full-stack (Route Handlers) instead of FastAPI + Celery; Drizzle instead of SQLAlchemy/Alembic; Pub/Sub push + Vercel Cron instead of a worker. Mobile (Expo) follows and calls the same API. |
+| D2 | 2026-12-13 | Product name: Evok. |
+| D3 | 2026-12-13 | Search vs. encryption: store a `search_tsv` index built from body text alongside encrypted bodies (leaks word-level content to the DB; accepted). |
+| D4 | 2026-12-13 | Add `annotations.user_score_override` for ranking corrections. |
+| D5 | 2026-12-13 | Add `sender_stats` table for sender-history score adjustment. |
+| D6 | 2026-12-13 | A thread's ranking comes from its newest message's annotation. |
+| D7 | 2026-12-13 | Add `messages.account_id` so `gmail_message_id` can be unique per account. |
+| D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |
