@@ -15,9 +15,16 @@ import { formatSnooze, snoozeOptions } from "@/lib/snooze";
 import { mergeFeed } from "@/lib/merge-feed";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { DeleteAccountDialog } from "./account-dialog";
+import { SearchView, type SearchSourceItem } from "./search-view";
+import { SettingsDialog } from "./settings-dialog";
+import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 
-export type Me = { user: { email: string; name: string | null; tonePreference?: string | null }; account: { backfillCompletedAt: string | null } };
+export type Me = {
+  user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null };
+  account: { backfillCompletedAt: string | null };
+  push?: { publicKey: string | null };
+};
 
 const FEED_CACHE = "evok:feed";
 const LOCAL_KEYS = [FEED_CACHE, "evok:outbox"];
@@ -58,7 +65,7 @@ export function Triage({
   onDeleted: (googleRevoked: boolean) => void;
   onReauth: () => void;
 }) {
-  const [tab, setTab] = useState<"inbox" | "later">("inbox");
+  const [tab, setTab] = useState<"inbox" | "later" | "search">("inbox");
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [later, setLater] = useState<FeedItem[] | null>(null);
@@ -81,6 +88,8 @@ export function Triage({
     [onFatalError, setToastMessage],
   );
   const [deleting, setDeleting] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [threshold, setThreshold] = useState<number | null>(me.user.notifyThreshold ?? null);
   const [tone, setTone] = useState<string | null>(me.user.tonePreference ?? null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
@@ -357,7 +366,41 @@ export function Triage({
     return () => window.removeEventListener("keydown", onKey);
   }, [top, openThread, picker, replyTo, tab, markDone, undo]);
 
+  // Opens a thread from a search source or a notification: the feed's card if it is in the inbox.
+  const openById = useCallback(
+    (threadId: string, hint?: Pick<SearchSourceItem, "subject" | "from" | "sentAt">) => {
+      const inFeed = items?.find((i) => i.id === threadId);
+      setOpenThread(
+        inFeed ?? {
+          id: threadId,
+          subject: hint?.subject ?? null,
+          from: { name: hint?.from ?? null, email: null },
+          preview: "",
+          lastMessageAt: hint?.sentAt ?? new Date().toISOString(),
+          messageCount: 1,
+          unread: false,
+          snoozeUntil: null,
+          rank: null,
+        },
+      );
+    },
+    [items],
+  );
+
+  // A tapped notification opens the app at /?thread=<id>.
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (deepLinked.current || items === null) return;
+    deepLinked.current = true;
+    const id = new URLSearchParams(window.location.search).get("thread");
+    if (!id) return;
+    window.history.replaceState(null, "", "/");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the notification's URL
+    openById(id);
+  }, [items, openById]);
+
   const signOut = async () => {
+    await disablePush().catch(() => {});
     await queue?.flush();
     clearLocalData();
     onSignOut();
@@ -373,14 +416,14 @@ export function Triage({
           <button onClick={signOut} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
             Sign out
           </button>
-          <button onClick={() => setDeleting(true)} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
-            Delete account
+          <button onClick={() => setSettingsOpen(true)} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
+            Settings
           </button>
         </div>
       </header>
 
       <nav className="mx-5 mb-4 flex gap-1 rounded-xl bg-zinc-200/70 p-1 text-sm dark:bg-zinc-800/70">
-        {(["inbox", "later"] as const).map((t) => (
+        {(["inbox", "later", "search"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -388,7 +431,7 @@ export function Triage({
               tab === t ? "bg-white shadow-sm dark:bg-zinc-900" : "text-zinc-600 dark:text-zinc-400"
             }`}
           >
-            {t === "inbox" ? `Inbox${items ? ` · ${items.length}${cursor ? "+" : ""}` : ""}` : "Later"}
+            {t === "inbox" ? `Inbox${items ? ` · ${items.length}${cursor ? "+" : ""}` : ""}` : t === "later" ? "Later" : "Search"}
           </button>
         ))}
       </nav>
@@ -417,8 +460,10 @@ export function Triage({
             <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
           </>
         )
-      ) : (
+      ) : tab === "later" ? (
         <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
+      ) : (
+        <SearchView onOpen={(src) => openById(src.threadId, src)} onAuthError={onError} />
       )}
 
       {openThread && (
@@ -426,7 +471,7 @@ export function Triage({
           key={`${openThread.id}:${threadVersion}`}
           item={openThread}
           cache={threadCache}
-          inInbox={tab === "inbox"}
+          inInbox={tab === "inbox" && !!items?.some((i) => i.id === openThread.id)}
           onClose={() => setOpenThread(null)}
           onDone={() => markDone(openThread)}
           onLater={() => setPicker(openThread)}
@@ -459,6 +504,20 @@ export function Triage({
         <div role="status" className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <div className="rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">{toastMessage}</div>
         </div>
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          tone={tone}
+          threshold={threshold}
+          pushKey={me.push?.publicKey ?? null}
+          onTone={setTone}
+          onThreshold={setThreshold}
+          onDeleteAccount={() => {
+            setSettingsOpen(false);
+            setDeleting(true);
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
       {deleting && (
         <DeleteAccountDialog
@@ -819,7 +878,7 @@ function ThreadView({
         <button onClick={onClose} className="rounded-md px-2 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
           ← Back
         </button>
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{item.subject ?? "(no subject)"}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-semibold">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
       </header>
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-3 p-4">

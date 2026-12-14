@@ -1,8 +1,8 @@
 // Tables follow docs/PRD.md "Data model and API" (plus the decisions in its log).
-// Later milestones add embeddings.
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -13,7 +13,11 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
+
+/** Postgres full-text vector (PRD D3: built from body text; word-level, unlike the encrypted bodies). */
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 export const threadState = pgEnum("thread_state", ["inbox", "done", "later"]);
 
@@ -22,6 +26,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name"),
   tonePreference: text("tone_preference"),
+  /** Push notifications for mail scoring at least this much; null = off (PRD F7). */
+  notifyThreshold: integer("notify_threshold"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
@@ -79,10 +85,15 @@ export const messages = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     isSentByUser: boolean("is_sent_by_user").notNull().default(false),
+    searchTsv: tsvector("search_tsv"),
+    /** Set once the message has its search vector and embeddings (M7 indexer). */
+    indexedAt: timestamp("indexed_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("messages_account_gmail_id").on(t.accountId, t.gmailMessageId),
     index("messages_thread_sent").on(t.threadId, t.sentAt),
+    index("messages_search").using("gin", t.searchTsv),
+    index("messages_unindexed").on(t.accountId).where(sql`${t.indexedAt} is null`),
   ],
 ).enableRLS();
 
@@ -207,4 +218,40 @@ export const rateLimits = pgTable(
     count: integer("count").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.bucket] })],
+).enableRLS();
+
+/**
+ * Voyage embeddings of message text, for "ask your inbox" (PRD F6). Up to a few chunks per
+ * message. `account_id` is copied from the message so a search scans only one user's vectors.
+ */
+export const embeddings = pgTable(
+  "embeddings",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    chunkIndex: integer("chunk_index").notNull(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    embedding: vector("embedding", { dimensions: 1024 }).notNull(),
+    model: text("model").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.chunkIndex] }), index("embeddings_account").on(t.accountId)],
+).enableRLS();
+
+/** Browser push subscriptions (PRD F7). One row per browser; the endpoint is the browser's address. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_subscriptions_user").on(t.userId)],
 ).enableRLS();

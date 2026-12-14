@@ -99,7 +99,7 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `GET /api/auth/google/callback` | Web: exchange code, create user/account, set session cookie |
 | `POST /api/auth/logout` | Clear the session |
 | `GET /api/me` | Signed-in user and backfill status |
-| `PATCH /api/me` | Set the voice/tone preference used for drafts |
+| `PATCH /api/me` | Set the voice/tone preference used for drafts, and the notification threshold (`notifyThreshold`: 50–100, or `null` for off) |
 | `POST /api/sync/backfill` | Import one page of the 30-day backfill; client passes the cursor back until done |
 | `POST /api/auth/google` | Exchange Google auth code, return session |
 | `POST /api/webhooks/gmail` | Pub/Sub push; verify the signed token |
@@ -113,6 +113,8 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `POST /api/drafts` | Generate a draft from points and thread |
 | `POST /api/drafts/{id}/send` | Send the user's approved text |
 | `POST /api/search` | Question to answer with sources |
+| `POST /api/push/subscriptions` | Save this browser's push subscription |
+| `DELETE /api/push/subscriptions` | Forget this browser (notifications off, sign out) |
 | `GET /api/cron/tick` | Every minute (cron secret): restore due snoozes, renew expiring watches, poll history for every account |
 | `GET /api/cron/renew-watch` | Daily (cron secret): renew all Gmail watches |
 | `DELETE /api/account` | Revoke Google access and erase data (body `{ "confirm": "delete" }`) |
@@ -242,4 +244,8 @@ Create these accounts and keys before M1.
 | D29 | 2026-12-14 | New table `ai_usage` (user_id, UTC day, kind rank/draft/transcribe, calls, input/output tokens, audio seconds; counts only, no content). Daily cap per user from env: `AI_DAILY_TOKEN_CAP` (default 1,000,000 tokens, ranking + drafts) and `AI_DAILY_AUDIO_SECONDS` (default 1800). Over the cap, new mail stays unranked (rules still apply) and is ranked by the tick after midnight UTC; drafts and transcription return 429 `ai_cap_reached` with Retry-After. |
 | D30 | 2026-12-14 | New table `rate_limits` (user_id, bucket, window_start, count): a fixed one-minute window per user and route, updated in one atomic upsert. Limits per minute: actions 300, bulk 10, backfill 60, rank correction 60, drafts 10, send 10, transcribe 20, account deletion 5. Over the limit: 429 `rate_limited` with Retry-After. Reads (feed, thread, later) are not limited, to keep the feed fast. The outbox retries 429s with backoff; other screens show a toast. |
 | D31 | 2026-12-14 | Account deletion needs a typed confirmation. It stops Gmail push and revokes the refresh token first, best effort: if Google cannot be reached the data is still erased and the user is told to remove access at myaccount.google.com/permissions. Then the `users` row is deleted and every table cascades from it, and the session cookie is cleared. A session that outlives its user gets 401. |
+| D32 | 2026-12-14 | Search index: `messages.search_tsv` (English config) is written with each message; a tick indexer fills it for older rows and embeds messages with Voyage `voyage-4` at 1024 dimensions, up to 3 chunks of about 2,000 characters each, 100 messages per account per minute. Extra fields beyond the PRD: `messages.indexed_at`, plus `embeddings.account_id` and `embeddings.model`. Vector search is an exact cosine scan of one account's rows (no HNSW index; fine at test-user scale). |
+| D33 | 2026-12-14 | Ask your inbox: the question's words (OR) and its embedding each give 20 candidates for this account only, merged by reciprocal rank fusion (k = 60). The top 8 go to `claude-sonnet-5-5` as fenced data (no tools, structured output `{found, answer}`), which must cite `[S1]`-style ids. The server drops citations to emails it did not send. An answer with no valid citation is shown as "not found", so every claim links to a message. No match means no model call. Counts against the daily AI cap; embedding tokens are logged (`embed`) but not capped. |
+| D34 | 2026-12-14 | Notifications are Web Push (VAPID keys, `web-push` library, a service worker at `/sw.js`). New table `push_subscriptions` (one row per browser) and `users.notify_threshold` (null = off; the app offers 80/70/60). A push goes out when a new message gets its AI rank at or above the threshold and arrived under 2 h ago, from the webhook or the tick, never from the 30-day import; each message is ranked once, so it notifies once. Payload: sender, summary, suggested action, due date. Tapping opens `/?thread=<id>`. Subscriptions the push service reports gone (404/410) are deleted; signing out unsubscribes the browser. |
+| D35 | 2026-12-14 | A Settings sheet (header) holds notifications, reply tone and Delete account, per the PRD's screen list. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |

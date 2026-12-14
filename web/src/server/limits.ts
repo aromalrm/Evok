@@ -16,6 +16,8 @@ export const RATE_LIMITS = {
   send: { limit: 10, windowSeconds: 60 },
   transcribe: { limit: 20, windowSeconds: 60 },
   account: { limit: 5, windowSeconds: 60 },
+  search: { limit: 10, windowSeconds: 60 },
+  push: { limit: 20, windowSeconds: 60 },
 } as const;
 
 export type RateBucket = keyof typeof RATE_LIMITS;
@@ -62,7 +64,7 @@ function upsertCounter(db: Db, userId: string, bucket: string, now: Date, cutoff
 
 // --- Daily AI cap --------------------------------------------------------------------
 
-export type AiKind = "rank" | "draft" | "transcribe";
+export type AiKind = "rank" | "draft" | "search" | "transcribe" | "embed";
 export type Usage = { inputTokens?: number; outputTokens?: number; audioSeconds?: number };
 
 /** Defaults: about 250 ranked emails plus 30 drafts a day, and 30 minutes of speech. */
@@ -106,7 +108,8 @@ export async function recordUsage(db: Db, userId: string, kind: AiKind, usage: U
 export async function usageToday(db: Db, userId: string, now = new Date()) {
   const [row] = await db
     .select({
-      tokens: sql<number>`coalesce(sum(${aiUsage.inputTokens} + ${aiUsage.outputTokens}), 0)::int`,
+      // Embedding tokens are logged but cost a small fraction of model tokens, so the cap leaves them out.
+      tokens: sql<number>`coalesce(sum(${aiUsage.inputTokens} + ${aiUsage.outputTokens}) filter (where ${aiUsage.kind} <> 'embed'), 0)::int`,
       audioSeconds: sql<number>`coalesce(sum(${aiUsage.audioSeconds}), 0)::int`,
     })
     .from(aiUsage)
@@ -120,7 +123,7 @@ export async function overTokenCap(db: Db, userId: string, now = new Date()): Pr
 }
 
 /** Throws 429 ai_cap_reached when today's budget for `kind` is spent. */
-export async function requireAiBudget(db: Db, userId: string, kind: "draft" | "transcribe", now = new Date()) {
+export async function requireAiBudget(db: Db, userId: string, kind: "draft" | "search" | "transcribe", now = new Date()) {
   const used = await usageToday(db, userId, now);
   const over = kind === "transcribe" ? used.audioSeconds >= audioCap() : used.tokens >= tokenCap();
   if (over) throw new HttpError(429, "ai_cap_reached", secondsUntilReset(now));

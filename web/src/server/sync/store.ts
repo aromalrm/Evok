@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { messages, threads } from "@/db/schema";
 import { encryptOptional } from "../crypto";
+import { searchText, toTsvector } from "../search/text";
 import type { ParsedThread } from "./parse";
 
 /** Inserts or updates a thread and its messages. Safe to run any number of times. */
@@ -43,6 +44,7 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread): 
           bodyHtmlEnc: encryptOptional(m.bodyHtml),
           labels: m.labels,
           isSentByUser: m.isSentByUser,
+          searchTsv: toTsvector(searchText({ ...m, subject: m.subject ?? t.subject })),
         })),
       )
       .onConflictDoUpdate({

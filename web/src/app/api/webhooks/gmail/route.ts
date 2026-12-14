@@ -2,6 +2,7 @@ import { gmailForAccount } from "@/server/accounts";
 import { verifyPubSubToken, parsePush } from "@/server/google/pubsub";
 import { handle, HttpError, requireDb } from "@/server/http";
 import { rankerFromEnv } from "@/server/ranking/ai";
+import { notifier, pushSendFromEnv } from "@/server/notify";
 import { handlePush } from "@/server/sync/jobs";
 
 export const maxDuration = 60;
@@ -16,7 +17,8 @@ export const POST = handle(async (request: Request) => {
   const push = parsePush(await request.json().catch(() => null));
   if (!push) return new Response(null, { status: 204 });
   try {
-    await handlePush(requireDb(), push.emailAddress, (a) => gmailForAccount(a), rankerFromEnv());
+    const db = requireDb();
+    await handlePush(db, push.emailAddress, (a) => gmailForAccount(a), rankerFromEnv(), notifier(db, await pushSendFromEnv()));
   } catch (err) {
     console.error("push sync failed", (err as Error)?.name);
   }

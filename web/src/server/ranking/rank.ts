@@ -2,9 +2,10 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, actions, annotations, messages, senderStats, threads } from "@/db/schema";
-import { encrypt } from "../crypto";
+import { decrypt, encrypt } from "../crypto";
 import type { GmailClient } from "../google/gmail";
 import { overTokenCap, recordUsage } from "../limits";
+import { buildNotice, NOTIFY_MAX_AGE_MS, notifyThreshold, type Notifier } from "../notify";
 import { toPreview } from "../sanitize";
 import { parseAddress, parseThread, type ParsedThread } from "../sync/parse";
 import { upsertThread } from "../sync/store";
@@ -61,10 +62,11 @@ export async function rankThread(
   userEmail: string,
   parsed: ParsedThread,
   ranker: Ranker | null,
+  notify: Notifier | null = null,
 ): Promise<RankStatus> {
   const newest = parsed.messages[parsed.messages.length - 1];
   const [row] = await db
-    .select({ id: messages.id, annotationModel: annotations.model })
+    .select({ id: messages.id, threadId: messages.threadId, annotationModel: annotations.model })
     .from(messages)
     .leftJoin(annotations, eq(annotations.messageId, messages.id))
     .where(and(eq(messages.accountId, accountId), eq(messages.gmailMessageId, newest.gmailMessageId)))
@@ -124,17 +126,40 @@ export async function rankThread(
     .insert(annotations)
     .values({ messageId: row.id, ...values })
     .onConflictDoUpdate({ target: annotations.messageId, set: values });
+
+  // PRD F7: a push for new, high-score mail. Each message is ranked once, so it notifies once.
+  if (notify && status === "ai" && !row.annotationModel && !newest.isSentByUser && Date.now() - newest.sentAt.getTime() < NOTIFY_MAX_AGE_MS) {
+    try {
+      const userId = await userIdForAccount(db, accountId);
+      const threshold = userId ? await notifyThreshold(db, userId) : null;
+      if (userId && threshold !== null && (values.score ?? 0) >= threshold) {
+        await notify(
+          userId,
+          buildNotice(row.threadId, {
+            from: parseAddress(newest.from),
+            subject: newest.subject ?? parsed.subject,
+            summary: values.summaryEnc ? decrypt(values.summaryEnc) : null,
+            dueDate: values.dueDate ?? null,
+            category: values.category,
+            needsReply: values.needsReply ?? false,
+          }),
+        );
+      }
+    } catch (err) {
+      console.error("notify failed", (err as Error)?.name);
+    }
+  }
   return status;
 }
 
 export type RankHook = (parsed: ParsedThread) => Promise<void>;
 
 /** A hook for the sync jobs. Ranking failures are logged and retried by the tick; they never fail a sync. */
-export function rankHook(db: Db, accountId: string, userEmail: string, ranker: Ranker | null): RankHook {
+export function rankHook(db: Db, accountId: string, userEmail: string, ranker: Ranker | null, notify: Notifier | null = null): RankHook {
   return async (parsed) => {
     if (parsed.state !== "inbox") return;
     try {
-      await rankThread(db, accountId, userEmail, parsed, ranker);
+      await rankThread(db, accountId, userEmail, parsed, ranker, notify);
     } catch (err) {
       console.error("ranking failed", (err as Error)?.name);
     }
@@ -149,6 +174,7 @@ export async function rankPending(
   gmail: GmailClient,
   ranker: Ranker | null,
   limit = 10,
+  notify: Notifier | null = null,
 ): Promise<number> {
   if (!ranker) return 0;
   const userId = await userIdForAccount(db, account.id);
@@ -165,7 +191,7 @@ export async function rankPending(
     const parsed = parseThread(await gmail.getThread(gmailThreadId));
     if (!parsed) continue;
     await upsertThread(db, account.id, parsed);
-    const status = await rankThread(db, account.id, userEmail, parsed, ranker);
+    const status = await rankThread(db, account.id, userEmail, parsed, ranker, notify);
     if (status === "ai" || status === "rules" || status === "invalid") ranked++;
   }
   return ranked;

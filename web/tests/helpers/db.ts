@@ -2,15 +2,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db";
 
 const MIGRATIONS = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
-/** A fresh in-memory Postgres with all migrations applied (pgvector skipped: PGlite lacks it). */
+/** A fresh in-memory Postgres with all migrations applied (pgvector from the PGlite extension). */
 export async function createTestDb(): Promise<Db> {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { vector } });
+  // Supabase installs pgvector in the `extensions` schema; here it lives in public.
+  await client.exec("CREATE EXTENSION IF NOT EXISTS vector;");
   const journal = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8")) as {
     entries: { tag: string }[];
   };
