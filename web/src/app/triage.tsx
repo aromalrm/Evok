@@ -13,26 +13,15 @@ import {
 } from "@/lib/action-queue";
 import { formatSnooze, snoozeOptions } from "@/lib/snooze";
 import { mergeFeed } from "@/lib/merge-feed";
+import { api, ApiError } from "@/lib/api";
+import { Composer } from "./composer";
 
-export type Me = { user: { email: string; name: string | null }; account: { backfillCompletedAt: string | null } };
+export type Me = { user: { email: string; name: string | null; tonePreference?: string | null }; account: { backfillCompletedAt: string | null } };
 
 const FEED_CACHE = "evok:feed";
 const LOCAL_KEYS = [FEED_CACHE, "evok:outbox"];
 
-export class ApiError extends Error {
-  constructor(public status: number, public code: string) {
-    super(code);
-  }
-}
-
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { cache: "no-store", ...init });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(res.status, body.error ?? "error");
-  }
-  return (await res.json()) as T;
-}
+export { api, ApiError } from "@/lib/api";
 
 export function clearLocalData() {
   for (const key of LOCAL_KEYS) localStorage.removeItem(key);
@@ -72,6 +61,14 @@ export function Triage({
   const [later, setLater] = useState<FeedItem[] | null>(null);
   const [picker, setPicker] = useState<FeedItem | null>(null);
   const [openThread, setOpenThread] = useState<FeedItem | null>(null);
+  const [replyTo, setReplyTo] = useState<FeedItem | null>(null);
+  const [threadVersion, setThreadVersion] = useState(0);
+  const [toastMessage, setToastMessageState] = useState<string | null>(null);
+  const setToastMessage = useCallback((m: string) => {
+    setToastMessageState(m);
+    setTimeout(() => setToastMessageState((cur) => (cur === m ? null : cur)), 4000);
+  }, []);
+  const [tone, setTone] = useState<string | null>(me.user.tonePreference ?? null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [threadCache] = useState(() => new Map<string, ThreadDetail>());
@@ -225,12 +222,12 @@ export function Triage({
   const removeFromInbox = (id: string) => setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev);
 
   const markDone = useCallback(
-    (item: FeedItem) => {
+    (item: FeedItem, label = "Done") => {
       if (!queue) return;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
       removeFromInbox(item.id);
       setOpenThread(null);
-      showToast({ text: `Done · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
     },
     [queue, showToast],
   );
@@ -333,18 +330,19 @@ export function Triage({
         return;
       }
       if (e.key === "z" || e.key === "u") return void undo();
-      if (picker || tab !== "inbox") return;
+      if (picker || replyTo || tab !== "inbox") return;
       const current = openThread ?? top;
       if (!current) return;
       if (e.key === "ArrowRight" || e.key === "e") markDone(current);
       else if (e.key === "ArrowLeft" || e.key === "l") setPicker(current);
       else if ((e.key === "Enter" || e.key === "o") && !openThread) setOpenThread(current);
+      else if (e.key === "r") setReplyTo(current);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [top, openThread, picker, tab, markDone, undo]);
+  }, [top, openThread, picker, replyTo, tab, markDone, undo]);
 
   const signOut = async () => {
     await queue?.flush();
@@ -409,6 +407,7 @@ export function Triage({
 
       {openThread && (
         <ThreadView
+          key={`${openThread.id}:${threadVersion}`}
           item={openThread}
           cache={threadCache}
           inInbox={tab === "inbox"}
@@ -416,8 +415,34 @@ export function Triage({
           onDone={() => markDone(openThread)}
           onLater={() => setPicker(openThread)}
           onRank={(score) => void correctRank(openThread, score)}
+          onReply={() => setReplyTo(openThread)}
           onError={onError}
         />
+      )}
+      {replyTo && (
+        <Composer
+          threadId={replyTo.id}
+          subject={replyTo.subject}
+          initialTone={tone}
+          onToneSaved={setTone}
+          onClose={() => setReplyTo(null)}
+          onAuthError={onError}
+          onSent={(done) => {
+            const item = replyTo;
+            setReplyTo(null);
+            threadCache.delete(item.id);
+            if (done && tab === "inbox") markDone(item, "Sent and done");
+            else {
+              setThreadVersion((v) => v + 1);
+              setToastMessage(`Reply sent to ${senderName(item)}`);
+            }
+          }}
+        />
+      )}
+      {toastMessage && !toast && (
+        <div role="status" className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+          <div className="rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">{toastMessage}</div>
+        </div>
       )}
       {picker && <LaterPicker item={picker} onPick={(d) => snooze(picker, d)} onClose={() => setPicker(null)} />}
       {toast && (
@@ -488,7 +513,7 @@ function CardStack({
         </button>
       </div>
       <p className="mt-4 hidden text-xs text-zinc-400 sm:block">
-        Keys: → done · ← later · Enter open · Z undo
+        Keys: → done · ← later · Enter open · R reply · Z undo
       </p>
     </div>
   );
@@ -728,6 +753,7 @@ function ThreadView({
   onDone,
   onLater,
   onRank,
+  onReply,
   onError,
 }: {
   item: FeedItem;
@@ -737,6 +763,7 @@ function ThreadView({
   onDone: () => void;
   onLater: () => void;
   onRank: (score: number | null) => void;
+  onReply: () => void;
   onError: (e: unknown) => void;
 }) {
   const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
@@ -814,16 +841,21 @@ function ThreadView({
           ))}
         </div>
       </div>
-      {inInbox && (
-        <footer className="flex gap-3 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <footer className="flex gap-3 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <button onClick={onReply} className="flex-1 rounded-xl border border-zinc-300 py-2.5 font-medium dark:border-zinc-700">
+          Reply
+        </button>
+        {inInbox && (
+          <>
           <button onClick={onLater} className="flex-1 rounded-xl border border-zinc-300 py-2.5 font-medium dark:border-zinc-700">
             Later
           </button>
           <button onClick={onDone} className="flex-1 rounded-xl bg-zinc-900 py-2.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
             Done
           </button>
-        </footer>
-      )}
+          </>
+        )}
+      </footer>
     </div>
   );
 }

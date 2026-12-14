@@ -99,6 +99,7 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `GET /api/auth/google/callback` | Web: exchange code, create user/account, set session cookie |
 | `POST /api/auth/logout` | Clear the session |
 | `GET /api/me` | Signed-in user and backfill status |
+| `PATCH /api/me` | Set the voice/tone preference used for drafts |
 | `POST /api/sync/backfill` | Import one page of the 30-day backfill; client passes the cursor back until done |
 | `POST /api/auth/google` | Exchange Google auth code, return session |
 | `POST /api/webhooks/gmail` | Pub/Sub push; verify the signed token |
@@ -234,4 +235,8 @@ Create these accounts and keys before M1.
 | D22 | 2026-12-14 | `sender_stats` is recomputed from messages and actions whenever a sender is ranked (replied = threads the user answered; dismissed = threads marked done without a reply), so sync stays safe to run twice. Adjustment: `round(15 × (replied − dismissed) / max(replied + dismissed, 3))`, at most ±15. |
 | D23 | 2026-12-14 | Feed order: effective score (override, else score, else 50 if unranked), then newest. "Low priority" means a score below 30. A correction is stored on the newest message, so a new reply in the thread is ranked afresh. |
 | D24 | 2026-12-14 | The eval set lives in `web/eval/rank-set.json`; `npm run eval:rank` runs it against the real model (manual, needs `ANTHROPIC_API_KEY`); `npm test` checks the set and the rules offline. The daily AI cost cap stays in M6. |
+| D25 | 2026-12-14 | `drafts` stores `input_text_enc`, `output_text_enc`, `final_text_enc` (encrypted, as email content), plus `model`, `prompt_version`, `sent_gmail_message_id`, `created_at`, `sent_at`. Status is `draft → sending → sent`: a send claims the draft first, so a double tap or retry sends once (second attempt gets 409). |
+| D26 | 2026-12-14 | Gmail `messages.send` is never retried automatically (a lost response may still have sent the mail); on error the draft returns to `draft` and the user can tap Send again. Replies are plain text, To = Reply-To or From, `Re:` subject, `In-Reply-To`/`References` set, sent with the Gmail `threadId`; header values are stripped of line breaks. |
+| D27 | 2026-12-14 | Speech: the browser records with MediaRecorder; `/api/transcribe` forwards the audio to Deepgram (`nova-3`, `mip_opt_out=true`) and keeps nothing. Limit 4 MB (Vercel's request limit is 4.5 MB). |
+| D28 | 2026-12-14 | Drafts use `claude-sonnet-5-5` with server-side refusal fallback (`fallbacks: "default"`), no tools; a refusal or cut-off draft returns 422 and nothing is stored. "Mark done after sending" (on by default) archives through the normal undoable outbox. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |

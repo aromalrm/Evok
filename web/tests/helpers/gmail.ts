@@ -56,7 +56,8 @@ export function fakeGoogle(
 ) {
   const requests: { method: string; url: string; body?: unknown }[] = [];
   const labels = [...(opts.labels ?? [])];
-  const state = { modifyStatus: opts.modifyStatus ?? 200, history: opts.history ?? [], historyId: opts.historyId ?? "1000" };
+  const sent: { raw: string; threadId: string; decoded: string }[] = [];
+  const state = { sendStatus: 200, modifyStatus: opts.modifyStatus ?? 200, history: opts.history ?? [], historyId: opts.historyId ?? "1000" };
   const pageSize = opts.pageSize ?? 2;
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -91,6 +92,17 @@ export function fakeGoogle(
       }
       return json(t);
     }
+    if (path === "/messages/send" && method === "POST") {
+      if (state.sendStatus !== 200) return json({ error: { status: "ERR" } }, state.sendStatus);
+      const { raw, threadId } = body as { raw: string; threadId: string };
+      const decoded = Buffer.from(raw, "base64url").toString("utf8");
+      sent.push({ raw, threadId, decoded });
+      const t = threads.find((x) => x.id === threadId);
+      const id = `sent${sent.length}`;
+      const text = Buffer.from(decoded.split("\r\n\r\n").slice(1).join("").replace(/\r\n/g, ""), "base64").toString("utf8");
+      t?.messages?.push(fakeMessage({ id, threadId, from: "me@example.com", text, labels: ["SENT"], at: new Date() }));
+      return json({ id, threadId, labelIds: ["SENT"] });
+    }
     if (path === "/watch" && method === "POST") {
       return json({ historyId: state.historyId, expiration: String(opts.watchExpiration ?? Date.UTC(2026, 11, 20)) });
     }
@@ -108,6 +120,11 @@ export function fakeGoogle(
       const next = start + pageSize < threads.length ? String(start + pageSize) : undefined;
       return json({ threads: slice.map((t) => ({ id: t.id })), nextPageToken: next });
     }
+    const msg = /^\/messages\/(.+)$/.exec(path);
+    if (msg) {
+      const found = threads.flatMap((t) => t.messages ?? []).find((x) => x.id === decodeURIComponent(msg[1]));
+      return found ? json(found) : json({ error: { status: "NOT_FOUND" } }, 404);
+    }
     const m = /^\/threads\/(.+)$/.exec(path);
     if (m) {
       const t = threads.find((x) => x.id === decodeURIComponent(m[1]));
@@ -115,5 +132,5 @@ export function fakeGoogle(
     }
     return json({ error: "unexpected" }, 500);
   }) as typeof fetch;
-  return { fetch: fetchFn, requests, labels, state };
+  return { fetch: fetchFn, requests, labels, state, sent };
 }

@@ -47,12 +47,14 @@ export class GmailClient {
   private async request<T>(
     method: "GET" | "POST",
     path: string,
-    params: Record<string, string | undefined> = {},
+    params: Record<string, string | string[] | undefined> = {},
     body?: unknown,
+    retries?: number,
   ): Promise<T> {
-    const qs = new URLSearchParams(
-      Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined),
-    );
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      for (const one of Array.isArray(v) ? v : v === undefined ? [] : [v]) qs.append(k, one);
+    }
     const url = `${BASE}${path}${qs.size ? `?${qs}` : ""}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token(attempt > 0);
@@ -61,7 +63,7 @@ export class GmailClient {
       const res = await fetchWithBackoff(
         url,
         { method, headers, body: body === undefined ? undefined : JSON.stringify(body) },
-        this.opts,
+        retries === undefined ? this.opts : { ...this.opts, retries },
       );
       if (res.status === 401 && attempt === 0) continue;
       if (!res.ok) throw await toGoogleError(res);
@@ -98,6 +100,28 @@ export class GmailClient {
   /** Starts (or renews) push notifications to a Pub/Sub topic. */
   watch(topicName: string) {
     return this.request<{ historyId: string; expiration: string }>("POST", "/watch", {}, { topicName });
+  }
+
+  /** Only the headers a reply needs. */
+  getMessageHeaders(id: string) {
+    return this.request<GmailMessage>("GET", `/messages/${encodeURIComponent(id)}`, {
+      format: "metadata",
+      metadataHeaders: ["Message-ID", "References", "Reply-To", "From", "To", "Cc", "Subject"],
+    });
+  }
+
+  /**
+   * Sends an RFC 2822 message in a thread. Never retried on 5xx: a lost response may still
+   * have sent the mail, and a second send would deliver it twice.
+   */
+  sendMessage(raw: string, threadId: string) {
+    return this.request<{ id: string; threadId: string; labelIds?: string[] }>(
+      "POST",
+      "/messages/send",
+      {},
+      { raw, threadId },
+      0,
+    );
   }
 
   modifyThread(id: string, change: { addLabelIds?: string[]; removeLabelIds?: string[] }) {

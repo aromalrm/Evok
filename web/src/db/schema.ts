@@ -146,3 +146,31 @@ export const senderStats = pgTable(
 
 export type Annotation = typeof annotations.$inferSelect;
 export type SenderStats = typeof senderStats.$inferSelect;
+
+export const draftStatus = pgEnum("draft_status", ["draft", "sending", "sent"]);
+
+/**
+ * AI reply drafts (PRD F5). All text is email content, so it is encrypted: the user's points,
+ * the model's draft and the text actually sent. "sending" guards against a double send.
+ */
+export const drafts = pgTable(
+  "drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    inputTextEnc: text("input_text_enc").notNull(),
+    outputTextEnc: text("output_text_enc").notNull(),
+    finalTextEnc: text("final_text_enc"),
+    status: draftStatus("status").notNull().default("draft"),
+    model: text("model").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    sentGmailMessageId: text("sent_gmail_message_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [index("drafts_thread").on(t.threadId)],
+).enableRLS();
+
+export type Draft = typeof drafts.$inferSelect;

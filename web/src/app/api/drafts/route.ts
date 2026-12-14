@@ -1,0 +1,18 @@
+import { handle, HttpError, requireDb, requireSession } from "@/server/http";
+import { drafterFromEnv } from "@/server/drafts/ai";
+import { createDraft, parseDraftInput } from "@/server/drafts/drafts";
+
+export const maxDuration = 60;
+
+/** Body: { threadId, points }. Writes a reply draft; nothing is sent. Returns { id, text }. */
+export const POST = handle(async (request: Request) => {
+  const session = await requireSession(request);
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    throw new HttpError(400, "invalid_body");
+  }
+  const draft = await createDraft(requireDb(), session.userId, parseDraftInput(body), drafterFromEnv());
+  return Response.json(draft, { headers: { "Cache-Control": "no-store" } });
+});
