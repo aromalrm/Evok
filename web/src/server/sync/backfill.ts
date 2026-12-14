@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts } from "@/db/schema";
 import type { GmailClient } from "../google/gmail";
-import { parseThread } from "./parse";
+import { parseThread, type ParsedThread } from "./parse";
 import { upsertThread } from "./store";
 
 export const BACKFILL_QUERY = "in:inbox newer_than:30d";
@@ -32,7 +32,7 @@ export async function backfillPage(
   accountId: string,
   gmail: GmailClient,
   cursor: string | null,
-  opts: { pageSize?: number; concurrency?: number; now?: Date } = {},
+  opts: { pageSize?: number; concurrency?: number; now?: Date; onThread?: (t: ParsedThread) => Promise<void> } = {},
 ): Promise<BackfillResult> {
   const page = await gmail.listThreads({
     q: BACKFILL_QUERY,
@@ -45,6 +45,7 @@ export async function backfillPage(
     const parsed = parseThread(await gmail.getThread(id));
     if (!parsed) return 0;
     await upsertThread(db, accountId, parsed);
+    await opts.onThread?.(parsed);
     return 1;
   });
 

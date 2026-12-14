@@ -13,6 +13,8 @@ export function fakeMessage(opts: {
   html?: string;
   labels?: string[];
   at?: Date;
+  to?: string;
+  headers?: { name: string; value: string }[];
 }): GmailMessage {
   const id = opts.id ?? `m${++counter}`;
   const parts = [];
@@ -28,8 +30,9 @@ export function fakeMessage(opts: {
       mimeType: "multipart/alternative",
       headers: [
         { name: "From", value: opts.from ?? '"Ada Lovelace" <ada@example.com>' },
-        { name: "To", value: "me@example.com" },
+        { name: "To", value: opts.to ?? "me@example.com" },
         { name: "Subject", value: opts.subject ?? "Hello" },
+        ...(opts.headers ?? []),
       ],
       parts,
     },

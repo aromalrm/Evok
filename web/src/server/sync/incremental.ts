@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import { accounts, threads, type Account } from "@/db/schema";
 import { GoogleApiError } from "../google/fetch";
 import type { GmailClient, GmailHistoryRecord } from "../google/gmail";
-import { parseThread } from "./parse";
+import { parseThread, type ParsedThread } from "./parse";
 import { upsertThread } from "./store";
 
 export type SyncResult = {
@@ -54,7 +54,7 @@ export async function syncAccount(
   db: Db,
   account: Pick<Account, "id" | "historyId">,
   gmail: GmailClient,
-  opts: { concurrency?: number } = {},
+  opts: { concurrency?: number; onThread?: (t: ParsedThread) => Promise<void> } = {},
 ): Promise<SyncResult> {
   if (!account.historyId) {
     const profile = await gmail.getProfile();
@@ -93,6 +93,7 @@ export async function syncAccount(
       const parsed = parseThread(await gmail.getThread(gmailThreadId));
       if (parsed) {
         await upsertThread(db, account.id, parsed);
+        await opts.onThread?.(parsed);
         updated++;
         return;
       }

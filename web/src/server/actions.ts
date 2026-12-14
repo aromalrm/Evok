@@ -155,3 +155,51 @@ export function parseActionInput(body: unknown): ActionInput {
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
+
+export const MAX_BULK = 100;
+const BATCH_ID_RE = /^[A-Za-z0-9-]{8,60}$/;
+
+export type BulkInput = { batchId: string; threadIds: string[] };
+
+/** Body of POST /api/actions/bulk: { batchId, threadIds: uuid[] (1..100) }. */
+export function parseBulkInput(body: unknown): BulkInput {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (typeof b.batchId !== "string" || !BATCH_ID_RE.test(b.batchId)) throw new HttpError(400, "invalid_batch_id");
+  if (!Array.isArray(b.threadIds) || b.threadIds.length === 0 || b.threadIds.length > MAX_BULK) {
+    throw new HttpError(400, "invalid_thread_ids");
+  }
+  if (!b.threadIds.every((id) => typeof id === "string" && UUID_RE.test(id))) throw new HttpError(400, "invalid_thread_ids");
+  return { batchId: b.batchId, threadIds: [...new Set(b.threadIds as string[])] };
+}
+
+/**
+ * Marks many threads done ("Clear all low priority"). Each thread gets the action id
+ * `${batchId}_${threadId}`, so retrying a batch never applies anything twice.
+ */
+export async function applyBulkDone(
+  db: Db,
+  userId: string,
+  input: BulkInput,
+  gmailFor: (account: Account) => GmailClient,
+  now = new Date(),
+) {
+  const applied: string[] = [];
+  const notFound: string[] = [];
+  const failed: string[] = [];
+  let i = 0;
+  const worker = async () => {
+    while (i < input.threadIds.length) {
+      const threadId = input.threadIds[i++];
+      try {
+        await applyAction(db, userId, { clientActionId: `${input.batchId}_${threadId}`, threadId, type: "done" }, gmailFor, now);
+        applied.push(threadId);
+      } catch (err) {
+        if (err instanceof HttpError && (err.status === 404 || err.status === 409)) notFound.push(threadId);
+        else if (err instanceof HttpError && err.status === 502) failed.push(threadId);
+        else throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(5, input.threadIds.length) }, worker));
+  return { batchId: input.batchId, applied, notFound, failed };
+}

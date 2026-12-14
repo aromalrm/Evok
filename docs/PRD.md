@@ -106,7 +106,8 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `GET /api/threads/{id}` | Full thread (bodies decrypted, HTML sanitised) |
 | `GET /api/later` | Snoozed threads, soonest first |
 | `POST /api/actions` | done, later, undo; idempotent by client_action_id |
-| `POST /api/actions/bulk` | Clear low priority (built in M4, once scores exist) |
+| `POST /api/actions/bulk` | Clear low priority: mark up to 100 listed threads done; idempotent per batch |
+| `POST /api/threads/{id}/rank` | Correct a thread's ranking (`{score: 0–100}`, or `null` to clear) |
 | `POST /api/transcribe` | Audio to text |
 | `POST /api/drafts` | Generate a draft from points and thread |
 | `POST /api/drafts/{id}/send` | Send the user's approved text |
@@ -228,4 +229,9 @@ Create these accounts and keys before M1.
 | D17 | 2026-12-13 | Pub/Sub push requests are verified by their Google-signed OIDC token: issuer, audience (`APP_URL/api/webhooks/gmail`) and the subscription's service-account email. |
 | D18 | 2026-12-13 | A 404 on `history.list` resets `history_id` and clears `backfill_completed_at`, so the app re-runs the 30-day import on next open. |
 | D19 | 2026-12-13 | The app refreshes the first feed page every 15 s and on focus; new threads slot in behind the current card. |
+| D20 | 2026-12-14 | Ranking rules (no AI call): the user's own last message, Gmail Promotions/Social, `List-Unsubscribe`/`List-Id`, `Precedence: bulk/list`, `Auto-Submitted`, and no-reply style senders. Only a thread's newest message is ranked; a model refusal or invalid JSON stores a neutral 50 so it is not retried; API errors are retried by the tick. |
+| D21 | 2026-12-14 | `annotations.summary_enc` (not `summary`): summaries are email content, so they are encrypted like bodies. Annotations also store `created_at`. |
+| D22 | 2026-12-14 | `sender_stats` is recomputed from messages and actions whenever a sender is ranked (replied = threads the user answered; dismissed = threads marked done without a reply), so sync stays safe to run twice. Adjustment: `round(15 × (replied − dismissed) / max(replied + dismissed, 3))`, at most ±15. |
+| D23 | 2026-12-14 | Feed order: effective score (override, else score, else 50 if unranked), then newest. "Low priority" means a score below 30. A correction is stored on the newest message, so a new reply in the thread is ranked afresh. |
+| D24 | 2026-12-14 | The eval set lives in `web/eval/rank-set.json`; `npm run eval:rank` runs it against the real model (manual, needs `ANTHROPIC_API_KEY`); `npm test` checks the set and the rules offline. The daily AI cost cap stays in M6. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |

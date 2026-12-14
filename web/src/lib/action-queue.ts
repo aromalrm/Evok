@@ -1,10 +1,12 @@
-export type QueuedActionType = "done" | "later" | "undo";
+export type QueuedActionType = "done" | "later" | "undo" | "bulk_done";
 
 export type QueuedAction = {
   clientActionId: string;
+  /** For bulk_done, a key of its own (`bulk:<id>`); the threads are in threadIds. */
   threadId: string;
   type: QueuedActionType;
   snoozeUntil?: string;
+  threadIds?: string[];
   /** Not sent before this time (the undo window). */
   dueAt: number;
   attempts: number;
@@ -137,7 +139,7 @@ export function localStorageQueue(key = "evok:outbox"): QueueStorage {
   };
 }
 
-/** Maps an HTTP response from POST /api/actions to a queue result. */
+/** Maps an HTTP response from POST /api/actions (or /bulk) to a queue result. */
 export async function sendResultFor(res: Response): Promise<SendResult> {
   if (res.ok) return "ok";
   if (res.status === 401) return "reauth";

@@ -11,6 +11,15 @@ export type ParsedMessage = {
   bodyHtml: string | null;
   labels: string[];
   isSentByUser: boolean;
+  /** Bulk-mail headers used by the ranking rules. */
+  bulkHeaders: BulkHeaders;
+};
+
+export type BulkHeaders = {
+  listUnsubscribe: boolean;
+  listId: boolean;
+  precedence: string | null;
+  autoSubmitted: string | null;
 };
 
 export type ParsedThread = {
@@ -74,6 +83,12 @@ export function parseMessage(m: GmailMessage): ParsedMessage {
     bodyHtml: html,
     labels,
     isSentByUser: labels.includes("SENT"),
+    bulkHeaders: {
+      listUnsubscribe: header(m.payload, "List-Unsubscribe") !== null,
+      listId: header(m.payload, "List-Id") !== null,
+      precedence: header(m.payload, "Precedence")?.trim().toLowerCase() ?? null,
+      autoSubmitted: header(m.payload, "Auto-Submitted")?.trim().toLowerCase() ?? null,
+    },
   };
 }
 

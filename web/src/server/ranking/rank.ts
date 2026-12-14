@@ -1,0 +1,161 @@
+import "server-only";
+import { and, eq, sql } from "drizzle-orm";
+import type { Db } from "@/db";
+import { actions, annotations, messages, senderStats, threads } from "@/db/schema";
+import { encrypt } from "../crypto";
+import type { GmailClient } from "../google/gmail";
+import { toPreview } from "../sanitize";
+import { parseAddress, parseThread, type ParsedThread } from "../sync/parse";
+import { upsertThread } from "../sync/store";
+import type { Ranker } from "./ai";
+import { applyRules, clampScore, senderAdjustment } from "./rules";
+
+export const RULES_VERSION = "rules-v1";
+
+export type RankStatus = "existing" | "rules" | "ai" | "invalid" | "no_ranker" | "missing";
+
+/** SQL for the id of a thread's newest message. A thread's rank comes from it (D6). */
+export const newestMessageId = (threadId: unknown) =>
+  sql`(select m.id from ${messages} m where m.thread_id = ${threadId} order by m.sent_at desc, m.id desc limit 1)`;
+
+/** Matches a stored From header against a lowercase address. */
+const fromIs = (email: string) =>
+  sql`(lower(trim(${messages.from})) = ${email} or position(${`<${email}>`} in lower(${messages.from})) > 0)`;
+
+/**
+ * Recounts how often the user replied to (or dismissed without replying) threads from this
+ * sender. Computed from stored data each time, so running it twice changes nothing.
+ */
+export async function refreshSenderStats(db: Db, accountId: string, email: string) {
+  const fromSender = sql`exists (select 1 from ${messages} where ${messages.threadId} = ${threads.id} and not ${messages.isSentByUser} and ${fromIs(email)})`;
+  const userReplied = sql`exists (select 1 from ${messages} r where r.thread_id = ${threads.id} and r.is_sent_by_user)`;
+  const dismissed = sql`exists (select 1 from ${actions} where ${actions.threadId} = ${threads.id} and ${actions.type} = 'done' and ${actions.status} = 'applied')`;
+  const [row] = await db
+    .select({
+      replied: sql<number>`count(*) filter (where ${userReplied})`.mapWith(Number),
+      dismissed: sql<number>`count(*) filter (where ${dismissed} and not ${userReplied})`.mapWith(Number),
+    })
+    .from(threads)
+    .where(and(eq(threads.accountId, accountId), fromSender));
+  const values = { repliedCount: row?.replied ?? 0, dismissedCount: row?.dismissed ?? 0 };
+  await db
+    .insert(senderStats)
+    .values({ accountId, senderEmail: email, ...values })
+    .onConflictDoUpdate({ target: [senderStats.accountId, senderStats.senderEmail], set: { ...values, updatedAt: new Date() } });
+  return values;
+}
+
+/**
+ * Ranks a thread by its newest message (PRD ranking steps 1–4). Each message is ranked once;
+ * a stored annotation is never recomputed, except a placeholder left by a user correction.
+ */
+export async function rankThread(
+  db: Db,
+  accountId: string,
+  userEmail: string,
+  parsed: ParsedThread,
+  ranker: Ranker | null,
+): Promise<RankStatus> {
+  const newest = parsed.messages[parsed.messages.length - 1];
+  const [row] = await db
+    .select({ id: messages.id, annotationModel: annotations.model })
+    .from(messages)
+    .leftJoin(annotations, eq(annotations.messageId, messages.id))
+    .where(and(eq(messages.accountId, accountId), eq(messages.gmailMessageId, newest.gmailMessageId)))
+    .limit(1);
+  if (!row) return "missing";
+  if (row.annotationModel && row.annotationModel !== "user") return "existing";
+
+  const sender = parseAddress(newest.from).email;
+  const rule = applyRules({
+    fromEmail: sender,
+    labels: newest.labels,
+    isSentByUser: newest.isSentByUser,
+    bulkHeaders: newest.bulkHeaders,
+  });
+
+  let values: Omit<typeof annotations.$inferInsert, "messageId" | "userScoreOverride">;
+  let status: RankStatus;
+  if (rule) {
+    values = { category: rule.category, score: rule.score, summaryEnc: null, dueDate: null, needsReply: false, model: "rules", promptVersion: `${RULES_VERSION}:${rule.reason}` };
+    status = "rules";
+  } else {
+    if (!ranker) return "no_ranker";
+    const out = await ranker.rank({
+      userEmail,
+      from: newest.from,
+      to: newest.to,
+      cc: newest.cc,
+      subject: newest.subject ?? parsed.subject,
+      sentAt: newest.sentAt,
+      body: toPreview(newest.bodyText, newest.bodyHtml, 6000),
+      messageCount: parsed.messages.length,
+      userRepliedInThread: parsed.messages.some((m) => m.isSentByUser),
+    });
+    if (!out) {
+      // Declined or invalid output: store a neutral rank so we do not pay to retry it forever.
+      values = { category: "fyi", score: 50, summaryEnc: null, dueDate: null, needsReply: false, model: ranker.model, promptVersion: `${ranker.promptVersion}:invalid` };
+      status = "invalid";
+    } else {
+      const stats = sender ? await refreshSenderStats(db, accountId, sender) : null;
+      values = {
+        category: out.category,
+        score: clampScore(out.score + senderAdjustment(stats)),
+        summaryEnc: out.summary ? encrypt(out.summary) : null,
+        dueDate: out.dueDate,
+        needsReply: out.needsReply,
+        model: ranker.model,
+        promptVersion: ranker.promptVersion,
+      };
+      status = "ai";
+    }
+  }
+
+  await db
+    .insert(annotations)
+    .values({ messageId: row.id, ...values })
+    .onConflictDoUpdate({ target: annotations.messageId, set: values });
+  return status;
+}
+
+export type RankHook = (parsed: ParsedThread) => Promise<void>;
+
+/** A hook for the sync jobs. Ranking failures are logged and retried by the tick; they never fail a sync. */
+export function rankHook(db: Db, accountId: string, userEmail: string, ranker: Ranker | null): RankHook {
+  return async (parsed) => {
+    if (parsed.state !== "inbox") return;
+    try {
+      await rankThread(db, accountId, userEmail, parsed, ranker);
+    } catch (err) {
+      console.error("ranking failed", (err as Error)?.name);
+    }
+  };
+}
+
+/** Finds inbox threads whose newest message has no annotation and ranks them (retries after failures). */
+export async function rankPending(
+  db: Db,
+  account: { id: string },
+  userEmail: string,
+  gmail: GmailClient,
+  ranker: Ranker | null,
+  limit = 10,
+): Promise<number> {
+  if (!ranker) return 0;
+  const pending = await db
+    .select({ gmailThreadId: threads.gmailThreadId })
+    .from(threads)
+    .leftJoin(annotations, eq(annotations.messageId, newestMessageId(threads.id)))
+    .where(and(eq(threads.accountId, account.id), eq(threads.state, "inbox"), sql`${annotations.messageId} is null`))
+    .orderBy(sql`${threads.lastMessageAt} desc`)
+    .limit(limit);
+  let ranked = 0;
+  for (const { gmailThreadId } of pending) {
+    const parsed = parseThread(await gmail.getThread(gmailThreadId));
+    if (!parsed) continue;
+    await upsertThread(db, account.id, parsed);
+    const status = await rankThread(db, account.id, userEmail, parsed, ranker);
+    if (status === "ai" || status === "rules" || status === "invalid") ranked++;
+  }
+  return ranked;
+}

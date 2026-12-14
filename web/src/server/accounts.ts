@@ -48,6 +48,12 @@ export async function getAccountForUser(db: Db, userId: string): Promise<Account
   return account;
 }
 
+export async function getUserEmail(db: Db, userId: string): Promise<string> {
+  const [row] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!row) throw new HttpError(404, "account_not_found");
+  return row.email;
+}
+
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
 export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">, f: typeof fetch = fetch): GmailClient {

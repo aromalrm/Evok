@@ -1,11 +1,14 @@
-// Tables follow docs/PRD.md "Data model and API" (plus decisions D7 and D9).
-// Later milestones add annotations, sender_stats, embeddings and drafts.
+// Tables follow docs/PRD.md "Data model and API" (plus the decisions in its log).
+// Later milestones add embeddings.
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   index,
+  integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -107,3 +110,39 @@ export const actions = pgTable(
 ).enableRLS();
 
 export type Action = typeof actions.$inferSelect;
+
+export const annotationCategory = pgEnum("annotation_category", ["action", "reply", "fyi", "promo"]);
+
+/** AI or rule ranking, stored once per message (PRD F4). The summary is email content, so it is encrypted. */
+export const annotations = pgTable("annotations", {
+  messageId: uuid("message_id")
+    .primaryKey()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  category: annotationCategory("category").notNull(),
+  score: integer("score").notNull(),
+  userScoreOverride: integer("user_score_override"),
+  summaryEnc: text("summary_enc"),
+  dueDate: date("due_date", { mode: "string" }),
+  needsReply: boolean("needs_reply").notNull().default(false),
+  model: text("model").notNull(),
+  promptVersion: text("prompt_version").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
+
+/** How often the user replies to or dismisses a sender. Recomputed from messages and actions, so it is idempotent. */
+export const senderStats = pgTable(
+  "sender_stats",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    senderEmail: text("sender_email").notNull(),
+    repliedCount: integer("replied_count").notNull().default(0),
+    dismissedCount: integer("dismissed_count").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.senderEmail] })],
+).enableRLS();
+
+export type Annotation = typeof annotations.$inferSelect;
+export type SenderStats = typeof senderStats.$inferSelect;

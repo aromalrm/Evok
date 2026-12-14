@@ -1,0 +1,28 @@
+// Shared by the server feed and the browser.
+
+export type FeedItem = {
+  id: string;
+  subject: string | null;
+  from: { name: string | null; email: string | null };
+  preview: string;
+  lastMessageAt: string;
+  messageCount: number;
+  unread: boolean;
+  snoozeUntil: string | null;
+  /** Null until the thread is ranked. */
+  rank: {
+    category: "action" | "reply" | "fyi" | "promo";
+    score: number;
+    summary: string | null;
+    dueDate: string | null;
+    needsReply: boolean;
+    corrected: boolean;
+  } | null;
+};
+
+/** Threads below this score are "low priority" (Clear all low priority). */
+export const LOW_PRIORITY_BELOW = 30;
+/** Unranked threads sort as if they scored this. */
+export const UNRANKED_SCORE = 50;
+
+export type FeedPage = { items: FeedItem[]; nextCursor: string | null };

@@ -12,9 +12,11 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "cron:dev": "node scripts/dev-cron.mjs"
+    "cron:dev": "node scripts/dev-cron.mjs",
+    "eval:rank": "vitest run --config vitest.eval.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.3.1",
     "next": "16.5.1",

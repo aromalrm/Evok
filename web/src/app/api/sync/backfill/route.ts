@@ -1,6 +1,11 @@
-import { getAccountForUser, gmailForAccount } from "@/server/accounts";
+import { getAccountForUser, getUserEmail, gmailForAccount } from "@/server/accounts";
+import { rankerFromEnv } from "@/server/ranking/ai";
+import { rankHook } from "@/server/ranking/rank";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { backfillPage } from "@/server/sync/backfill";
+
+// Each page also ranks its threads (up to 20 model calls, 5 at a time).
+export const maxDuration = 60;
 
 /** Imports one page of the 30-day backfill. Body: { cursor?: string }. */
 export const POST = handle(async (request: Request) => {
@@ -17,6 +22,7 @@ export const POST = handle(async (request: Request) => {
   }
   const db = requireDb();
   const account = await getAccountForUser(db, session.userId);
-  const result = await backfillPage(db, account.id, gmailForAccount(account), cursor);
+  const onThread = rankHook(db, account.id, await getUserEmail(db, session.userId), rankerFromEnv());
+  const result = await backfillPage(db, account.id, gmailForAccount(account), cursor, { onThread });
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 });

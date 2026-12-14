@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FeedItem, FeedPage } from "@/server/feed";
+import { LOW_PRIORITY_BELOW, UNRANKED_SCORE, type FeedItem, type FeedPage } from "@/lib/feed-types";
 import type { ThreadDetail } from "@/server/threads";
 import {
   ActionQueue,
@@ -48,7 +48,12 @@ function senderName(item: Pick<FeedItem, "from">): string {
   return item.from.name ?? item.from.email ?? "Unknown sender";
 }
 
-type Toast = { id: string; text: string; item: FeedItem; clientActionId: string; from: "inbox" | "later" };
+type Toast = { id: string; text: string; items: FeedItem[]; clientActionId: string };
+
+const byRank = (a: FeedItem, b: FeedItem) =>
+  (b.rank?.score ?? UNRANKED_SCORE) - (a.rank?.score ?? UNRANKED_SCORE) || b.lastMessageAt.localeCompare(a.lastMessageAt);
+
+const isLow = (i: FeedItem) => i.rank !== null && i.rank.score < LOW_PRIORITY_BELOW;
 
 export function Triage({
   me,
@@ -81,11 +86,17 @@ export function Triage({
       localStorageQueue(),
       async (a: QueuedAction) =>
         sendResultFor(
-          await fetch("/api/actions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ clientActionId: a.clientActionId, threadId: a.threadId, type: a.type, snoozeUntil: a.snoozeUntil }),
-          }),
+          a.type === "bulk_done"
+            ? await fetch("/api/actions/bulk", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ batchId: a.clientActionId, threadIds: a.threadIds ?? [] }),
+              })
+            : await fetch("/api/actions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ clientActionId: a.clientActionId, threadId: a.threadId, type: a.type, snoozeUntil: a.snoozeUntil }),
+              }),
         ),
       Date.now,
       { onReauth },
@@ -111,7 +122,8 @@ export function Triage({
   const hiddenIds = useCallback(() => {
     const hidden = new Set<string>();
     for (const a of queue?.pending() ?? []) {
-      if (a.type === "undo") hidden.delete(a.threadId);
+      if (a.type === "bulk_done") (a.threadIds ?? []).forEach((id) => hidden.add(id));
+      else if (a.type === "undo") hidden.delete(a.threadId);
       else hidden.add(a.threadId);
     }
     return hidden;
@@ -218,7 +230,7 @@ export function Triage({
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
       removeFromInbox(item.id);
       setOpenThread(null);
-      showToast({ text: "Done", item, clientActionId: a.clientActionId, from: "inbox" });
+      showToast({ text: `Done · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
     },
     [queue, showToast],
   );
@@ -233,7 +245,7 @@ export function Triage({
       setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
       setPicker(null);
       setOpenThread(null);
-      showToast({ text: `Snoozed until ${formatSnooze(until)}`, item, clientActionId: a.clientActionId, from: "inbox" });
+      showToast({ text: `Snoozed until ${formatSnooze(until)} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
     },
     [queue, showToast, localLater],
   );
@@ -249,17 +261,64 @@ export function Triage({
     [queue, localLater],
   );
 
+  const clearLowPriority = useCallback(() => {
+    if (!queue || !items) return;
+    const low = items.filter(isLow).slice(0, 100);
+    if (low.length === 0) return;
+    const batchId = newClientActionId();
+    queue.enqueue({ clientActionId: batchId, threadId: `bulk:${batchId}`, type: "bulk_done", threadIds: low.map((i) => i.id) });
+    const ids = new Set(low.map((i) => i.id));
+    setItems((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
+    showToast({ text: `Cleared ${low.length} low priority`, items: low, clientActionId: batchId });
+  }, [queue, items, showToast]);
+
   const undo = useCallback(() => {
     if (!toast || !queue) return;
-    // Not sent yet: just drop it. Already sent: send an undo.
+    // Not sent yet: just drop it. Already sent: send an undo for each thread.
     if (!queue.cancel(toast.clientActionId)) {
-      queue.enqueue({ clientActionId: newClientActionId(), threadId: toast.item.id, type: "undo" }, 0);
+      for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
     }
-    localLater.delete(toast.item.id);
-    setLater((prev) => prev?.filter((i) => i.id !== toast.item.id) ?? prev);
-    setItems((prev) => (prev ? [toast.item, ...prev.filter((i) => i.id !== toast.item.id)] : prev));
+    const ids = new Set(toast.items.map((i) => i.id));
+    for (const id of ids) localLater.delete(id);
+    setLater((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
+    setItems((prev) => {
+      if (!prev) return prev;
+      const rest = prev.filter((i) => !ids.has(i.id));
+      // One card goes back on top; a bulk clear goes back to its ranked places.
+      return toast.items.length === 1 ? [...toast.items, ...rest] : [...rest, ...toast.items].sort(byRank);
+    });
     setToast(null);
   }, [toast, queue, localLater]);
+
+  const correctRank = useCallback(
+    async (item: FeedItem, score: number | null) => {
+      try {
+        const res = await api<{ score: number | null }>(`/api/threads/${item.id}/rank`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ score }),
+        });
+        const update = (i: FeedItem): FeedItem =>
+          i.id !== item.id
+            ? i
+            : {
+                ...i,
+                rank: {
+                  ...(i.rank ?? { category: "fyi", summary: null, dueDate: null, needsReply: false }),
+                  score: res.score ?? i.rank?.score ?? 50,
+                  corrected: res.score !== null,
+                },
+              };
+        setItems((prev) => prev?.map(update) ?? prev);
+        setOpenThread((cur) => (cur ? update(cur) : cur));
+      } catch (err) {
+        onError(err);
+      }
+    },
+    [onError],
+  );
+
+  const lowCount = items?.filter(isLow).length ?? 0;
 
   // --- keyboard -----------------------------------------------------------------
   const top = items?.[0] ?? null;
@@ -329,7 +388,20 @@ export function Triage({
             <p className="text-zinc-500">Nothing left to triage from the last 30 days.</p>
           </Centered>
         ) : (
-          <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
+          <>
+            {lowCount > 0 && (
+              <div className="mx-5 -mt-1 mb-3 flex justify-end">
+                <button
+                  onClick={clearLowPriority}
+                  className="rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                  title="Mark every low-priority thread as done (you can undo)"
+                >
+                  Clear {lowCount} low priority
+                </button>
+              </div>
+            )}
+            <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
+          </>
         )
       ) : (
         <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
@@ -343,6 +415,7 @@ export function Triage({
           onClose={() => setOpenThread(null)}
           onDone={() => markDone(openThread)}
           onLater={() => setPicker(openThread)}
+          onRank={(score) => void correctRank(openThread, score)}
           onError={onError}
         />
       )}
@@ -350,9 +423,7 @@ export function Triage({
       {toast && (
         <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <div className="flex items-center gap-4 rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">
-            <span className="max-w-[16rem] truncate">
-              {toast.text} · {senderName(toast.item)}
-            </span>
+            <span className="max-w-[16rem] truncate">{toast.text}</span>
             <button onClick={undo} className="font-semibold text-amber-300 dark:text-amber-700">
               Undo
             </button>
@@ -507,12 +578,45 @@ function SwipeCard({
         <span className="shrink-0 text-sm text-zinc-500">{formatDate(item.lastMessageAt)}</span>
       </div>
       <h2 className="mt-3 line-clamp-2 text-xl font-semibold leading-snug tracking-tight">{item.subject ?? "(no subject)"}</h2>
-      <p className="mt-3 line-clamp-4 text-zinc-600 dark:text-zinc-400">{item.preview || "No preview available."}</p>
+      <RankBadges item={item} />
+      <p className="mt-3 line-clamp-3 text-zinc-600 dark:text-zinc-400">
+        {item.rank?.summary || item.preview || "No preview available."}
+      </p>
       <div className="mt-auto flex items-center justify-between pt-4 text-sm text-zinc-500">
         <span>{item.messageCount > 1 ? `${item.messageCount} messages` : "1 message"}</span>
         <span>Tap to read</span>
       </div>
     </article>
+  );
+}
+
+const CATEGORY_LABEL = { action: "Action", reply: "Reply", fyi: "FYI", promo: "Promo" } as const;
+
+export function priorityOf(score: number): { label: string; className: string } {
+  if (score >= 70) return { label: "High", className: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" };
+  if (score >= LOW_PRIORITY_BELOW) return { label: "Normal", className: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" };
+  return { label: "Low", className: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" };
+}
+
+function formatDue(date: string): string {
+  const d = new Date(`${date}T12:00:00`);
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+}
+
+function RankBadges({ item }: { item: FeedItem }) {
+  const r = item.rank;
+  if (!r) return <p className="mt-2 text-xs text-zinc-400">Not ranked yet</p>;
+  const p = priorityOf(r.score);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-medium">
+      <span className={`rounded-md px-1.5 py-0.5 ${p.className}`}>
+        {p.label}
+        {r.corrected ? " · set by you" : ""}
+      </span>
+      {r.category !== "fyi" && <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{CATEGORY_LABEL[r.category]}</span>}
+      {r.needsReply && <span className="rounded-md bg-blue-100 px-1.5 py-0.5 text-blue-700 dark:bg-blue-950 dark:text-blue-300">Needs reply</span>}
+      {r.dueDate && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Due {formatDue(r.dueDate)}</span>}
+    </div>
   );
 }
 
@@ -623,6 +727,7 @@ function ThreadView({
   onClose,
   onDone,
   onLater,
+  onRank,
   onError,
 }: {
   item: FeedItem;
@@ -631,6 +736,7 @@ function ThreadView({
   onClose: () => void;
   onDone: () => void;
   onLater: () => void;
+  onRank: (score: number | null) => void;
   onError: (e: unknown) => void;
 }) {
   const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
@@ -663,6 +769,28 @@ function ThreadView({
       </header>
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-3 p-4">
+          <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            {item.rank?.summary && <p className="text-sm">{item.rank.summary}</p>}
+            <RankBadges item={item} />
+            <div className="mt-3 flex items-center gap-2 text-sm" role="group" aria-label="Correct priority">
+              <span className="text-zinc-500">Priority:</span>
+              {PRIORITY_CHOICES.map((c) => {
+                const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
+                return (
+                  <button
+                    key={c.label}
+                    onClick={() => onRank(active ? null : c.score)}
+                    aria-pressed={Boolean(active)}
+                    className={`rounded-lg border px-2.5 py-1 ${
+                      active ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border-zinc-300 dark:border-zinc-700"
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
           {!thread && !failed && <p className="p-8 text-center text-zinc-500">Loading…</p>}
           {!thread && failed && <p className="p-8 text-center text-zinc-500">Could not load this conversation. Check your connection.</p>}
           {thread?.messages.map((m) => (
@@ -699,6 +827,12 @@ function ThreadView({
     </div>
   );
 }
+
+const PRIORITY_CHOICES = [
+  { label: "High", score: 85 },
+  { label: "Normal", score: 50 },
+  { label: "Low", score: 15 },
+] as const;
 
 /**
  * Renders sanitised email HTML in a sandboxed frame: no scripts (no allow-scripts),
