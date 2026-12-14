@@ -174,3 +174,37 @@ export const drafts = pgTable(
 ).enableRLS();
 
 export type Draft = typeof drafts.$inferSelect;
+
+/**
+ * AI spend per user per UTC day (PRD: "log tokens per user per day; set a daily cap").
+ * `kind` is rank, draft or transcribe. Counts only, never content.
+ */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    kind: text("kind").notNull(),
+    calls: integer("calls").notNull().default(0),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    audioSeconds: integer("audio_seconds").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day, t.kind] })],
+).enableRLS();
+
+/** Fixed-window request counters per user and bucket (e.g. "drafts"), for rate limits. */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bucket: text("bucket").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.bucket] })],
+).enableRLS();

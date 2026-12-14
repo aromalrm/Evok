@@ -86,12 +86,15 @@ export async function refreshAccessToken(
   return { accessToken: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 };
 }
 
-export async function revokeToken(token: string, f: typeof fetch = fetch): Promise<void> {
-  await f(REVOKE_URL, {
+/** Revokes the grant behind a token (refresh or access). True when Google confirmed it. */
+export async function revokeToken(token: string, f: typeof fetch = fetch): Promise<boolean> {
+  const res = await fetchWithBackoff(REVOKE_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ token }),
-  });
+  }, { fetch: f, retries: 2 });
+  // 400 invalid_token means the grant is already gone, which is what we wanted.
+  return res.ok || res.status === 400;
 }
 
 export type GoogleIdentity = { sub: string; email: string; name: string | null };

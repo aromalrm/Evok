@@ -57,7 +57,8 @@ export function fakeGoogle(
   const requests: { method: string; url: string; body?: unknown }[] = [];
   const labels = [...(opts.labels ?? [])];
   const sent: { raw: string; threadId: string; decoded: string }[] = [];
-  const state = { sendStatus: 200, modifyStatus: opts.modifyStatus ?? 200, history: opts.history ?? [], historyId: opts.historyId ?? "1000" };
+  const revoked: string[] = [];
+  const state = { stopped: false, revokeStatus: 200, sendStatus: 200, modifyStatus: opts.modifyStatus ?? 200, history: opts.history ?? [], historyId: opts.historyId ?? "1000" };
   const pageSize = opts.pageSize ?? 2;
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -69,6 +70,11 @@ export function fakeGoogle(
 
     if (url.host === "oauth2.googleapis.com" && url.pathname === "/token") {
       return json({ access_token: "access-token", expires_in: 3600, scope: "", token_type: "Bearer" });
+    }
+    if (url.host === "oauth2.googleapis.com" && url.pathname === "/revoke") {
+      if (state.revokeStatus !== 200) return json({ error: "server_error" }, state.revokeStatus);
+      revoked.push(new URLSearchParams(String(init?.body)).get("token") ?? "");
+      return json({});
     }
     if (url.host !== "gmail.googleapis.com") return json({ error: "unexpected" }, 500);
     const path = url.pathname.replace("/gmail/v1/users/me", "");
@@ -103,6 +109,10 @@ export function fakeGoogle(
       t?.messages?.push(fakeMessage({ id, threadId, from: "me@example.com", text, labels: ["SENT"], at: new Date() }));
       return json({ id, threadId, labelIds: ["SENT"] });
     }
+    if (path === "/stop" && method === "POST") {
+      state.stopped = true;
+      return new Response(null, { status: 204 });
+    }
     if (path === "/watch" && method === "POST") {
       return json({ historyId: state.historyId, expiration: String(opts.watchExpiration ?? Date.UTC(2026, 11, 20)) });
     }
@@ -132,5 +142,5 @@ export function fakeGoogle(
     }
     return json({ error: "unexpected" }, 500);
   }) as typeof fetch;
-  return { fetch: fetchFn, requests, labels, state, sent };
+  return { fetch: fetchFn, requests, labels, state, sent, revoked };
 }

@@ -115,7 +115,7 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `POST /api/search` | Question to answer with sources |
 | `GET /api/cron/tick` | Every minute (cron secret): restore due snoozes, renew expiring watches, poll history for every account |
 | `GET /api/cron/renew-watch` | Daily (cron secret): renew all Gmail watches |
-| `DELETE /api/account` | Revoke Google access and erase data |
+| `DELETE /api/account` | Revoke Google access and erase data (body `{ "confirm": "delete" }`) |
 
 ## Sync and AI pipelines
 
@@ -206,7 +206,7 @@ Create these accounts and keys before M1.
 - [x] What is the product's real name? **Evok.**
 - [ ] Is this a portfolio project or a public product? Decides whether to pay for Google's assessment. Until decided: test users only.
 - [x] Which platform matters first? **Web first**, mobile after.
-- [ ] What monthly budget is there for AI and hosting? Until decided: daily AI cap set by env var.
+- [ ] What monthly budget is there for AI and hosting? Until decided: daily AI cap set by env var (`AI_DAILY_TOKEN_CAP`, `AI_DAILY_AUDIO_SECONDS`; see D29).
 
 ## Decisions log
 
@@ -239,4 +239,7 @@ Create these accounts and keys before M1.
 | D26 | 2026-12-14 | Gmail `messages.send` is never retried automatically (a lost response may still have sent the mail); on error the draft returns to `draft` and the user can tap Send again. Replies are plain text, To = Reply-To or From, `Re:` subject, `In-Reply-To`/`References` set, sent with the Gmail `threadId`; header values are stripped of line breaks. |
 | D27 | 2026-12-14 | Speech: the browser records with MediaRecorder; `/api/transcribe` forwards the audio to Deepgram (`nova-3`, `mip_opt_out=true`) and keeps nothing. Limit 4 MB (Vercel's request limit is 4.5 MB). |
 | D28 | 2026-12-14 | Drafts use `claude-sonnet-5-5` with server-side refusal fallback (`fallbacks: "default"`), no tools; a refusal or cut-off draft returns 422 and nothing is stored. "Mark done after sending" (on by default) archives through the normal undoable outbox. |
+| D29 | 2026-12-14 | New table `ai_usage` (user_id, UTC day, kind rank/draft/transcribe, calls, input/output tokens, audio seconds; counts only, no content). Daily cap per user from env: `AI_DAILY_TOKEN_CAP` (default 1,000,000 tokens, ranking + drafts) and `AI_DAILY_AUDIO_SECONDS` (default 1800). Over the cap, new mail stays unranked (rules still apply) and is ranked by the tick after midnight UTC; drafts and transcription return 429 `ai_cap_reached` with Retry-After. |
+| D30 | 2026-12-14 | New table `rate_limits` (user_id, bucket, window_start, count): a fixed one-minute window per user and route, updated in one atomic upsert. Limits per minute: actions 300, bulk 10, backfill 60, rank correction 60, drafts 10, send 10, transcribe 20, account deletion 5. Over the limit: 429 `rate_limited` with Retry-After. Reads (feed, thread, later) are not limited, to keep the feed fast. The outbox retries 429s with backoff; other screens show a toast. |
+| D31 | 2026-12-14 | Account deletion needs a typed confirmation. It stops Gmail push and revokes the refresh token first, best effort: if Google cannot be reached the data is still erased and the user is told to remove access at myaccount.google.com/permissions. Then the `users` row is deleted and every table cascades from it, and the session cookie is cleared. A session that outlives its user gets 401. |
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |

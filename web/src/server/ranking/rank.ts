@@ -1,9 +1,10 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { actions, annotations, messages, senderStats, threads } from "@/db/schema";
+import { accounts, actions, annotations, messages, senderStats, threads } from "@/db/schema";
 import { encrypt } from "../crypto";
 import type { GmailClient } from "../google/gmail";
+import { overTokenCap, recordUsage } from "../limits";
 import { toPreview } from "../sanitize";
 import { parseAddress, parseThread, type ParsedThread } from "../sync/parse";
 import { upsertThread } from "../sync/store";
@@ -12,7 +13,7 @@ import { applyRules, clampScore, senderAdjustment } from "./rules";
 
 export const RULES_VERSION = "rules-v1";
 
-export type RankStatus = "existing" | "rules" | "ai" | "invalid" | "no_ranker" | "missing";
+export type RankStatus = "existing" | "rules" | "ai" | "invalid" | "no_ranker" | "capped" | "missing";
 
 /** SQL for the id of a thread's newest message. A thread's rank comes from it (D6). */
 export const newestMessageId = (threadId: unknown) =>
@@ -43,6 +44,11 @@ export async function refreshSenderStats(db: Db, accountId: string, email: strin
     .values({ accountId, senderEmail: email, ...values })
     .onConflictDoUpdate({ target: [senderStats.accountId, senderStats.senderEmail], set: { ...values, updatedAt: new Date() } });
   return values;
+}
+
+async function userIdForAccount(db: Db, accountId: string): Promise<string | null> {
+  const [row] = await db.select({ userId: accounts.userId }).from(accounts).where(eq(accounts.id, accountId)).limit(1);
+  return row?.userId ?? null;
 }
 
 /**
@@ -81,6 +87,9 @@ export async function rankThread(
     status = "rules";
   } else {
     if (!ranker) return "no_ranker";
+    const userId = await userIdForAccount(db, accountId);
+    // Over today's AI budget: leave the card unranked; the tick ranks it after the reset.
+    if (!userId || (await overTokenCap(db, userId))) return "capped";
     const out = await ranker.rank({
       userEmail,
       from: newest.from,
@@ -91,7 +100,7 @@ export async function rankThread(
       body: toPreview(newest.bodyText, newest.bodyHtml, 6000),
       messageCount: parsed.messages.length,
       userRepliedInThread: parsed.messages.some((m) => m.isSentByUser),
-    });
+    }, (usage) => recordUsage(db, userId, "rank", usage));
     if (!out) {
       // Declined or invalid output: store a neutral rank so we do not pay to retry it forever.
       values = { category: "fyi", score: 50, summaryEnc: null, dueDate: null, needsReply: false, model: ranker.model, promptVersion: `${ranker.promptVersion}:invalid` };
@@ -142,6 +151,8 @@ export async function rankPending(
   limit = 10,
 ): Promise<number> {
   if (!ranker) return 0;
+  const userId = await userIdForAccount(db, account.id);
+  if (!userId || (await overTokenCap(db, userId))) return 0;
   const pending = await db
     .select({ gmailThreadId: threads.gmailThreadId })
     .from(threads)

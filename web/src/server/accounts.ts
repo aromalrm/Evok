@@ -54,6 +54,11 @@ export async function getUserEmail(db: Db, userId: string): Promise<string> {
   return row.email;
 }
 
+/** Drops a cached access token (account deletion). */
+export function forgetAccessToken(accountId: string) {
+  tokenCache.delete(accountId);
+}
+
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
 export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">, f: typeof fetch = fetch): GmailClient {

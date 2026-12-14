@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import type { Usage } from "../limits";
 import { buildRankMessage, PROMPT_VERSION, RANK_SCHEMA, RANK_SYSTEM, type RankPromptInput } from "../prompts/rank-v1";
 
 export const RANK_MODEL = "claude-haiku-5-5";
@@ -12,11 +13,14 @@ export type RankOutput = {
   needsReply: boolean;
 };
 
+/** Receives the tokens a call used, before its result is returned. */
+export type Meter = (usage: Usage) => Promise<void> | void;
+
 /** Returns null when the model declines or its output is invalid; throws on API errors. */
 export type Ranker = {
   model: string;
   promptVersion: string;
-  rank(input: RankPromptInput): Promise<RankOutput | null>;
+  rank(input: RankPromptInput, meter?: Meter): Promise<RankOutput | null>;
 };
 
 const CATEGORIES = new Set(["action", "reply", "fyi", "promo"]);
@@ -55,7 +59,7 @@ export function rankerFromEnv(): Ranker | null {
   return {
     model: RANK_MODEL,
     promptVersion: PROMPT_VERSION,
-    async rank(input) {
+    async rank(input, meter) {
       // No tools: the model can only return a ranking (PRD security rules).
       const res = await client.messages.create({
         model: RANK_MODEL,
@@ -64,6 +68,7 @@ export function rankerFromEnv(): Ranker | null {
         output_config: { effort: "low", format: { type: "json_schema", schema: RANK_SCHEMA } },
         messages: [{ role: "user", content: buildRankMessage(input) }],
       });
+      await meter?.({ inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens });
       if (res.stop_reason !== "end_turn") return null;
       const text = res.content.find((b) => b.type === "text");
       if (!text || text.type !== "text") return null;

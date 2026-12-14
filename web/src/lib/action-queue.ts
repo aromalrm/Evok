@@ -70,6 +70,13 @@ export class ActionQueue {
     return this.queue;
   }
 
+  /** Drops every pending action and stops sending (account deleted). */
+  clear() {
+    this.blocked = true;
+    this.queue = [];
+    this.persist();
+  }
+
   /** Allows sending again after the user signs back in. */
   unblock() {
     this.blocked = false;

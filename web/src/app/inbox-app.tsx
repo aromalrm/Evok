@@ -5,7 +5,7 @@ import { api, ApiError, clearLocalData, Triage, type Me } from "./triage";
 
 type View =
   | { kind: "loading" }
-  | { kind: "signed_out"; error?: string; reauth?: boolean }
+  | { kind: "signed_out"; error?: string; reauth?: boolean; notice?: string }
   | { kind: "importing"; me: Me; count: number }
   | { kind: "inbox"; me: Me }
   | { kind: "error"; message: string };
@@ -21,7 +21,16 @@ const AUTH_ERRORS: Record<string, string> = {
 
 function toView(err: unknown): View {
   if (err instanceof ApiError && err.code === "google_reauth") return { kind: "signed_out", reauth: true };
-  if (err instanceof ApiError && err.status === 401) return { kind: "signed_out" };
+  if (err instanceof ApiError && (err.status === 401 || err.code === "account_not_found")) return { kind: "signed_out" };
+  if (err instanceof ApiError && err.status === 429) {
+    return {
+      kind: "error",
+      message:
+        err.code === "ai_cap_reached"
+          ? "You've reached today's AI limit. It resets at midnight UTC."
+          : "Too many requests. Wait a minute, then try again.",
+    };
+  }
   if (err instanceof ApiError && (err.code === "database_not_configured" || err.code === "server_not_configured"))
     return { kind: "error", message: "The server is not fully configured yet." };
   return { kind: "error", message: "Something went wrong. Please try again." };
@@ -85,6 +94,16 @@ export function InboxApp() {
 
   const onError = useCallback((e: unknown) => setView(toView(e)), []);
   const onReauth = useCallback(() => setView({ kind: "signed_out", reauth: true }), []);
+  const onDeleted = useCallback(
+    (googleRevoked: boolean) =>
+      setView({
+        kind: "signed_out",
+        notice: googleRevoked
+          ? "Your account and all its data were deleted, and Google access was revoked."
+          : "Your account and all its data were deleted. Google didn't confirm the access removal: remove Evok at myaccount.google.com/permissions.",
+      }),
+    [],
+  );
   const signOut = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     clearLocalData();
@@ -99,7 +118,7 @@ export function InboxApp() {
         </div>
       )}
       {view.kind === "loading" && <Centered>Loading…</Centered>}
-      {view.kind === "signed_out" && <SignIn error={view.error} reauth={view.reauth} />}
+      {view.kind === "signed_out" && <SignIn error={view.error} reauth={view.reauth} notice={view.notice} />}
       {view.kind === "error" && (
         <Centered>
           <p>{view.message}</p>
@@ -117,7 +136,7 @@ export function InboxApp() {
           <p className="text-sm text-zinc-500">{view.count} conversations so far</p>
         </Centered>
       )}
-      {view.kind === "inbox" && <Triage me={view.me} onSignOut={signOut} onError={onError} onReauth={onReauth} />}
+      {view.kind === "inbox" && <Triage me={view.me} onSignOut={signOut} onError={onError} onReauth={onReauth} onDeleted={onDeleted} />}
     </div>
   );
 }
@@ -129,13 +148,14 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">{children}</div>;
 }
 
-function SignIn({ error, reauth }: { error?: string; reauth?: boolean }) {
+function SignIn({ error, reauth, notice }: { error?: string; reauth?: boolean; notice?: string }) {
   return (
     <Centered>
       <h1 className="text-4xl font-semibold tracking-tight">Evok</h1>
       <p className="max-w-sm text-zinc-600 dark:text-zinc-400">
         {reauth ? "Your Google login has expired. Sign in again to keep your inbox in sync." : "Clear your inbox in minutes."}
       </p>
+      {notice && <p className="max-w-sm rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
       {error && <p className="max-w-sm rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
       <a href="/api/auth/google/start" className={buttonClass}>
         Sign in with Google

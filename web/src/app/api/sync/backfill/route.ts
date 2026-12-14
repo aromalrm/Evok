@@ -1,6 +1,7 @@
 import { getAccountForUser, getUserEmail, gmailForAccount } from "@/server/accounts";
 import { rankerFromEnv } from "@/server/ranking/ai";
 import { rankHook } from "@/server/ranking/rank";
+import { rateLimit } from "@/server/limits";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { backfillPage } from "@/server/sync/backfill";
 
@@ -21,6 +22,7 @@ export const POST = handle(async (request: Request) => {
     throw new HttpError(400, "invalid_body");
   }
   const db = requireDb();
+  await rateLimit(db, session.userId, "backfill");
   const account = await getAccountForUser(db, session.userId);
   const onThread = rankHook(db, account.id, await getUserEmail(db, session.userId), rankerFromEnv());
   const result = await backfillPage(db, account.id, gmailForAccount(account), cursor, { onThread });

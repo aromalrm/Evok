@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import type { Meter } from "../ranking/ai";
 import { buildDraftMessage, DRAFT_PROMPT_VERSION, DRAFT_SYSTEM, type DraftPromptInput } from "../prompts/draft-v1";
 
 export const DRAFT_MODEL = "claude-sonnet-5-5";
@@ -8,7 +9,7 @@ export const DRAFT_MODEL = "claude-sonnet-5-5";
 export type Drafter = {
   model: string;
   promptVersion: string;
-  draft(input: DraftPromptInput): Promise<string | null>;
+  draft(input: DraftPromptInput, meter?: Meter): Promise<string | null>;
 };
 
 /** The Claude drafter, or null when ANTHROPIC_API_KEY is not set. */
@@ -18,7 +19,7 @@ export function drafterFromEnv(): Drafter | null {
   return {
     model: DRAFT_MODEL,
     promptVersion: DRAFT_PROMPT_VERSION,
-    async draft(input) {
+    async draft(input, meter) {
       // No tools: the model can only return text; the user sends it (PRD: nothing sends without a tap).
       // Server-side fallback retries a mistaken safety decline on the recommended model.
       const res = await client.beta.messages.create({
@@ -30,6 +31,7 @@ export function drafterFromEnv(): Drafter | null {
         output_config: { effort: "low" },
         messages: [{ role: "user", content: buildDraftMessage(input) }],
       });
+      await meter?.({ inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens });
       // A refusal, or a draft cut off at the token limit, is not something to put in front of the user.
       if (res.stop_reason !== "end_turn") return null;
       const text = res.content

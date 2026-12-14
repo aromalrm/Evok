@@ -12,6 +12,7 @@ import { parseAddress, parseThread } from "../sync/parse";
 import { upsertThread } from "../sync/store";
 import type { Drafter } from "./ai";
 import { buildReply, replyHeaders } from "./mime";
+import { recordUsage, requireAiBudget } from "../limits";
 
 export const MAX_POINTS = 4000;
 export const MAX_REPLY = 20_000;
@@ -58,6 +59,7 @@ async function ownedThread(db: Db, userId: string, threadId: string) {
 export async function createDraft(db: Db, userId: string, input: { threadId: string; points: string }, drafter: Drafter | null) {
   if (!drafter) throw new HttpError(503, "drafting_not_configured");
   const { thread, account, user } = await ownedThread(db, userId, input.threadId);
+  await requireAiBudget(db, userId, "draft");
 
   const rows = await db.select().from(messages).where(eq(messages.threadId, thread.id)).orderBy(desc(messages.sentAt)).limit(8);
   rows.reverse();
@@ -88,7 +90,7 @@ export async function createDraft(db: Db, userId: string, input: { threadId: str
     pastEmails: sentRows
       .map((p) => ({ to: p.to ?? "", text: toPreviewKeepLines(dec(p.text), dec(p.html)) }))
       .filter((p) => p.text),
-  });
+  }, (usage) => recordUsage(db, userId, "draft", usage));
   if (!text) throw new HttpError(422, "draft_declined");
 
   const [draft] = await db

@@ -13,7 +13,8 @@ import {
 } from "@/lib/action-queue";
 import { formatSnooze, snoozeOptions } from "@/lib/snooze";
 import { mergeFeed } from "@/lib/merge-feed";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, limitMessage } from "@/lib/api";
+import { DeleteAccountDialog } from "./account-dialog";
 import { Composer } from "./composer";
 
 export type Me = { user: { email: string; name: string | null; tonePreference?: string | null }; account: { backfillCompletedAt: string | null } };
@@ -47,12 +48,14 @@ const isLow = (i: FeedItem) => i.rank !== null && i.rank.score < LOW_PRIORITY_BE
 export function Triage({
   me,
   onSignOut,
-  onError,
+  onError: onFatalError,
   onReauth,
+  onDeleted,
 }: {
   me: Me;
   onSignOut: () => void;
   onError: (e: unknown) => void;
+  onDeleted: (googleRevoked: boolean) => void;
   onReauth: () => void;
 }) {
   const [tab, setTab] = useState<"inbox" | "later">("inbox");
@@ -68,6 +71,16 @@ export function Triage({
     setToastMessageState(m);
     setTimeout(() => setToastMessageState((cur) => (cur === m ? null : cur)), 4000);
   }, []);
+  // Limits (429) are worth a toast; everything else replaces the inbox with an error screen.
+  const onError = useCallback(
+    (e: unknown) => {
+      const limited = limitMessage(e);
+      if (limited) setToastMessage(limited);
+      else onFatalError(e);
+    },
+    [onFatalError, setToastMessage],
+  );
+  const [deleting, setDeleting] = useState(false);
   const [tone, setTone] = useState<string | null>(me.user.tonePreference ?? null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
@@ -360,6 +373,9 @@ export function Triage({
           <button onClick={signOut} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
             Sign out
           </button>
+          <button onClick={() => setDeleting(true)} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
+            Delete account
+          </button>
         </div>
       </header>
 
@@ -443,6 +459,17 @@ export function Triage({
         <div role="status" className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <div className="rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">{toastMessage}</div>
         </div>
+      )}
+      {deleting && (
+        <DeleteAccountDialog
+          email={me.user.email}
+          onClose={() => setDeleting(false)}
+          onDeleted={(revoked) => {
+            queue?.clear();
+            clearLocalData();
+            onDeleted(revoked);
+          }}
+        />
       )}
       {picker && <LaterPicker item={picker} onPick={(d) => snooze(picker, d)} onClose={() => setPicker(null)} />}
       {toast && (

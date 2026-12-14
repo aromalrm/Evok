@@ -1,5 +1,6 @@
 import { applyAction, parseActionInput } from "@/server/actions";
 import { gmailForAccount } from "@/server/accounts";
+import { rateLimit } from "@/server/limits";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 
 /** Body: { clientActionId, threadId, type: "done" | "later" | "undo", snoozeUntil? }. Idempotent. */
@@ -12,6 +13,8 @@ export const POST = handle(async (request: Request) => {
     throw new HttpError(400, "invalid_body");
   }
   const input = parseActionInput(body);
-  const result = await applyAction(requireDb(), session.userId, input, (account) => gmailForAccount(account));
+  const db = requireDb();
+  await rateLimit(db, session.userId, "actions");
+  const result = await applyAction(db, session.userId, input, (account) => gmailForAccount(account));
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 });

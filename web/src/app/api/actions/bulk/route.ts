@@ -1,5 +1,6 @@
 import { applyBulkDone, parseBulkInput } from "@/server/actions";
 import { gmailForAccount } from "@/server/accounts";
+import { rateLimit } from "@/server/limits";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 
 export const maxDuration = 60;
@@ -16,6 +17,8 @@ export const POST = handle(async (request: Request) => {
   } catch {
     throw new HttpError(400, "invalid_body");
   }
-  const result = await applyBulkDone(requireDb(), session.userId, parseBulkInput(body), (a) => gmailForAccount(a));
+  const db = requireDb();
+  await rateLimit(db, session.userId, "bulk");
+  const result = await applyBulkDone(db, session.userId, parseBulkInput(body), (a) => gmailForAccount(a));
   return Response.json(result, { status: result.failed.length ? 502 : 200, headers: { "Cache-Control": "no-store" } });
 });

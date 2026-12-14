@@ -67,7 +67,8 @@ export class GmailClient {
       );
       if (res.status === 401 && attempt === 0) continue;
       if (!res.ok) throw await toGoogleError(res);
-      return (await res.json()) as T;
+      const text = await res.text();
+      return (text ? JSON.parse(text) : {}) as T;
     }
     throw new Error("unreachable");
   }
@@ -100,6 +101,11 @@ export class GmailClient {
   /** Starts (or renews) push notifications to a Pub/Sub topic. */
   watch(topicName: string) {
     return this.request<{ historyId: string; expiration: string }>("POST", "/watch", {}, { topicName });
+  }
+
+  /** Stops push notifications (account deletion). */
+  stopWatch() {
+    return this.request<Record<string, never>>("POST", "/stop", {}, {}, 0);
   }
 
   /** Only the headers a reply needs. */

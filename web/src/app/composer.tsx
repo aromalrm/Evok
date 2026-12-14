@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, limitMessage } from "@/lib/api";
 
 const ERRORS: Record<string, string> = {
   drafting_not_configured: "Drafting is not set up on the server yet (ANTHROPIC_API_KEY).",
@@ -16,6 +16,8 @@ const ERRORS: Record<string, string> = {
 };
 
 function message(err: unknown): string {
+  const limited = limitMessage(err);
+  if (limited) return limited;
   if (err instanceof ApiError) return ERRORS[err.code] ?? `Something went wrong (${err.code}).`;
   if (!navigator.onLine) return "You're offline. Try again when you're connected.";
   return "Something went wrong. Try again.";

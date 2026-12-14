@@ -152,6 +152,7 @@ describe("rankThread", () => {
     await rankThread(db, account.id, "me@example.com", parsed, ranker);
     expect(ranker.rank).toHaveBeenCalledWith(
       expect.objectContaining({ userEmail: "me@example.com", body: expect.stringContaining("signed contract"), messageCount: 1, userRepliedInThread: false }),
+      expect.any(Function),
     );
   });
 

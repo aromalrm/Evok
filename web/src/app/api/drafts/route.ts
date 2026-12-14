@@ -1,5 +1,6 @@
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { drafterFromEnv } from "@/server/drafts/ai";
+import { rateLimit } from "@/server/limits";
 import { createDraft, parseDraftInput } from "@/server/drafts/drafts";
 
 export const maxDuration = 60;
@@ -13,6 +14,8 @@ export const POST = handle(async (request: Request) => {
   } catch {
     throw new HttpError(400, "invalid_body");
   }
-  const draft = await createDraft(requireDb(), session.userId, parseDraftInput(body), drafterFromEnv());
+  const db = requireDb();
+  await rateLimit(db, session.userId, "drafts");
+  const draft = await createDraft(db, session.userId, parseDraftInput(body), drafterFromEnv());
   return Response.json(draft, { headers: { "Cache-Control": "no-store" } });
 });

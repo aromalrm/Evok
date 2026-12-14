@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { rateLimit } from "@/server/limits";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { parseScoreInput, setUserScore } from "@/server/ranking/correct";
 
@@ -12,6 +13,8 @@ export const POST = handle(async (request: NextRequest, ctx: RouteContext<"/api/
   } catch {
     throw new HttpError(400, "invalid_body");
   }
-  const result = await setUserScore(requireDb(), session.userId, id, parseScoreInput(body));
+  const db = requireDb();
+  await rateLimit(db, session.userId, "rank_correction");
+  const result = await setUserScore(db, session.userId, id, parseScoreInput(body));
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 });
