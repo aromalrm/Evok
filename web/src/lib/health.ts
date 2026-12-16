@@ -1,11 +1,15 @@
 export type CheckResult = "ok" | "error" | "not_configured";
 
+import type { ConfigItem } from "./config-check";
+
 export type HealthReport = {
   status: "ok" | "degraded";
   service: "evok";
   version: string;
   time: string;
   checks: { database: CheckResult };
+  /** Setup checklist (presence and format only), when the caller provides it. */
+  config?: ConfigItem[];
 };
 
 const DB_TIMEOUT_MS = 3000;
@@ -32,7 +36,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  */
 export async function checkHealth(
   pingDb: (() => Promise<void>) | null,
-  opts: { version?: string; now?: Date; timeoutMs?: number } = {},
+  opts: { version?: string; now?: Date; timeoutMs?: number; config?: ConfigItem[] } = {},
 ): Promise<HealthReport> {
   let database: CheckResult = "not_configured";
   if (pingDb) {
@@ -50,5 +54,6 @@ export async function checkHealth(
     version: opts.version ?? "dev",
     time: (opts.now ?? new Date()).toISOString(),
     checks: { database },
+    ...(opts.config ? { config: opts.config } : {}),
   };
 }

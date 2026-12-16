@@ -191,7 +191,17 @@ Build in this order; each milestone ends with something you can check (web phase
 | M6 | Error states, rate limits, cost cap, account deletion | A second test user works end to end |
 | M7 | Search and push notifications | Answers cite real emails |
 
-Mobile app (Expo), Mac, multiple accounts and Outlook come after M7.
+Next milestones (D39):
+
+| # | Build | Check before moving on |
+|---|---|---|
+| M8 | Go live: deployment guide (`docs/DEPLOY.md`), Vercel + Supabase + Google Cloud set up, every-minute tick on Cloud Scheduler | M0–M7 checks pass on the Vercel URL with your real inbox |
+| M9 | Low-priority batch at the end of the stack with one-tap unsubscribe (`List-Unsubscribe`, RFC 8058 one-click) | Unsubscribe from a real newsletter in one tap |
+| M10 | Multiple Gmail accounts in one view; reply from the right address | Two inboxes in one stack, each reply sent from its own account |
+| M11 | Mobile app (Expo) on the same API | Triage and voice reply on a phone |
+| M12 | Public launch prep: privacy policy, terms, landing page, Google verification and CASA paperwork | Google verification submitted |
+
+Mac and Outlook come after M12.
 
 ## Setup
 
@@ -206,9 +216,9 @@ Create these accounts and keys before M1.
 ## Open questions
 
 - [x] What is the product's real name? **Evok.**
-- [ ] Is this a portfolio project or a public product? Decides whether to pay for Google's assessment. Until decided: test users only.
+- [x] Is this a portfolio project or a public product? **A public product, launched as a private beta first** (up to 100 Google test users) until Google verification and the CASA assessment are funded (D39).
 - [x] Which platform matters first? **Web first**, mobile after.
-- [ ] What monthly budget is there for AI and hosting? Until decided: daily AI cap set by env var (`AI_DAILY_TOKEN_CAP`, `AI_DAILY_AUDIO_SECONDS`; see D29).
+- [x] What monthly budget is there for AI and hosting? **Under $20/month** during the beta: free tiers, Haiku for ranking, a tight daily AI cap per user (D39).
 
 ## Decisions log
 
@@ -252,3 +262,5 @@ Create these accounts and keys before M1.
 | D36 | 2026-12-16 | Web UI redesign ("paper and ink", see `docs/design/README.md`) and a first-run onboarding flow (gesture tutorial, optional tone). No API or data-model change; the tutorial flag lives in localStorage. |
 | D37 | 2026-12-16 | Restyle the web UI in black, white and cherry red (`#d2042d`) with Tinder-inspired patterns: dark profile-style cards, pill tags, round action buttons, rotated stamps; Montserrat + Figtree. Supersedes D36's palette and fonts. |
 | D38 | 2026-12-16 | Later list is grouped: Overdue, Due today, Follow up (user sent the last message and has waited 2+ business days), Due this week, No due date. Feed items gain an optional `lastFromYou` flag computed from `messages.is_sent_by_user`; no schema change. |
+| D39 | 2026-12-16 | Interview answers: Evok is a public product, launched first as a private beta (Google test users, up to 100) to stay under $20/month; Google verification and CASA come in M12. Order: go live (M8), unsubscribe (M9), multiple accounts (M10), mobile (M11). Approved data-model change for M10: `accounts.email`. |
+| D40 | 2026-12-16 | M8 go-live support: `docs/DEPLOY.md` (CMD steps; Cloud Scheduler runs the every-minute tick) and a setup checklist on `/status`. `GET /api/health` now includes `config`: per setting, presence and format only (ok / missing / invalid / off), never a value; HTTP status still depends only on the database. |
