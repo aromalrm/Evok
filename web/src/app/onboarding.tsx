@@ -20,7 +20,7 @@ export function Wordmark({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-baseline gap-0.5 font-display text-[1.65rem] leading-none tracking-tight ${className}`}>
       evok
-      <span aria-hidden className="inline-block h-[0.32em] w-[0.32em] rounded-full bg-lime ring-1 ring-ink/10" />
+      <span aria-hidden className="inline-block h-[0.32em] w-[0.32em] rounded-full bg-cherry ring-1 ring-ink/10" />
     </span>
   );
 }
@@ -39,7 +39,7 @@ function GoogleMark() {
 // --- welcome ----------------------------------------------------------------------
 
 const DEMO_CARDS = [
-  { from: "Priya Natarajan", subject: "Contract redlines — need your yes by Thu", tag: "Action", due: "Due Thu", tone: "ember", summary: "Legal flagged clause 4.2. Priya needs your approval before Thursday’s signing." },
+  { from: "Priya Natarajan", subject: "Contract redlines — need your yes by Thu", tag: "Action", due: "Due Thu", tone: "cherry", summary: "Legal flagged clause 4.2. Priya needs your approval before Thursday’s signing." },
   { from: "Flight desk", subject: "Gate change: now departing B14", tag: "FYI", due: null, tone: "plain", summary: "Your Thursday flight now leaves at 7:45 PM from B14. Seat 2A." },
   { from: "Weekly Digest", subject: "12 things we shipped this week", tag: "Promo", due: null, tone: "plain", summary: "Product newsletter. Low priority: one tap clears all of these." },
 ] as const;
@@ -60,13 +60,13 @@ export function Welcome({ error, reauth, notice }: { error?: string; reauth?: bo
           <h1 className="font-display text-[3.4rem] leading-[0.95] tracking-tight sm:text-7xl">
             {reauth ? (
               <>
-                Welcome <em className="text-zinc-500">back.</em>
+                Welcome <em className="not-italic text-cherry">back.</em>
               </>
             ) : (
               <>
                 Email, sorted
                 <br />
-                <em className="text-zinc-500">before you open it.</em>
+                <em className="not-italic text-cherry">before you open it.</em>
               </>
             )}
           </h1>
@@ -80,7 +80,7 @@ export function Welcome({ error, reauth, notice }: { error?: string; reauth?: bo
           {error && <Banner tone="error">{error}</Banner>}
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
-            <a href="/api/auth/google/start" className="btn-ink px-6 py-3.5 text-[15px]">
+            <a href="/api/auth/google/start" className="btn-cherry px-7 py-4 text-base">
               <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
                 <GoogleMark />
               </span>
@@ -114,7 +114,7 @@ function Banner({ tone, children }: { tone: "ok" | "error"; children: React.Reac
     <p
       role={tone === "error" ? "alert" : "status"}
       className={`mt-6 max-w-md rounded-2xl px-4 py-3 text-sm ${
-        tone === "ok" ? "bg-lime/40 text-lime-deep dark:bg-lime/15 dark:text-lime" : "bg-ember/10 text-[#b3321a] dark:text-ember"
+        tone === "ok" ? "bg-cherry/40 text-cherry-deep dark:bg-cherry/15 dark:text-cherry" : "bg-cherry/10 text-cherry-deep dark:text-cherry"
       }`}
     >
       {children}
@@ -126,28 +126,28 @@ function Banner({ tone, children }: { tone: "ok" | "error"; children: React.Reac
 function DemoStack() {
   return (
     <div aria-hidden className="relative mx-auto hidden aspect-[4/5] w-full max-w-md select-none sm:block">
-      <div className="absolute inset-0 rounded-[2.5rem] bg-[radial-gradient(120%_80%_at_70%_10%,var(--color-lime)_0%,transparent_55%),radial-gradient(90%_70%_at_10%_90%,var(--color-lilac)_0%,transparent_60%)] opacity-60 blur-2xl dark:opacity-25" />
-      <div className="absolute inset-x-8 top-[14%] flex justify-between font-mono text-[11px] uppercase tracking-[0.14em]">
-        <span className="rounded-full bg-lilac px-2.5 py-1 text-ink">← Later</span>
-        <span className="rounded-full bg-lime px-2.5 py-1 text-ink">Done →</span>
+      <div className="absolute inset-0 rounded-[2.5rem] bg-[radial-gradient(90%_70%_at_75%_15%,var(--color-cherry)_0%,transparent_60%)] opacity-30 blur-3xl dark:opacity-40" />
+      <div className="absolute inset-x-8 top-[14%] flex justify-between text-xs font-extrabold uppercase tracking-wide">
+        <span className="rounded-full border-2 border-ink bg-white px-3 py-1 text-ink">← Later</span>
+        <span className="rounded-full bg-cherry px-2.5 py-1 text-white">Done →</span>
       </div>
       <div className="absolute inset-x-8 top-[24%] h-[56%]">
         {[2, 1].map((d) => (
           <div
             key={d}
-            className="surface absolute inset-0 overflow-hidden"
-            style={{ transform: `translateY(${d * 14}px) scale(${1 - d * 0.05})` }}
+            className={`${DARK_CARD} absolute inset-0 overflow-hidden`}
+            style={{ transform: `translateY(${d * 14}px) scale(${1 - d * 0.05})`, ...darkBg(false) }}
           >
             <div className="flex h-full flex-col p-7" style={{ opacity: d === 1 ? 0.55 : 0 }}>
               <DemoCardBody card={DEMO_CARDS[d]} />
             </div>
           </div>
         ))}
-        <div className="surface absolute inset-0 flex animate-demo-swipe flex-col p-7">
+        <div className={`${DARK_CARD} absolute inset-0 flex animate-demo-swipe flex-col p-7`} style={darkBg(true)}>
           <DemoCardBody card={DEMO_CARDS[0]} />
         </div>
       </div>
-      <p className="absolute inset-x-0 bottom-[6%] text-center font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500">
+      <p className="absolute inset-x-0 bottom-[6%] text-center text-xs font-bold uppercase tracking-wide text-zinc-500">
         Highest priority first
       </p>
     </div>
@@ -157,26 +157,34 @@ function DemoStack() {
 function DemoCardBody({ card }: { card: (typeof DEMO_CARDS)[number] }) {
   return (
     <>
-      <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-zinc-100 text-sm font-semibold dark:bg-zinc-800">{card.from[0]}</span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{card.from}</p>
-          <p className="text-xs text-zinc-500">9:41 AM</p>
+      <div className="flex items-center justify-between text-sm text-white/70">
+        <span className="flex items-center gap-2">
+          {card.tone === "cherry" && <span className="h-2 w-2 rounded-full bg-cherry ring-2 ring-white/20" />}
+          9:41 AM
+        </span>
+        <span className="flex gap-1">
+          <span className="h-1 w-5 rounded-full bg-white" />
+          <span className="h-1 w-5 rounded-full bg-white/30" />
+        </span>
+      </div>
+      <div className="mt-auto">
+        <p className="font-display text-[1.9rem] leading-none">{card.from}</p>
+        <p className="mt-2 text-lg font-bold leading-snug">{card.subject}</p>
+        <div className="mt-3 flex gap-1.5">
+          {card.tone === "cherry" && <span className="rounded-full border border-cherry bg-cherry px-3 py-1 text-xs font-bold text-white">High priority</span>}
+          <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-bold">{card.tag}</span>
+          {card.due && <span className="rounded-full border border-white bg-white px-3 py-1 text-xs font-bold text-ink">{card.due}</span>}
         </div>
-        {card.tone === "ember" && <span className="h-2 w-2 rounded-full bg-ember" />}
-      </div>
-      <p className="mt-5 font-display text-[1.7rem] leading-[1.1] tracking-tight">{card.subject}</p>
-      <div className="mt-4 flex gap-1.5">
-        <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider dark:bg-zinc-800">{card.tag}</span>
-        {card.due && <span className="rounded-full bg-ember/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#b3321a] dark:text-ember">{card.due}</span>}
-      </div>
-      <div className="mt-auto rounded-2xl bg-zinc-50 p-3 text-sm leading-snug text-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-300">
-        <span className="eyebrow mb-1 block text-[10px]">Summary</span>
-        {card.summary}
+        <p className="mt-3 text-[15px] leading-snug text-white/75">{card.summary}</p>
       </div>
     </>
   );
 }
+
+const DARK_CARD = "rounded-[1.75rem] bg-ink text-white shadow-card ring-1 ring-black/5 dark:ring-white/10";
+const darkBg = (hot: boolean) => ({
+  backgroundImage: `${hot ? "radial-gradient(130% 70% at 100% 0%, rgb(210 4 45 / 0.6), transparent 60%), " : ""}linear-gradient(180deg, #2a2a2e 0%, #0a0a0b 72%)`,
+});
 
 // --- importing --------------------------------------------------------------------
 
@@ -196,17 +204,17 @@ export function Importing({ count, name }: { count: number; name?: string | null
         <h1 className="mt-4 animate-rise font-display text-5xl leading-[1] tracking-tight">
           {name ? `Hi ${name.split(" ")[0]}.` : "Hi."}
           <br />
-          <em className="text-zinc-500">Reading your inbox.</em>
+          <em className="not-italic text-cherry">Reading your inbox.</em>
         </h1>
         <div className="mt-8 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-          <div className="h-full w-full animate-shimmer rounded-full bg-[linear-gradient(90deg,transparent,var(--color-lime),transparent)] bg-[length:50%_100%] bg-no-repeat" />
+          <div className="h-full w-full animate-shimmer rounded-full bg-[linear-gradient(90deg,transparent,var(--color-cherry),transparent)] bg-[length:50%_100%] bg-no-repeat" />
         </div>
         <ol className="mt-8 space-y-4">
           {steps.map((s, i) => (
             <li key={i} className="flex items-center gap-3 text-[15px]" style={{ animationDelay: `${i * 90}ms` }}>
               <span
                 className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${
-                  s.done ? "bg-lime text-ink" : i === 1 ? "border-2 border-ink border-t-transparent animate-spin dark:border-zinc-100 dark:border-t-transparent" : "border border-zinc-300 dark:border-zinc-700"
+                  s.done ? "bg-cherry text-white" : i === 1 ? "border-2 border-ink border-t-transparent animate-spin dark:border-zinc-100 dark:border-t-transparent" : "border border-zinc-300 dark:border-zinc-700"
                 }`}
               >
                 {s.done ? "✓" : ""}
@@ -285,13 +293,13 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
                 <>
                   Swipe right
                   <br />
-                  <em className="text-lime-deep dark:text-lime">when it&apos;s done.</em>
+                  <em className="not-italic text-cherry">when it&apos;s done.</em>
                 </>
               ) : (
                 <>
                   Swipe left
                   <br />
-                  <em className="text-lilac-deep dark:text-lilac">to see it later.</em>
+                  <em className="not-italic text-cherry">to see it later.</em>
                 </>
               )}
             </h1>
@@ -314,7 +322,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
             <h1 className="mt-3 font-display text-5xl leading-[1] tracking-tight">
               How do you
               <br />
-              <em className="text-zinc-500">sound?</em>
+              <em className="not-italic text-cherry">sound?</em>
             </h1>
             <p className="mt-4 text-zinc-600 dark:text-zinc-400">
               Hold the mic, say the gist, and Evok drafts the reply. Tell it how you write so drafts sound like you.
@@ -326,7 +334,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
                 onChange={(e) => setTone(e.target.value.slice(0, 300))}
                 rows={3}
                 placeholder="Warm but brief. No exclamation marks. Sign off with “— A”."
-                className="w-full resize-none rounded-2xl border border-zinc-300 bg-card p-4 text-[15px] outline-none placeholder:text-zinc-400 focus:border-ink focus:ring-4 focus:ring-lime/40 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-300"
+                className="w-full resize-none rounded-2xl border border-zinc-300 bg-card p-4 text-[15px] outline-none placeholder:text-zinc-400 focus:border-ink focus:ring-4 focus:ring-cherry/40 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-300"
               />
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -336,9 +344,9 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
                 </button>
               ))}
             </div>
-            {error && <p className="mt-4 text-sm text-[#b3321a] dark:text-ember">{error}</p>}
+            {error && <p className="mt-4 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
             <div className="mt-auto flex flex-col gap-3 pt-10">
-              <button onClick={() => void finish(true)} disabled={saving} className="btn-ink py-3.5 text-[15px]">
+              <button onClick={() => void finish(true)} disabled={saving} className="btn-cherry py-4 text-base">
                 {saving ? "Saving…" : "Open my inbox"}
               </button>
               <ShortcutLegend />
@@ -401,8 +409,8 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
 
   return (
     <div className="relative mt-10 h-80">
-      <div className={`absolute inset-0 grid place-items-center rounded-3xl border-2 border-dashed ${direction === "right" ? "border-lime" : "border-lilac"}`}>
-        <span className="font-mono text-xs uppercase tracking-[0.14em] text-zinc-500">{direction === "right" ? "Done →" : "← Later"}</span>
+      <div className={`absolute inset-0 grid place-items-center rounded-3xl border-2 border-dashed ${direction === "right" ? "border-cherry" : "border-zinc-400"}`}>
+        <span className="text-sm font-extrabold uppercase tracking-wide text-zinc-400">{direction === "right" ? "Done →" : "← Later"}</span>
       </div>
       <div
         role="button"
@@ -425,14 +433,15 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
           setDragging(false);
           setDx(0);
         }}
-        className="surface absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col overflow-hidden p-6 active:cursor-grabbing"
+        className={`${DARK_CARD} absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col overflow-hidden p-6 active:cursor-grabbing`}
         style={{
           transform: `translateX(${dx}px) rotate(${dx / 22}deg)`,
           transition: dragging && !gone ? "none" : "transform 260ms cubic-bezier(0.2,0.8,0.2,1)",
+          ...darkBg(direction === "right"),
         }}
       >
         <div
-          className={`pointer-events-none absolute inset-0 ${direction === "right" ? "bg-lime" : "bg-lilac"}`}
+          className={`pointer-events-none absolute inset-0 ${direction === "right" ? "bg-cherry" : "bg-white"}`}
           style={{ opacity: progress * 0.55 }}
         />
         <div className="relative flex flex-1 flex-col">
@@ -441,7 +450,7 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
         {dx === 0 && !gone && (
           <span
             aria-hidden
-            className={`pointer-events-none absolute top-1/2 h-12 w-12 -translate-y-1/2 rounded-full border-2 border-ink/30 bg-ink/5 dark:border-white/40 ${
+            className={`pointer-events-none absolute top-1/2 h-12 w-12 -translate-y-1/2 rounded-full border-2 border-white/60 bg-white/15 ${
               direction === "right" ? "left-10 animate-[nudge-right_1.6s_ease-in-out_infinite]" : "right-10 animate-[nudge-left_1.6s_ease-in-out_infinite]"
             }`}
           />

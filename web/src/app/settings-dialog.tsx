@@ -138,7 +138,7 @@ export function SettingsDialog({
                   <select
                     value={threshold ?? 80}
                     onChange={(e) => void pickThreshold(Number(e.target.value))}
-                    className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 dark:border-zinc-700"
+                    className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 dark:border-zinc-700"
                   >
                     {THRESHOLDS.map((t) => (
                       <option key={t.value} value={t.value}>
@@ -167,7 +167,7 @@ export function SettingsDialog({
             maxLength={300}
             rows={2}
             aria-label="Reply tone"
-            className="mt-2 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 text-sm dark:border-zinc-700"
+            className="mt-2 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700"
           />
           <div className="mt-2 flex items-center justify-end gap-3">
             {saved && <span className="text-xs text-zinc-500">{saved}</span>}
@@ -177,7 +177,7 @@ export function SettingsDialog({
           </div>
         </section>
 
-        {error && <p className="mt-4 rounded-2xl bg-ember/10 px-4 py-3 text-sm text-[#b3321a] dark:text-ember">{error}</p>}
+        {error && <p className="mt-4 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
 
         <section className="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           <button onClick={onDeleteAccount} className="text-sm font-medium text-red-600 hover:underline">

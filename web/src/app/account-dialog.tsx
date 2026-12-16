@@ -47,10 +47,10 @@ export function DeleteAccountDialog({ email, onClose, onDeleted }: { email: stri
             onChange={(e) => setTyped(e.target.value)}
             disabled={busy}
             autoFocus
-            className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 dark:border-zinc-700"
+            className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 dark:border-zinc-700"
           />
         </label>
-        {error && <p className="mt-3 rounded-2xl bg-ember/10 px-4 py-3 text-sm text-[#b3321a] dark:text-ember">{error}</p>}
+        {error && <p className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onClose} disabled={busy} className="rounded-full px-4 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Cancel
@@ -58,7 +58,7 @@ export function DeleteAccountDialog({ email, onClose, onDeleted }: { email: stri
           <button
             onClick={() => void submit()}
             disabled={!ready || busy}
-            className="btn bg-ember text-white hover:brightness-95"
+            className="btn bg-cherry text-white hover:brightness-95"
           >
             {busy ? "Deleting…" : "Delete account"}
           </button>

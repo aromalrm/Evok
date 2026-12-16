@@ -50,9 +50,9 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
   return (
     <div className="flex flex-1 animate-rise flex-col pb-8">
       <h1 className="mb-6 font-display text-5xl leading-none tracking-tight">
-        Ask your <em className="text-zinc-500">inbox.</em>
+        Ask your <em className="not-italic text-cherry">inbox.</em>
       </h1>
-      <form onSubmit={ask} className="flex gap-2 rounded-full border border-zinc-300 bg-card p-1.5 shadow-card focus-within:border-ink focus-within:ring-4 focus-within:ring-lime/30 dark:border-zinc-700 dark:bg-zinc-900">
+      <form onSubmit={ask} className="flex gap-2 rounded-full border border-zinc-300 bg-card p-1.5 shadow-card focus-within:border-ink focus-within:ring-4 focus-within:ring-cherry/30 dark:border-zinc-700 dark:bg-zinc-900">
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
@@ -70,7 +70,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
         </button>
       </form>
 
-      {error && <p className="mt-4 rounded-2xl bg-ember/10 px-4 py-3 text-sm text-[#b3321a] dark:text-ember">{error}</p>}
+      {error && <p className="mt-4 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
 
       {result && (
         <div className="mt-5 surface p-6" aria-live="polite">
@@ -83,7 +83,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
                   key={i}
                   onClick={() => onOpen(s)}
                   title={`${s.from ?? "Unknown"}: ${s.subject ?? "(no subject)"}`}
-                  className="mx-0.5 rounded-full bg-lime px-1.5 font-mono text-[11px] font-medium align-middle text-ink hover:brightness-95"
+                  className="mx-0.5 rounded-full bg-cherry px-1.5 font-mono text-[11px] font-medium align-middle text-white hover:brightness-95"
                 >
                   {s.ref.slice(1)}
                 </button>
