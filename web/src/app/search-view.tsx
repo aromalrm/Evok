@@ -48,29 +48,32 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
   const byRef = new Map(result?.sources.map((s) => [s.ref, s]) ?? []);
 
   return (
-    <div className="flex flex-1 flex-col px-5 pb-8">
-      <form onSubmit={ask} className="flex gap-2">
+    <div className="flex flex-1 animate-rise flex-col pb-8">
+      <h1 className="mb-6 font-display text-5xl leading-none tracking-tight">
+        Ask your <em className="text-zinc-500">inbox.</em>
+      </h1>
+      <form onSubmit={ask} className="flex gap-2 rounded-full border border-zinc-300 bg-card p-1.5 shadow-card focus-within:border-ink focus-within:ring-4 focus-within:ring-lime/30 dark:border-zinc-700 dark:bg-zinc-900">
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask your inbox, e.g. when is my flight?"
           aria-label="Ask your inbox"
           maxLength={500}
-          className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          className="min-w-0 flex-1 bg-transparent px-4 py-2 text-[15px] outline-none placeholder:text-zinc-400"
         />
         <button
           type="submit"
           disabled={busy || !question.trim()}
-          className="rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+          className="btn-ink px-5 py-2.5"
         >
           {busy ? "Searching…" : "Ask"}
         </button>
       </form>
 
-      {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+      {error && <p className="mt-4 rounded-2xl bg-ember/10 px-4 py-3 text-sm text-[#b3321a] dark:text-ember">{error}</p>}
 
       {result && (
-        <div className="mt-5 rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-900" aria-live="polite">
+        <div className="mt-5 surface p-6" aria-live="polite">
           <p className="whitespace-pre-wrap leading-relaxed">
             {result.answer.split(/(\[S\d+\])/g).map((part, i) => {
               const s = byRef.get(part.slice(1, -1));
@@ -80,7 +83,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
                   key={i}
                   onClick={() => onOpen(s)}
                   title={`${s.from ?? "Unknown"}: ${s.subject ?? "(no subject)"}`}
-                  className="mx-0.5 rounded bg-zinc-200 px-1.5 text-xs font-medium align-middle hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                  className="mx-0.5 rounded-full bg-lime px-1.5 font-mono text-[11px] font-medium align-middle text-ink hover:brightness-95"
                 >
                   {s.ref.slice(1)}
                 </button>
@@ -105,7 +108,21 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
         </div>
       )}
       {!result && !error && !busy && (
-        <p className="mt-6 text-center text-sm text-zinc-500">Answers come only from your mail, with a link to each email they use.</p>
+        <div className="mt-6">
+          <div className="flex flex-wrap gap-2">
+            {["When is my next flight?", "What did legal say about the contract?", "Any invoices due this week?"].map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuestion(q)}
+                className="rounded-full border border-zinc-300 px-3.5 py-1.5 text-sm text-zinc-600 transition hover:border-ink hover:text-ink dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+          <p className="mt-6 text-sm text-zinc-500">Answers come only from your mail, with a link to each email they use.</p>
+        </div>
       )}
     </div>
   );
