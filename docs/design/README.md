@@ -1,30 +1,32 @@
-# Evok web design: "paper and ink"
+# Evok web design: black, white and cherry
 
-Screens: `docs/design/screens/` (desktop 1440x900 and mobile 390x844, rendered from the real app with mocked API data).
+Screens: `docs/design/screens/` (desktop 1440x900 and mobile 390x844, rendered from the real app with mocked API ## Principles
 
-## Principles
+1. **One thing at a time.** The card is the hero, styled like a dating-app profile card: dark, info stacked at the bottom, big name, pill tags.
+2. **Three colours only.** Black, white and cherry red. Cherry means Done, the primary action and high priority.
+3. **Heavy, friendly type.** Montserrat ExtraBold for headlines and names, Figtree for reading. Headline emphasis is red, not italic.
+4. **Round, tactile controls.** Large circular action buttons (Later, Open, Done), rotated DONE / LATER stamps while dragging.
+5. **Keyboard-first on desktop.** Every action shows its key.
 
-1. **One thing at a time.** The card is the hero; everything else is quiet.
-2. **Two gestures, two colours.** Lime always means Done, lilac always means Later. Ember only marks high priority.
-3. **Editorial, not app-generic.** Serif display headlines, mono eyebrows and chips, sans for reading.
-4. **Keyboard-first on desktop.** Every action shows its key.
+Inspired by Tinder's interaction patterns; Evok uses no Tinder fonts, logos, names or assets (its typeface is proprietary).
 
 ## Tokens (`web/src/app/globals.css`)
 
 | Token | Value | Use |
 |---|---|---|
-| `paper` | `#f6f3ed` | App background |
-| `card` | `#fffdf9` | Cards, sheets |
-| `ink` | `#191815` | Text, primary buttons |
-| `lime` | `#c8f04f` | Done, success, progress, focus ring |
-| `lilac` | `#c9bcff` | Later, snoozed, needs reply |
-| `ember` | `#ff5b35` | High priority, offline, recording |
-| zinc scale | remapped to warm neutrals | Every existing `zinc-*` class |
-| `font-display` | Instrument Serif | Headlines, subjects |
-| `font-sans` / `font-mono` | Geist / Geist Mono | UI / eyebrows, chips, keys |
-| Utilities | `btn-ink`, `btn-ghost`, `surface`, `kbd`, `eyebrow` | Shared building blocks |
+| `paper`, `card` | `#ffffff` | Background, sheets |
+| `ink` | `#0a0a0b` | Text, cards, secondary buttons |
+| `cherry` | `#d2042d` | Done, primary CTA, high priority, focus |
+| `cherry-deep` | `#a10022` | Hover, red text on white |
+| `ash` | `#ececef` | Later, snoozed, quiet fills |
+| zinc scale | neutral greys | Every existing `zinc-*` class |
+| `font-display` | Montserrat 800, -0.035em | Headlines, sender names |
+| `font-sans` / `font-mono` | Figtree / Geist Mono | UI / keyboard hints only |
+| Utilities | `btn-cherry`, `btn-ink`, `btn-ghost`, `btn-round`, `surface`, `kbd`, `eyebrow` | Shared building blocks |
 
-Dark mode follows the system and is supported throughout.
+Dark mode: pure black background, same accents.
+
+ghout.
 
 ## Onboarding flow (`web/src/app/onboarding.tsx`)
 
@@ -41,9 +43,9 @@ Dark mode follows the system and is supported throughout.
 
 - Sticky header: wordmark, segmented Inbox / Later / Ask, avatar menu (Settings, Sign out), sync indicator.
 - Desktop three columns: session progress (cleared count, bar, time left), the card stack, and "Up next" (next six, priority dot, click to open).
-- Card: avatar with a stable tint per sender, serif subject, mono chips, "Evok summary" panel. Dragging tints the card lime or lilac and shows a stamp.
-- Controls: Later, Open, Done pills plus a key legend. Undo toast is an ink pill with a lime Undo button.
-- Thread view: serif subject, dark summary panel with priority correction, message cards, sticky Reply / Later / Done bar.
+- Card: black gradient card (red glow for high priority), time and message-count bars on top, sender name, subject, pill tags and summary at the bottom. Dragging tints it red (Done) or white (Later) and shows a rotated stamp.
+- Controls: round Later (clock), Open (arrow) and Done (red check) buttons plus a key legend. Undo toast is a black pill with a red Undo button.
+- Thread view: bold subject, dark summary panel with priority correction, message cards, sticky Reply / Later / Done bar.
 - Empty states have their own voice: "Inbox zero.", "Nothing waiting.", "Ask your inbox." with example questions.
 
 ## Not done yet (ideas from the Avec teardown)

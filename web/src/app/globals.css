@@ -1,39 +1,39 @@
 @import "tailwindcss";
 
 /*
- * Evok design tokens: "paper and ink".
- * Warm paper surfaces, ink-black controls, two signal colours for the two gestures
- * (lime = done, lilac = later) and ember for high priority.
- * The zinc scale is remapped to warm neutrals so every existing zinc class matches.
+ * Evok design tokens: black, white and cherry red.
+ * Cherry marks Done, the primary action and high priority; everything else is black, white and grey.
+ * Heavy geometric type (Montserrat display, Figtree body), round action buttons, bold pills.
  */
 @theme {
-  --color-zinc-50: #f6f3ed;
-  --color-zinc-100: #efebe3;
-  --color-zinc-200: #e4dfd4;
-  --color-zinc-300: #d3ccbf;
-  --color-zinc-400: #a8a093;
-  --color-zinc-500: #7d766b;
-  --color-zinc-600: #5c564d;
-  --color-zinc-700: #423e37;
-  --color-zinc-800: #2a2824;
-  --color-zinc-900: #191815;
-  --color-zinc-950: #100f0d;
+  /* Neutral greys: pure black and white at the ends. */
+  --color-zinc-50: #f7f7f8;
+  --color-zinc-100: #f0f0f2;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d1d1d6;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #242427;
+  --color-zinc-900: #141416;
+  --color-zinc-950: #0a0a0b;
 
-  --color-paper: #f6f3ed;
-  --color-card: #fffdf9;
-  --color-ink: #191815;
-  --color-lime: #c8f04f;
-  --color-lime-deep: #5d7a00;
-  --color-lilac: #c9bcff;
-  --color-lilac-deep: #5a45c9;
-  --color-ember: #ff5b35;
+  --color-paper: #ffffff;
+  --color-card: #ffffff;
+  --color-ink: #0a0a0b;
+  --color-cherry: #d2042d;
+  --color-cherry-deep: #a10022;
+  --color-cherry-soft: #ffe5ea;
+  --color-ash: #ececef;
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-display: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-display: var(--font-montserrat), var(--font-figtree), ui-sans-serif, sans-serif;
 
-  --shadow-card: 0 1px 0 rgb(25 24 21 / 0.04), 0 12px 32px -12px rgb(25 24 21 / 0.18), 0 2px 6px rgb(25 24 21 / 0.04);
-  --shadow-float: 0 24px 60px -20px rgb(25 24 21 / 0.35);
+  --shadow-card: 0 2px 10px rgb(10 10 11 / 0.06), 0 18px 40px -16px rgb(10 10 11 / 0.22);
+  --shadow-float: 0 24px 60px -20px rgb(10 10 11 / 0.4);
+  --shadow-round: 0 4px 18px rgb(10 10 11 / 0.12);
 
   --animate-rise: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-demo-swipe: demo-swipe 6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
@@ -103,8 +103,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #100f0d;
-    --foreground: #f1ede5;
+    --background: #000000;
+    --foreground: #ffffff;
     color-scheme: dark;
   }
 }
@@ -117,8 +117,14 @@ body {
 }
 
 ::selection {
-  background: var(--color-lime);
-  color: var(--color-ink);
+  background: var(--color-cherry);
+  color: #fff;
+}
+
+/* Display type: heavy, tight, like a profile name on a card. */
+.font-display {
+  font-weight: 800;
+  letter-spacing: -0.035em;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -135,17 +141,23 @@ body {
   @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-[background-color,border-color,transform,box-shadow] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
 }
 @utility btn-ink {
-  @apply btn bg-ink text-paper hover:bg-zinc-700 dark:bg-paper dark:text-ink dark:hover:bg-zinc-200;
+  @apply btn bg-ink font-bold text-white hover:bg-zinc-800 dark:bg-white dark:text-ink dark:hover:bg-zinc-200;
+}
+@utility btn-cherry {
+  @apply btn bg-cherry font-bold text-white shadow-[0_8px_24px_-8px_rgb(210_4_45/0.6)] hover:bg-cherry-deep;
+}
+@utility btn-round {
+  @apply grid shrink-0 place-items-center rounded-full bg-white shadow-round transition-transform duration-150 hover:scale-105 active:scale-95 dark:bg-zinc-900;
 }
 @utility btn-ghost {
-  @apply btn border border-zinc-300 bg-card/60 hover:bg-card dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800;
+  @apply btn border border-zinc-300 bg-card font-semibold hover:bg-card dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800;
 }
 @utility surface {
-  @apply rounded-3xl border border-zinc-200/80 bg-card shadow-card dark:border-zinc-800 dark:bg-zinc-900;
+  @apply rounded-[1.75rem] bg-card shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800;
 }
 @utility kbd {
   @apply inline-flex min-w-5 items-center justify-center rounded-md border border-zinc-300 bg-card px-1.5 py-px font-mono text-[11px] leading-4 text-zinc-600 shadow-[0_1px_0_var(--color-zinc-300)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-none;
 }
 @utility eyebrow {
-  @apply font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-500;
+  @apply text-xs font-bold uppercase tracking-[0.08em] text-zinc-500;
 }

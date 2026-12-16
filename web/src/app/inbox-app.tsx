@@ -117,7 +117,7 @@ export function InboxApp() {
     <div className="flex min-h-full flex-1 flex-col">
       {!online && (
         <div className="bg-ink px-4 py-2 text-center text-sm text-paper dark:bg-zinc-800">
-          <span className="mr-2 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-ember align-middle" />
+          <span className="mr-2 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-cherry align-middle" />
           You&apos;re offline. Swipes are saved and sync when you reconnect.
         </div>
       )}
