@@ -9,6 +9,8 @@ export type FeedItem = {
   messageCount: number;
   unread: boolean;
   snoozeUntil: string | null;
+  /** True when the newest message in the thread was sent by the user (they are waiting on a reply). */
+  lastFromYou?: boolean;
   /** Null until the thread is ranked. */
   rank: {
     category: "action" | "reply" | "fyi" | "promo";

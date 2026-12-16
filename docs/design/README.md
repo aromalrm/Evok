@@ -46,10 +46,10 @@ ghout.
 - Card: black gradient card (red glow for high priority), time and message-count bars on top, sender name, subject, pill tags and summary at the bottom. Dragging tints it red (Done) or white (Later) and shows a rotated stamp.
 - Controls: round Later (clock), Open (arrow) and Done (red check) buttons plus a key legend. Undo toast is a black pill with a red Undo button.
 - Thread view: bold subject, dark summary panel with priority correction, message cards, sticky Reply / Later / Done bar.
+- Later list: grouped into Overdue, Due today, Follow up, Due this week and No due date, with due, waiting and snooze pills (`web/src/lib/later-groups.ts`).
 - Empty states have their own voice: "Inbox zero.", "Nothing waiting.", "Ask your inbox." with example questions.
 
 ## Not done yet (ideas from the Avec teardown)
 
-- Later list grouped by due date and "awaiting reply" (needs a server field for follow-ups).
 - Batched low-priority screen with one-tap unsubscribe (needs List-Unsubscribe parsing).
 - Multiple Gmail accounts in one view (data model change).

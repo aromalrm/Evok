@@ -130,6 +130,7 @@ async function toFeedItems(db: Db, page: ThreadRow[]): Promise<FeedItem[]> {
       messageCount: list.length,
       unread: list.some((m) => m.labels.includes("UNREAD")),
       snoozeUntil: r.snoozeUntil?.toISOString() ?? null,
+      lastFromYou: list[0]?.isSentByUser ?? false,
       rank:
         r.category && r.model !== "user"
           ? {
