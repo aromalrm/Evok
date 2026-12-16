@@ -159,11 +159,14 @@ export function Composer({
   const busy = phase === "drafting" || phase === "sending";
   return (
     <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl dark:bg-zinc-900">
+      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
+      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto animate-rise rounded-t-[2rem] bg-paper p-5 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="truncate text-lg font-semibold">Reply · {subject ?? "(no subject)"}</h2>
-          <button onClick={onClose} disabled={busy} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 dark:hover:bg-zinc-800">
+          <div className="min-w-0">
+            <p className="eyebrow">Reply</p>
+            <h2 className="truncate font-display text-3xl leading-tight tracking-tight">{subject ?? "(no subject)"}</h2>
+          </div>
+          <button onClick={onClose} disabled={busy} className="rounded-full px-3 py-1 text-sm text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800">
             Cancel
           </button>
         </div>
@@ -179,7 +182,7 @@ export function Composer({
             rows={3}
             maxLength={4000}
             placeholder="Type or hold the mic: “yes Thursday works, I'll bring the slides”"
-            className="flex-1 resize-none rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+            className="flex-1 resize-none rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 text-sm dark:border-zinc-700"
           />
           <button
             type="button"
@@ -198,8 +201,8 @@ export function Composer({
             }}
             onKeyUp={(e) => (e.key === " " || e.key === "Enter") && stopRecording()}
             disabled={transcribing || busy}
-            className={`flex w-20 shrink-0 select-none flex-col items-center justify-center rounded-xl text-xs font-medium touch-none ${
-              recording ? "bg-rose-600 text-white" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+            className={`flex w-20 shrink-0 select-none flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium touch-none transition ${
+              recording ? "scale-105 bg-ember text-white ring-8 ring-ember/20" : "bg-lime text-ink hover:brightness-95"
             } disabled:opacity-50`}
           >
             <span className="text-2xl" aria-hidden>
@@ -223,14 +226,14 @@ export function Composer({
             maxLength={300}
             placeholder="e.g. friendly and brief, no exclamation marks"
             aria-label="Tone preference"
-            className="mt-2 rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+            className="mt-2 rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 text-sm dark:border-zinc-700"
           />
         )}
 
         <button
           onClick={writeDraft}
           disabled={!points.trim() || busy || recording || transcribing}
-          className="mt-3 rounded-xl border border-zinc-300 py-2.5 font-medium disabled:opacity-40 dark:border-zinc-700"
+          className="mt-3 btn-ghost py-2.5"
         >
           {phase === "drafting" ? "Writing…" : draft ? "Rewrite draft" : "Write draft"}
         </button>
@@ -246,7 +249,7 @@ export function Composer({
               onChange={(e) => setText(e.target.value)}
               rows={8}
               maxLength={20000}
-              className="mt-1 resize-y rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm leading-relaxed dark:border-zinc-700"
+              className="mt-1 resize-y rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 text-sm leading-relaxed dark:border-zinc-700"
             />
             <label className="mt-3 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
@@ -255,7 +258,7 @@ export function Composer({
             <button
               onClick={send}
               disabled={!text.trim() || busy}
-              className="mt-3 rounded-xl bg-zinc-900 py-3 font-semibold text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+              className="mt-3 btn-ink py-3"
             >
               {phase === "sending" ? "Sending…" : "Send"}
             </button>
@@ -263,7 +266,7 @@ export function Composer({
         )}
 
         {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+          <p role="alert" className="mt-3 rounded-2xl bg-ember/10 px-4 py-3 text-sm text-[#b3321a] dark:text-ember">
             {error}
           </p>
         )}

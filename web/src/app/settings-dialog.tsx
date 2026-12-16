@@ -103,10 +103,10 @@ export function SettingsDialog({
 
   return (
     <div role="dialog" aria-modal aria-label="Settings" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl dark:bg-zinc-900">
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
+      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Settings</h2>
+          <h2 className="font-display text-4xl leading-none tracking-tight">Settings</h2>
           <button onClick={onClose} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Done
           </button>
@@ -138,7 +138,7 @@ export function SettingsDialog({
                   <select
                     value={threshold ?? 80}
                     onChange={(e) => void pickThreshold(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                    className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 dark:border-zinc-700"
                   >
                     {THRESHOLDS.map((t) => (
                       <option key={t.value} value={t.value}>
@@ -167,17 +167,17 @@ export function SettingsDialog({
             maxLength={300}
             rows={2}
             aria-label="Reply tone"
-            className="mt-2 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+            className="mt-2 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-lime/30 px-3 py-2 text-sm dark:border-zinc-700"
           />
           <div className="mt-2 flex items-center justify-end gap-3">
             {saved && <span className="text-xs text-zinc-500">{saved}</span>}
-            <button onClick={() => void saveTone()} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
+            <button onClick={() => void saveTone()} className="btn-ink px-4 py-2">
               Save tone
             </button>
           </div>
         </section>
 
-        {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+        {error && <p className="mt-4 rounded-2xl bg-ember/10 px-4 py-3 text-sm text-[#b3321a] dark:text-ember">{error}</p>}
 
         <section className="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           <button onClick={onDeleteAccount} className="text-sm font-medium text-red-600 hover:underline">

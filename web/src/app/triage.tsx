@@ -19,6 +19,7 @@ import { SearchView, type SearchSourceItem } from "./search-view";
 import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
+import { ShortcutLegend, Wordmark } from "./onboarding";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null };
@@ -93,6 +94,8 @@ export function Triage({
   const [tone, setTone] = useState<string | null>(me.user.tonePreference ?? null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [cleared, setCleared] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [threadCache] = useState(() => new Map<string, ThreadDetail>());
   // Threads snoozed on this device whose action may not have reached the server yet.
   const [localLater] = useState(() => new Map<string, FeedItem>());
@@ -248,6 +251,7 @@ export function Triage({
       if (!queue) return;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
       removeFromInbox(item.id);
+      setCleared((c) => c + 1);
       setOpenThread(null);
       showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
     },
@@ -259,6 +263,7 @@ export function Triage({
       if (!queue) return;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later", snoozeUntil: until.toISOString() });
       removeFromInbox(item.id);
+      setCleared((c) => c + 1);
       const snoozed = { ...item, snoozeUntil: until.toISOString() };
       localLater.set(item.id, snoozed);
       setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
@@ -288,6 +293,7 @@ export function Triage({
     queue.enqueue({ clientActionId: batchId, threadId: `bulk:${batchId}`, type: "bulk_done", threadIds: low.map((i) => i.id) });
     const ids = new Set(low.map((i) => i.id));
     setItems((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
+    setCleared((c) => c + low.length);
     showToast({ text: `Cleared ${low.length} low priority`, items: low, clientActionId: batchId });
   }, [queue, items, showToast]);
 
@@ -298,6 +304,7 @@ export function Triage({
       for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
     }
     const ids = new Set(toast.items.map((i) => i.id));
+    setCleared((c) => Math.max(0, c - ids.size));
     for (const id of ids) localLater.delete(id);
     setLater((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
     setItems((prev) => {
@@ -406,65 +413,150 @@ export function Triage({
     onSignOut();
   };
 
+  const remaining = items?.length ?? 0;
+  const total = remaining + cleared;
+  const initials = (me.user.name ?? me.user.email ?? "?").trim().charAt(0).toUpperCase() || "?";
+
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-1 flex-col">
-      <header className="flex items-center justify-between px-5 pb-2 pt-4">
-        <span className="text-xl font-semibold tracking-tight">Evok</span>
-        <div className="flex items-center gap-3 text-sm text-zinc-500">
-          {pendingCount > 0 && <span title="Actions waiting to reach Gmail">Syncing {pendingCount}…</span>}
-          <span className="hidden sm:inline">{me.user.email}</span>
-          <button onClick={signOut} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
-            Sign out
-          </button>
-          <button onClick={() => setSettingsOpen(true)} className="rounded-md px-2 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800">
-            Settings
-          </button>
+    <div className="flex w-full flex-1 flex-col">
+      <header className="sticky top-0 z-20 border-b border-zinc-200/70 bg-paper/80 backdrop-blur-xl dark:border-zinc-800/70 dark:bg-zinc-950/80">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-5">
+          <Wordmark />
+          <nav className="mx-auto flex rounded-full bg-zinc-200/60 p-1 text-sm dark:bg-zinc-800/70" aria-label="Views">
+            {(["inbox", "later", "search"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                aria-current={tab === t ? "page" : undefined}
+                className={`rounded-full px-4 py-1.5 font-medium capitalize transition-colors ${
+                  tab === t ? "bg-card text-ink shadow-sm dark:bg-zinc-100" : "text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-zinc-100"
+                }`}
+              >
+                {t === "inbox" ? (
+                  <>
+                    Inbox
+                    {items && (
+                      <span className="ml-1.5 font-mono text-xs tabular-nums text-zinc-500">
+                        {items.length}
+                        {cursor ? "+" : ""}
+                      </span>
+                    )}
+                  </>
+                ) : t === "later" ? (
+                  "Later"
+                ) : (
+                  "Ask"
+                )}
+              </button>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2 text-sm text-zinc-500">
+            {pendingCount > 0 && (
+              <span title="Actions waiting to reach Gmail" className="hidden items-center gap-1.5 sm:flex">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ember" />
+                Syncing {pendingCount}
+              </span>
+            )}
+            <div className="relative">
+              <button
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Account menu"
+                aria-expanded={menuOpen}
+                className="grid h-9 w-9 place-items-center rounded-full bg-ink font-medium text-paper ring-offset-2 ring-offset-paper hover:ring-2 hover:ring-lime dark:bg-zinc-100 dark:text-ink dark:ring-offset-zinc-950"
+              >
+                {initials}
+              </button>
+              {menuOpen && (
+                <>
+                  <button aria-hidden tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} />
+                  <div role="menu" className="surface absolute right-0 top-11 z-20 w-60 animate-rise overflow-hidden p-1.5 text-sm">
+                    {me.user.email && <p className="truncate px-3 pb-2 pt-1.5 text-xs text-zinc-500">{me.user.email}</p>}
+                    <button role="menuitem" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }} className="w-full rounded-xl px-3 py-2 text-left text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
+                      Settings
+                    </button>
+                    <button role="menuitem" onClick={() => { setMenuOpen(false); void signOut(); }} className="w-full rounded-xl px-3 py-2 text-left text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
+                      Sign out
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
-      <nav className="mx-5 mb-4 flex gap-1 rounded-xl bg-zinc-200/70 p-1 text-sm dark:bg-zinc-800/70">
-        {(["inbox", "later", "search"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`flex-1 rounded-lg px-3 py-1.5 font-medium capitalize ${
-              tab === t ? "bg-white shadow-sm dark:bg-zinc-900" : "text-zinc-600 dark:text-zinc-400"
-            }`}
-          >
-            {t === "inbox" ? `Inbox${items ? ` · ${items.length}${cursor ? "+" : ""}` : ""}` : t === "later" ? "Later" : "Search"}
-          </button>
-        ))}
-      </nav>
-
-      {tab === "inbox" ? (
-        items === null ? (
-          <Centered>Loading inbox…</Centered>
-        ) : items.length === 0 && !cursor ? (
-          <Centered>
-            <p className="text-3xl font-semibold">Inbox clear</p>
-            <p className="text-zinc-500">Nothing left to triage from the last 30 days.</p>
-          </Centered>
-        ) : (
-          <>
-            {lowCount > 0 && (
-              <div className="mx-5 -mt-1 mb-3 flex justify-end">
-                <button
-                  onClick={clearLowPriority}
-                  className="rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800"
-                  title="Mark every low-priority thread as done (you can undo)"
-                >
-                  Clear {lowCount} low priority
-                </button>
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-5 pb-10 pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
+        <aside className="hidden lg:block">
+          {tab === "inbox" && items && items.length > 0 && (
+            <div className="sticky top-28 animate-rise">
+              <p className="eyebrow">Today</p>
+              <p className="mt-3 font-display text-6xl leading-none tabular-nums">{cleared}</p>
+              <p className="mt-1 text-sm text-zinc-500">cleared this session</p>
+              <div className="mt-5 h-1 w-40 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                <div className="h-full rounded-full bg-lime transition-[width] duration-500" style={{ width: `${total ? (cleared / total) * 100 : 0}%` }} />
               </div>
-            )}
-            <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
-          </>
-        )
-      ) : tab === "later" ? (
-        <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
-      ) : (
-        <SearchView onOpen={(src) => openById(src.threadId, src)} onAuthError={onError} />
-      )}
+              <p className="mt-2 text-xs text-zinc-500">
+                ~{Math.max(1, Math.ceil(remaining / 6))} min left at your pace
+              </p>
+            </div>
+          )}
+        </aside>
+
+        <main className="flex min-w-0 flex-col">
+          {tab === "inbox" ? (
+            items === null ? (
+              <CardSkeleton />
+            ) : items.length === 0 && !cursor ? (
+              <InboxClear cleared={cleared} />
+            ) : (
+              <>
+                <div className="mb-5 flex items-center justify-between">
+                  <p className="text-sm text-zinc-500">
+                    <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
+                    {lowCount > 0 && <span className="text-zinc-400"> · {lowCount} low priority</span>}
+                  </p>
+                  {lowCount > 0 && (
+                    <button
+                      onClick={clearLowPriority}
+                      className="rounded-full px-3 py-1 text-sm text-zinc-600 hover:bg-zinc-200/70 hover:text-ink dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      title="Mark every low-priority thread as done (you can undo)"
+                    >
+                      Clear low priority
+                    </button>
+                  )}
+                </div>
+                <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
+              </>
+            )
+          ) : tab === "later" ? (
+            <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
+          ) : (
+            <SearchView onOpen={(src) => openById(src.threadId, src)} onAuthError={onError} />
+          )}
+        </main>
+
+        <aside className="hidden lg:block">
+          {tab === "inbox" && items && items.length > 1 && (
+            <div className="sticky top-28 animate-rise">
+              <p className="eyebrow mb-3">Up next</p>
+              <ol className="space-y-1">
+                {items.slice(1, 7).map((i) => (
+                  <li key={i.id}>
+                    <button onClick={() => setOpenThread(i)} className="group flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-card dark:hover:bg-zinc-900">
+                      <PriorityDot item={i} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{senderName(i)}</span>
+                        <span className="block truncate text-xs text-zinc-500 group-hover:text-zinc-600">{i.subject ?? "(no subject)"}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              {items.length > 7 && <p className="mt-2 px-2 text-xs text-zinc-400">+ {items.length - 7} more</p>}
+            </div>
+          )}
+        </aside>
+      </div>
 
       {openThread && (
         <ThreadView
@@ -501,8 +593,8 @@ export function Triage({
         />
       )}
       {toastMessage && !toast && (
-        <div role="status" className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
-          <div className="rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">{toastMessage}</div>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-24" : "bottom-6"}`}>
+          <div className="animate-rise rounded-full bg-ink px-5 py-3 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">{toastMessage}</div>
         </div>
       )}
       {settingsOpen && (
@@ -532,11 +624,12 @@ export function Triage({
       )}
       {picker && <LaterPicker item={picker} onPick={(d) => snooze(picker, d)} onClose={() => setPicker(null)} />}
       {toast && (
-        <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
-          <div className="flex items-center gap-4 rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-24" : "bottom-6"}`}>
+          <div key={toast.id} className="flex animate-rise items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />
             <span className="max-w-[16rem] truncate">{toast.text}</span>
-            <button onClick={undo} className="font-semibold text-amber-300 dark:text-amber-700">
-              Undo
+            <button onClick={undo} className="rounded-full bg-lime px-3.5 py-1.5 font-medium text-ink hover:brightness-95">
+              Undo <span className="ml-1 font-mono text-[11px] opacity-60">Z</span>
             </button>
           </div>
         </div>
@@ -547,6 +640,58 @@ export function Triage({
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-24 text-center">{children}</div>;
+}
+
+function CardSkeleton() {
+  return (
+    <div aria-label="Loading inbox" className="surface h-[25rem] overflow-hidden p-7">
+      {[40, 85, 70, 100, 92].map((w, i) => (
+        <div
+          key={i}
+          className={`mb-4 animate-shimmer rounded-full bg-[linear-gradient(90deg,var(--color-zinc-100),var(--color-zinc-200),var(--color-zinc-100))] bg-[length:200%_100%] dark:opacity-20 ${i === 1 ? "h-7" : "h-3"}`}
+          style={{ width: `${w}%`, marginTop: i === 1 ? 28 : undefined }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function InboxClear({ cleared }: { cleared: number }) {
+  return (
+    <div className="flex flex-1 animate-rise flex-col items-center justify-center py-20 text-center">
+      <div aria-hidden className="relative mb-10 h-28 w-28">
+        <span className="absolute inset-0 rounded-full bg-lime" />
+        <span className="absolute inset-0 grid place-items-center font-display text-5xl text-ink">✓</span>
+      </div>
+      <p className="font-display text-6xl leading-none tracking-tight">
+        Inbox <em>zero.</em>
+      </p>
+      <p className="mt-4 max-w-xs text-zinc-500">
+        {cleared > 0 ? `${cleared} cleared this session. ` : ""}Nothing left to triage from the last 30 days. New mail lands here as it arrives.
+      </p>
+    </div>
+  );
+}
+
+function PriorityDot({ item }: { item: FeedItem }) {
+  const score = item.rank?.score;
+  const cls = score === undefined ? "bg-zinc-300 dark:bg-zinc-700" : score >= 70 ? "bg-ember" : score >= LOW_PRIORITY_BELOW ? "bg-ink dark:bg-zinc-300" : "bg-zinc-300 dark:bg-zinc-700";
+  return <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cls}`} />;
+}
+
+function Avatar({ name }: { name: string }) {
+  // A stable, quiet tint per sender so a familiar card is recognisable at a glance.
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <span
+      aria-hidden
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[15px] font-semibold text-ink"
+      style={{ background: `hsl(${h} 45% 86%)` }}
+    >
+      {name.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
 }
 
 // --- card stack -------------------------------------------------------------------
@@ -566,8 +711,8 @@ function CardStack({
 }) {
   const visible = items.slice(0, 3);
   return (
-    <div className="flex flex-1 flex-col items-center px-5">
-      <div className="relative h-[22rem] w-full">
+    <div className="flex flex-1 flex-col items-center">
+      <div className="relative h-[25rem] w-full">
         {visible
           .map((item, depth) => ({ item, depth }))
           .reverse()
@@ -578,29 +723,39 @@ function CardStack({
               <div
                 key={item.id}
                 aria-hidden
-                className="absolute inset-0 rounded-3xl border border-zinc-200 bg-white shadow-sm transition-transform dark:border-zinc-800 dark:bg-zinc-900"
-                style={{ transform: `translateY(${depth * 10}px) scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.25 }}
+                className="surface absolute inset-0 transition-[transform,opacity] duration-300"
+                style={{ transform: `translateY(${depth * 12}px) scale(${1 - depth * 0.045})`, opacity: 1 - depth * 0.3 }}
               />
             ),
           )}
       </div>
-      <div className="mt-8 flex w-full gap-3">
+      <div className="mt-10 flex w-full items-center justify-center gap-4">
         <button
           onClick={() => onLater(items[0])}
-          className="flex-1 rounded-2xl border border-zinc-300 bg-white py-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+          aria-label="Later"
+          className="group flex h-16 flex-1 items-center justify-center gap-2 rounded-full border border-zinc-300 bg-card text-[15px] font-medium transition hover:border-lilac-deep hover:bg-lilac/30 active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-lilac/10"
         >
-          ← Later
+          <span className="text-lg transition-transform group-hover:-translate-x-0.5">←</span> Later
+        </button>
+        <button
+          onClick={() => onOpen(items[0])}
+          aria-label="Open"
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-zinc-300 bg-card text-zinc-600 transition hover:text-ink active:scale-95 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
+          title="Open (Enter)"
+        >
+          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+            <path d="M7 4h9v9M16 4 4 16" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
         <button
           onClick={() => onDone(items[0])}
-          className="flex-1 rounded-2xl bg-zinc-900 py-3 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          aria-label="Done"
+          className="group flex h-16 flex-1 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-medium text-paper transition hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-ink"
         >
-          Done →
+          Done <span className="text-lg text-lime transition-transform group-hover:translate-x-0.5 dark:text-lime-deep">→</span>
         </button>
       </div>
-      <p className="mt-4 hidden text-xs text-zinc-400 sm:block">
-        Keys: → done · ← later · Enter open · R reply · Z undo
-      </p>
+      <ShortcutLegend className="mt-6" />
     </div>
   );
 }
@@ -641,7 +796,7 @@ function SwipeCard({
     if (dx > SWIPE_THRESHOLD) {
       setLeaving(true);
       setDx(window.innerWidth);
-      setTimeout(() => onDone(item), 160);
+      setTimeout(() => onDone(item), 180);
       return;
     }
     if (dx < -SWIPE_THRESHOLD) onLater(item);
@@ -650,11 +805,12 @@ function SwipeCard({
   };
 
   const progress = Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 1);
+  const name = senderName(item);
   return (
     <article
       role="button"
       tabIndex={0}
-      aria-label={`${senderName(item)}: ${item.subject ?? "no subject"}. Swipe right for done, left for later.`}
+      aria-label={`${name}: ${item.subject ?? "no subject"}. Swipe right for done, left for later.`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -663,39 +819,59 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className="absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col rounded-3xl border border-zinc-200 bg-white p-6 shadow-md active:cursor-grabbing dark:border-zinc-800 dark:bg-zinc-900"
+      className="surface absolute inset-0 flex animate-rise cursor-grab touch-pan-y select-none flex-col overflow-hidden p-7 outline-none focus-visible:ring-4 focus-visible:ring-lime/60 active:cursor-grabbing"
       style={{
-        transform: `translateX(${dx}px) rotate(${dx / 25}deg)`,
-        transition: dragging && !leaving ? "none" : "transform 160ms ease-out",
+        transform: `translateX(${dx}px) rotate(${dx / 28}deg)`,
+        transition: dragging && !leaving ? "none" : "transform 200ms cubic-bezier(0.2,0.8,0.2,1)",
       }}
     >
       <div
-        className="pointer-events-none absolute left-6 top-6 rounded-lg border-2 border-emerald-500 px-2 py-0.5 text-sm font-bold uppercase text-emerald-500"
-        style={{ opacity: dx > 0 ? progress : 0 }}
+        aria-hidden
+        className={`pointer-events-none absolute inset-0 ${dx >= 0 ? "bg-lime" : "bg-lilac"}`}
+        style={{ opacity: progress * 0.5 }}
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute right-7 top-7 z-10 rounded-xl border-2 border-ink bg-lime px-3 py-1 font-mono text-sm font-semibold uppercase tracking-wider text-ink"
+        style={{ opacity: dx > 0 ? progress : 0, transform: `rotate(-6deg) scale(${0.85 + progress * 0.15})` }}
       >
         Done
       </div>
       <div
-        className="pointer-events-none absolute right-6 top-6 rounded-lg border-2 border-amber-500 px-2 py-0.5 text-sm font-bold uppercase text-amber-500"
-        style={{ opacity: dx < 0 ? progress : 0 }}
+        aria-hidden
+        className="pointer-events-none absolute right-7 top-7 z-10 rounded-xl border-2 border-ink bg-lilac px-3 py-1 font-mono text-sm font-semibold uppercase tracking-wider text-ink"
+        style={{ opacity: dx < 0 ? progress : 0, transform: `rotate(6deg) scale(${0.85 + progress * 0.15})` }}
       >
         Later
       </div>
-      <div className="mt-8 flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2">
-          {item.unread && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />}
-          <span className="truncate font-semibold">{senderName(item)}</span>
-        </span>
-        <span className="shrink-0 text-sm text-zinc-500">{formatDate(item.lastMessageAt)}</span>
+
+      <div className="relative flex items-center gap-3">
+        <Avatar name={name} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2">
+            <span className="truncate font-semibold">{name}</span>
+            {item.unread && <span aria-label="Unread" className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink dark:bg-zinc-100" />}
+          </p>
+          <p className="truncate text-xs text-zinc-500">
+            {formatDate(item.lastMessageAt)}
+            {item.messageCount > 1 ? ` · ${item.messageCount} messages` : ""}
+          </p>
+        </div>
       </div>
-      <h2 className="mt-3 line-clamp-2 text-xl font-semibold leading-snug tracking-tight">{item.subject ?? "(no subject)"}</h2>
+      <h2 className="relative mt-6 line-clamp-3 font-display text-[2rem] leading-[1.08] tracking-tight">{item.subject ?? "(no subject)"}</h2>
       <RankBadges item={item} />
-      <p className="mt-3 line-clamp-3 text-zinc-600 dark:text-zinc-400">
-        {item.rank?.summary || item.preview || "No preview available."}
-      </p>
-      <div className="mt-auto flex items-center justify-between pt-4 text-sm text-zinc-500">
-        <span>{item.messageCount > 1 ? `${item.messageCount} messages` : "1 message"}</span>
-        <span>Tap to read</span>
+      <div className="relative mt-auto rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
+        {item.rank?.summary ? (
+          <>
+            <span className="eyebrow mb-1.5 flex items-center gap-1.5 text-[10px]">
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-lime ring-1 ring-ink/20" />
+              Evok summary
+            </span>
+            <p className="line-clamp-3 text-[15px] leading-snug text-zinc-700 dark:text-zinc-300">{item.rank.summary}</p>
+          </>
+        ) : (
+          <p className="line-clamp-3 text-[15px] leading-snug text-zinc-600 dark:text-zinc-400">{item.preview || "No preview available."}</p>
+        )}
       </div>
     </article>
   );
@@ -704,7 +880,7 @@ function SwipeCard({
 const CATEGORY_LABEL = { action: "Action", reply: "Reply", fyi: "FYI", promo: "Promo" } as const;
 
 export function priorityOf(score: number): { label: string; className: string } {
-  if (score >= 70) return { label: "High", className: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" };
+  if (score >= 70) return { label: "High", className: "bg-ember/12 text-[#b3321a] dark:bg-ember/20 dark:text-ember" };
   if (score >= LOW_PRIORITY_BELOW) return { label: "Normal", className: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" };
   return { label: "Low", className: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" };
 }
@@ -714,19 +890,21 @@ function formatDue(date: string): string {
   return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 }
 
+const chip = "rounded-full px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider";
+
 function RankBadges({ item }: { item: FeedItem }) {
   const r = item.rank;
-  if (!r) return <p className="mt-2 text-xs text-zinc-400">Not ranked yet</p>;
+  if (!r) return <p className={`relative mt-4 w-fit ${chip} bg-zinc-100 text-zinc-500 dark:bg-zinc-800`}>Ranking…</p>;
   const p = priorityOf(r.score);
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-medium">
-      <span className={`rounded-md px-1.5 py-0.5 ${p.className}`}>
+    <div className="relative mt-4 flex flex-wrap items-center gap-1.5">
+      <span className={`${chip} ${p.className}`}>
         {p.label}
-        {r.corrected ? " · set by you" : ""}
+        {r.corrected ? " · by you" : ""}
       </span>
-      {r.category !== "fyi" && <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{CATEGORY_LABEL[r.category]}</span>}
-      {r.needsReply && <span className="rounded-md bg-blue-100 px-1.5 py-0.5 text-blue-700 dark:bg-blue-950 dark:text-blue-300">Needs reply</span>}
-      {r.dueDate && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Due {formatDue(r.dueDate)}</span>}
+      {r.category !== "fyi" && <span className={`${chip} bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300`}>{CATEGORY_LABEL[r.category]}</span>}
+      {r.needsReply && <span className={`${chip} bg-lilac text-ink`}>Needs reply</span>}
+      {r.dueDate && <span className={`${chip} bg-ink text-paper dark:bg-zinc-100 dark:text-ink`}>Due {formatDue(r.dueDate)}</span>}
     </div>
   );
 }
@@ -742,17 +920,19 @@ function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Da
 
   return (
     <Sheet onClose={onClose} label="Snooze until">
-      <p className="mb-1 truncate text-sm text-zinc-500">{item.subject ?? "(no subject)"}</p>
-      <h2 className="mb-4 text-lg font-semibold">Snooze until…</h2>
+      <p className="eyebrow mb-2 truncate">Later · {item.subject ?? "(no subject)"}</p>
+      <h2 className="mb-5 font-display text-4xl leading-none tracking-tight">
+        Bring it back <em className="text-lilac-deep dark:text-lilac">when?</em>
+      </h2>
       <div className="grid gap-2">
         {options.map((o) => (
           <button
             key={o.id}
             onClick={() => onPick(o.at)}
-            className="flex items-center justify-between rounded-xl border border-zinc-200 px-4 py-3 text-left hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"
+            className="group flex items-center justify-between rounded-2xl border border-zinc-200 bg-card px-4 py-3.5 text-left transition hover:border-lilac-deep hover:bg-lilac/25 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-lilac/10"
           >
             <span className="font-medium">{o.label}</span>
-            <span className="text-sm text-zinc-500">{formatSnooze(o.at, now)}</span>
+            <span className="font-mono text-xs text-zinc-500">{formatSnooze(o.at, now)}</span>
           </button>
         ))}
       </div>
@@ -762,12 +942,12 @@ function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Da
           value={custom}
           onChange={(e) => setCustom(e.target.value)}
           aria-label="Custom snooze time"
-          className="flex-1 rounded-xl border border-zinc-200 bg-transparent px-3 py-2 dark:border-zinc-800"
+          className="flex-1 rounded-full border border-zinc-300 bg-card px-4 py-2 text-sm outline-none focus:border-ink dark:border-zinc-700 dark:bg-zinc-900"
         />
         <button
           disabled={!customValid}
           onClick={() => customDate && onPick(customDate)}
-          className="rounded-xl bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+          className="btn-ink"
         >
           Snooze
         </button>
@@ -779,8 +959,11 @@ function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Da
 function Sheet({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
   return (
     <div role="dialog" aria-modal aria-label={label} className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl dark:bg-zinc-900">{children}</div>
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
+      <div className="relative w-full max-w-md animate-rise rounded-t-[2rem] bg-paper p-6 pb-8 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
+        <span aria-hidden className="mx-auto mb-5 block h-1 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
+        {children}
+      </div>
     </div>
   );
 }
@@ -800,32 +983,40 @@ function LaterList({
   if (items.length === 0)
     return (
       <Centered>
-        <p className="text-xl font-semibold">Nothing snoozed</p>
-        <p className="text-zinc-500">Swipe left on a card to bring it back later.</p>
+        <p className="font-display text-5xl leading-none tracking-tight">
+          Nothing <em className="text-lilac-deep dark:text-lilac">waiting.</em>
+        </p>
+        <p className="max-w-xs text-zinc-500">Swipe left on a card and it comes back here, then to the top of your stack at the time you pick.</p>
       </Centered>
     );
   return (
-    <ul className="mx-5 mb-8 divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+    <>
+    <p className="eyebrow mb-3">Snoozed · {items.length}</p>
+    <ul className="surface mb-8 divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800">
       {[...items]
         .sort((a, b) => (a.snoozeUntil ?? "").localeCompare(b.snoozeUntil ?? ""))
         .map((item) => (
-          <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+          <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+            <Avatar name={senderName(item)} />
             <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
               <span className="block truncate font-medium">{senderName(item)}</span>
               <span className="block truncate text-sm text-zinc-600 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
               {item.snoozeUntil && (
-                <span className="text-xs text-amber-600">Back {formatSnooze(new Date(item.snoozeUntil))}</span>
+                <span className="mt-1 inline-block rounded-full bg-lilac/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-lilac-deep dark:bg-lilac/15 dark:text-lilac">
+                  Back {formatSnooze(new Date(item.snoozeUntil))}
+                </span>
               )}
             </button>
             <button
               onClick={() => onMoveToInbox(item)}
-              className="shrink-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              className="btn-ghost shrink-0 px-4 py-1.5"
             >
               Move to inbox
             </button>
           </li>
         ))}
     </ul>
+    </>
   );
 }
 
@@ -873,20 +1064,26 @@ function ThreadView({
   }, [item.id, cache, onError]);
 
   return (
-    <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex flex-col bg-zinc-50 dark:bg-black">
-      <header className="flex items-center gap-3 border-b border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <button onClick={onClose} className="rounded-md px-2 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
-          ← Back
-        </button>
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
+    <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex animate-rise flex-col bg-paper dark:bg-zinc-950">
+      <header className="border-b border-zinc-200/70 bg-paper/85 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/85">
+        <div className="mx-auto flex h-16 max-w-3xl items-center gap-3 px-4">
+          <button onClick={onClose} className="btn-ghost px-3.5 py-1.5" aria-label="Back">
+            ← <span className="hidden sm:inline">Back</span> <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
+          </button>
+        </div>
       </header>
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-3 p-4">
-          <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-            {item.rank?.summary && <p className="text-sm">{item.rank.summary}</p>}
+        <div className="mx-auto max-w-3xl space-y-4 px-4 pb-10 pt-8">
+          <h1 className="font-display text-[2.6rem] leading-[1.05] tracking-tight">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
+          <section className="rounded-3xl bg-ink p-5 text-paper dark:bg-zinc-900">
+            <span className="eyebrow mb-2 flex items-center gap-1.5 text-zinc-400">
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-lime" />
+              Evok summary
+            </span>
+            {item.rank?.summary ? <p className="text-[15px] leading-relaxed">{item.rank.summary}</p> : <p className="text-[15px] text-zinc-400">No summary yet.</p>}
             <RankBadges item={item} />
-            <div className="mt-3 flex items-center gap-2 text-sm" role="group" aria-label="Correct priority">
-              <span className="text-zinc-500">Priority:</span>
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4 text-sm" role="group" aria-label="Correct priority">
+              <span className="text-zinc-400">Wrong call? Set priority:</span>
               {PRIORITY_CHOICES.map((c) => {
                 const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
                 return (
@@ -894,8 +1091,8 @@ function ThreadView({
                     key={c.label}
                     onClick={() => onRank(active ? null : c.score)}
                     aria-pressed={Boolean(active)}
-                    className={`rounded-lg border px-2.5 py-1 ${
-                      active ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border-zinc-300 dark:border-zinc-700"
+                    className={`rounded-full border px-3 py-1 transition ${
+                      active ? "border-lime bg-lime text-ink" : "border-white/20 text-paper hover:border-white/50"
                     }`}
                   >
                     {c.label}
@@ -904,14 +1101,17 @@ function ThreadView({
               })}
             </div>
           </section>
-          {!thread && !failed && <p className="p-8 text-center text-zinc-500">Loading…</p>}
+          {!thread && !failed && <div className="surface h-48 animate-pulse" />}
           {!thread && failed && <p className="p-8 text-center text-zinc-500">Could not load this conversation. Check your connection.</p>}
           {thread?.messages.map((m) => (
-            <section key={m.id} className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-baseline justify-between gap-3">
+            <section key={m.id} className="surface p-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-3">
+                <Avatar name={m.isSentByUser ? "You" : m.from.name ?? m.from.email ?? "?"} />
                 <span className="truncate font-medium">
                   {m.isSentByUser ? "You" : m.from.name ?? m.from.email}
-                  {m.from.name && !m.isSentByUser && <span className="ml-1 text-sm font-normal text-zinc-500">{m.from.email}</span>}
+                  {m.from.name && !m.isSentByUser && <span className="ml-1.5 text-sm font-normal text-zinc-500">{m.from.email}</span>}
+                </span>
                 </span>
                 <span className="shrink-0 text-xs text-zinc-500">{new Date(m.sentAt).toLocaleString()}</span>
               </div>
@@ -927,20 +1127,22 @@ function ThreadView({
           ))}
         </div>
       </div>
-      <footer className="flex gap-3 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <button onClick={onReply} className="flex-1 rounded-xl border border-zinc-300 py-2.5 font-medium dark:border-zinc-700">
-          Reply
-        </button>
-        {inInbox && (
-          <>
-          <button onClick={onLater} className="flex-1 rounded-xl border border-zinc-300 py-2.5 font-medium dark:border-zinc-700">
-            Later
+      <footer className="border-t border-zinc-200/70 bg-paper/90 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90">
+        <div className="mx-auto flex max-w-3xl gap-3 p-3">
+          <button onClick={onReply} className="btn-ghost h-12 flex-1">
+            Reply <span className="kbd hidden sm:inline-flex">R</span>
           </button>
-          <button onClick={onDone} className="flex-1 rounded-xl bg-zinc-900 py-2.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
-            Done
-          </button>
-          </>
-        )}
+          {inInbox && (
+            <>
+              <button onClick={onLater} className="btn-ghost h-12 flex-1 hover:border-lilac-deep hover:bg-lilac/25">
+                Later <span className="kbd hidden sm:inline-flex">←</span>
+              </button>
+              <button onClick={onDone} className="btn-ink h-12 flex-1">
+                Done <span className="text-lime dark:text-lime-deep">→</span>
+              </button>
+            </>
+          )}
+        </div>
       </footer>
     </div>
   );
