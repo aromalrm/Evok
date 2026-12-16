@@ -33,32 +33,32 @@ export function DeleteAccountDialog({ email, onClose, onDeleted }: { email: stri
 
   return (
     <div role="dialog" aria-modal aria-label="Delete account" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl dark:bg-zinc-900">
-        <h2 className="text-lg font-semibold">Delete your Evok account?</h2>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" />
+      <div className="relative w-full max-w-md rounded-t-[28px] bg-surface p-6 shadow-2xl sm:rounded-[28px]">
+        <h2 className="text-2xl font-extrabold tracking-[-0.02em]">Delete your Evok account?</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
           This erases everything Evok stored for {email || "this account"} (cards, summaries, drafts, history) and revokes
           Evok&apos;s access to your Google account. Your mail in Gmail is not touched.
         </p>
         <label className="mt-4 block text-sm">
-          Type <span className="font-mono font-semibold">delete</span> to confirm
+          Type <kbd className="font-semibold">delete</kbd> to confirm
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             disabled={busy}
             autoFocus
-            className="mt-1 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="mt-1.5 w-full rounded-2xl border border-line bg-transparent px-3.5 py-2.5"
           />
         </label>
-        {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+        {error && <p className="mt-3 rounded-xl bg-hot/12 px-3.5 py-2.5 text-sm text-ink">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onClose} disabled={busy} className="rounded-lg px-4 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          <button onClick={onClose} disabled={busy} className="rounded-2xl px-4 py-2.5 text-sm font-semibold hover:bg-sunk">
             Cancel
           </button>
           <button
             onClick={() => void submit()}
             disabled={!ready || busy}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-40"
+            className="rounded-2xl bg-hot px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40"
           >
             {busy ? "Deleting…" : "Delete account"}
           </button>

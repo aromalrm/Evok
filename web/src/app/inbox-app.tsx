@@ -111,17 +111,17 @@ export function InboxApp() {
   }, []);
 
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-zinc-50 dark:bg-black">
+    <div className="flex min-h-full flex-1 flex-col">
       {!online && (
-        <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
-          You are offline. Swipes are saved and will sync when you reconnect.
+        <div className="bg-warm/15 px-4 py-2 text-center text-sm font-medium text-ink">
+          You&apos;re offline. Swipes are saved and sync when you reconnect.
         </div>
       )}
-      {view.kind === "loading" && <Centered>Loading…</Centered>}
+      {view.kind === "loading" && <Centered><p className="text-muted">Loading…</p></Centered>}
       {view.kind === "signed_out" && <SignIn error={view.error} reauth={view.reauth} notice={view.notice} />}
       {view.kind === "error" && (
         <Centered>
-          <p>{view.message}</p>
+          <p className="max-w-xs text-lg font-semibold">{view.message}</p>
           <button onClick={() => void start()} className={buttonClass}>
             Try again
           </button>
@@ -129,11 +129,13 @@ export function InboxApp() {
       )}
       {view.kind === "importing" && (
         <Centered>
-          <div className="h-1.5 w-56 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-zinc-900 dark:bg-zinc-100" />
+          <div className="h-2 w-56 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Importing mail">
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-ink" />
           </div>
-          <p className="font-medium">Importing your last 30 days of mail</p>
-          <p className="text-sm text-zinc-500">{view.count} conversations so far</p>
+          <p className="text-lg font-semibold">Importing your last 30 days of mail</p>
+          <p className="text-sm text-muted">
+            {view.count} {view.count === 1 ? "conversation" : "conversations"} so far
+          </p>
         </Centered>
       )}
       {view.kind === "inbox" && <Triage me={view.me} onSignOut={signOut} onError={onError} onReauth={onReauth} onDeleted={onDeleted} />}
@@ -142,24 +144,61 @@ export function InboxApp() {
 }
 
 const buttonClass =
-  "rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
+  "inline-flex items-center justify-center rounded-2xl bg-ink px-6 py-3 text-[15px] font-semibold text-surface hover:opacity-90";
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">{children}</div>;
 }
 
+/** Three stacked cards whose left edges show priority, the same device the inbox uses. */
+function StackMark() {
+  const cards = [
+    { fill: 30, color: "var(--cool)", rotate: 7, y: 18 },
+    { fill: 55, color: "var(--warm)", rotate: -4, y: 9 },
+    { fill: 90, color: "var(--hot)", rotate: 0, y: 0 },
+  ];
+  return (
+    <div aria-hidden className="relative mb-6 h-36 w-56">
+      {cards.map((c, i) => (
+        <div
+          key={i}
+          className="absolute inset-x-0 top-0 flex h-28 overflow-hidden rounded-[22px] border border-line bg-surface shadow-[0_10px_30px_-12px_rgb(20_33_61/0.35)]"
+          style={{ transform: `translateY(${c.y}px) rotate(${c.rotate}deg)` }}
+        >
+          <div className="relative w-2.5 bg-sunk">
+            <div className="absolute inset-x-0 bottom-0" style={{ height: `${c.fill}%`, background: c.color }} />
+          </div>
+          <div className="flex flex-1 flex-col gap-2 p-4">
+            <div className="h-2 w-16 rounded-full bg-line" />
+            <div className="h-3 w-32 rounded-full bg-ink/80" />
+            <div className="h-2 w-24 rounded-full bg-line" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SignIn({ error, reauth, notice }: { error?: string; reauth?: boolean; notice?: string }) {
   return (
     <Centered>
-      <h1 className="text-4xl font-semibold tracking-tight">Evok</h1>
-      <p className="max-w-sm text-zinc-600 dark:text-zinc-400">
-        {reauth ? "Your Google login has expired. Sign in again to keep your inbox in sync." : "Clear your inbox in minutes."}
+      <StackMark />
+      <h1 className="text-6xl font-extrabold tracking-[-0.04em]">Evok</h1>
+      <p className="max-w-xs text-lg leading-snug text-muted">
+        {reauth
+          ? "Your Google login has expired. Sign in again to keep your inbox in sync."
+          : "Your Gmail, sorted by what matters. Swipe through it in minutes."}
       </p>
-      {notice && <p className="max-w-sm rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
-      {error && <p className="max-w-sm rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
-      <a href="/api/auth/google/start" className={buttonClass}>
+      {notice && <p className="max-w-sm rounded-xl bg-ok/12 px-4 py-2.5 text-sm text-ink">{notice}</p>}
+      {error && (
+        <p role="alert" className="max-w-sm rounded-xl bg-hot/12 px-4 py-2.5 text-sm text-ink">
+          {error}
+        </p>
+      )}
+      <a href="/api/auth/google/start" className={`${buttonClass} mt-2`}>
         Sign in with Google
       </a>
+      <p className="max-w-xs text-xs text-muted">Evok never sends a reply until you tap Send.</p>
     </Centered>
   );
 }

@@ -32,6 +32,7 @@ type Phase = "points" | "drafting" | "review" | "sending";
 export function Composer({
   threadId,
   subject,
+  toName,
   initialTone,
   onClose,
   onSent,
@@ -40,6 +41,7 @@ export function Composer({
 }: {
   threadId: string;
   subject: string | null;
+  toName?: string;
   initialTone: string | null;
   onClose: () => void;
   onSent: (markDone: boolean) => void;
@@ -157,30 +159,22 @@ export function Composer({
   };
 
   const busy = phase === "drafting" || phase === "sending";
+  const field = "rounded-2xl border border-line bg-transparent px-3.5 py-3 text-[15px] leading-relaxed placeholder:text-muted/70";
   return (
     <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl dark:bg-zinc-900">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="truncate text-lg font-semibold">Reply · {subject ?? "(no subject)"}</h2>
-          <button onClick={onClose} disabled={busy} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 dark:hover:bg-zinc-800">
+      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" />
+      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-t-[28px] bg-surface p-6 shadow-2xl sm:rounded-[28px]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="truncate text-2xl font-extrabold tracking-[-0.02em]">{toName ? `Reply to ${toName}` : "Reply"}</h2>
+            <p className="truncate text-sm text-muted">{subject ?? "(no subject)"}</p>
+          </div>
+          <button onClick={onClose} disabled={busy} className="rounded-full px-3 py-1.5 text-sm font-semibold text-muted hover:bg-sunk hover:text-ink disabled:opacity-40">
             Cancel
           </button>
         </div>
 
-        <label className="text-sm font-medium" htmlFor="points">
-          What do you want to say?
-        </label>
-        <div className="mt-1 flex gap-2">
-          <textarea
-            id="points"
-            value={points}
-            onChange={(e) => setPoints(e.target.value)}
-            rows={3}
-            maxLength={4000}
-            placeholder="Type or hold the mic: “yes Thursday works, I'll bring the slides”"
-            className="flex-1 resize-none rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+        <div className="mt-6 flex flex-col items-center">
           <button
             type="button"
             aria-label={recording ? "Recording… release to stop" : "Hold to talk"}
@@ -198,22 +192,34 @@ export function Composer({
             }}
             onKeyUp={(e) => (e.key === " " || e.key === "Enter") && stopRecording()}
             disabled={transcribing || busy}
-            className={`flex w-20 shrink-0 select-none flex-col items-center justify-center rounded-xl text-xs font-medium touch-none ${
-              recording ? "bg-rose-600 text-white" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-            } disabled:opacity-50`}
+            className={`relative flex h-20 w-20 touch-none select-none items-center justify-center rounded-full transition-transform disabled:opacity-50 ${
+              recording ? "scale-110 bg-hot text-white" : "bg-ink text-surface hover:opacity-90"
+            }`}
           >
-            <span className="text-2xl" aria-hidden>
-              {recording ? "●" : "🎙"}
-            </span>
-            {recording ? "Release" : transcribing ? "…" : "Hold to talk"}
+            {recording && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-hot/40" />}
+            <MicIcon />
           </button>
+          <p className="mt-3 text-sm font-semibold">{recording ? "Listening. Release when you're done." : transcribing ? "Transcribing…" : "Hold to talk"}</p>
+          <p className="text-xs text-muted">Audio is transcribed, then discarded.</p>
         </div>
 
-        <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
-          <button onClick={() => setShowTone((v) => !v)} className="underline-offset-2 hover:underline">
-            Tone{tone ? `: ${tone}` : ""}
+        <label className="mt-6 text-sm font-semibold" htmlFor="points">
+          Or type what you want to say
+        </label>
+        <textarea
+          id="points"
+          value={points}
+          onChange={(e) => setPoints(e.target.value)}
+          rows={3}
+          maxLength={4000}
+          placeholder="“yes, Thursday works, I'll bring the slides”"
+          className={`mt-1.5 resize-none ${field}`}
+        />
+
+        <div className="mt-2 text-xs text-muted">
+          <button onClick={() => setShowTone((v) => !v)} className="rounded-full underline-offset-2 hover:text-ink hover:underline">
+            {tone ? `Tone: ${tone}` : "Set a tone"}
           </button>
-          <span>Audio is transcribed, then discarded.</span>
         </div>
         {showTone && (
           <input
@@ -223,22 +229,22 @@ export function Composer({
             maxLength={300}
             placeholder="e.g. friendly and brief, no exclamation marks"
             aria-label="Tone preference"
-            className="mt-2 rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+            className={`mt-2 ${field} py-2.5 text-sm`}
           />
         )}
 
         <button
           onClick={writeDraft}
           disabled={!points.trim() || busy || recording || transcribing}
-          className="mt-3 rounded-xl border border-zinc-300 py-2.5 font-medium disabled:opacity-40 dark:border-zinc-700"
+          className={`mt-4 rounded-2xl py-3 font-semibold disabled:opacity-40 ${draft ? "border border-line hover:bg-sunk" : "bg-ink text-surface hover:opacity-90"}`}
         >
           {phase === "drafting" ? "Writing…" : draft ? "Rewrite draft" : "Write draft"}
         </button>
 
         {draft && (
           <>
-            <label className="mt-4 text-sm font-medium" htmlFor="draft">
-              Draft (edit anything before sending)
+            <label className="mt-6 text-sm font-semibold" htmlFor="draft">
+              Draft <span className="font-normal text-muted">(edit anything before you send)</span>
             </label>
             <textarea
               id="draft"
@@ -246,16 +252,16 @@ export function Composer({
               onChange={(e) => setText(e.target.value)}
               rows={8}
               maxLength={20000}
-              className="mt-1 resize-y rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm leading-relaxed dark:border-zinc-700"
+              className={`mt-1.5 resize-y bg-sunk ${field}`}
             />
             <label className="mt-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
+              <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
               Mark done after sending
             </label>
             <button
               onClick={send}
               disabled={!text.trim() || busy}
-              className="mt-3 rounded-xl bg-zinc-900 py-3 font-semibold text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+              className="mt-4 rounded-2xl bg-ink py-3.5 font-semibold text-surface hover:opacity-90 disabled:opacity-40"
             >
               {phase === "sending" ? "Sending…" : "Send"}
             </button>
@@ -263,11 +269,20 @@ export function Composer({
         )}
 
         {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+          <p role="alert" className="mt-4 rounded-xl bg-hot/12 px-3.5 py-2.5 text-sm text-ink">
             {error}
           </p>
         )}
       </div>
     </div>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg aria-hidden width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
   );
 }

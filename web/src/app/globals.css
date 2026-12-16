@@ -1,26 +1,85 @@
 @import "tailwindcss";
 
+/*
+ * Evok palette. Cool slate ground, deep navy ink (not black), and a heat scale for priority:
+ * cool (low) → warm (normal) → hot (high). "ok" and "snooze" belong to the two swipe directions.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --ground: #e8ecf1;
+  --surface: #ffffff;
+  --sunk: #f2f4f8;
+  --ink: #14213d;
+  --muted: #5a6478;
+  --line: #d5dce5;
+  --hot: #d9472b;
+  --warm: #c98a1c;
+  --cool: #8e9bb0;
+  --ok: #1f8a61;
+  --snooze: #5b4bc4;
+  --link: #2a56c6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --ground: #0d1424;
+    --surface: #151f35;
+    --sunk: #1c2843;
+    --ink: #e7ecf4;
+    --muted: #97a2b6;
+    --line: #2a3652;
+    --hot: #ff7052;
+    --warm: #f0b552;
+    --cool: #6f7c94;
+    --ok: #3cc08a;
+    --snooze: #a397ff;
+    --link: #8fb0ff;
   }
 }
 
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-hot: var(--hot);
+  --color-warm: var(--warm);
+  --color-cool: var(--cool);
+  --color-ok: var(--ok);
+  --color-snooze: var(--snooze);
+  --color-link: var(--link);
+  --font-sans: var(--font-schibsted);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-schibsted), system-ui, sans-serif;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+
+  kbd {
+    font: inherit;
+    font-size: 0.75rem;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: 0 0.35rem;
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

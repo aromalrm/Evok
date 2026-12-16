@@ -12,19 +12,23 @@ const THRESHOLDS = [
 
 /** PRD settings screen: voice tone, notifications, delete account. */
 export function SettingsDialog({
+  email,
   tone,
   threshold,
   pushKey,
   onTone,
   onThreshold,
+  onSignOut,
   onDeleteAccount,
   onClose,
 }: {
+  email: string;
   tone: string | null;
   threshold: number | null;
   pushKey: string | null;
   onTone: (t: string | null) => void;
   onThreshold: (t: number | null) => void;
+  onSignOut: () => void;
   onDeleteAccount: () => void;
   onClose: () => void;
 }) {
@@ -101,22 +105,26 @@ export function SettingsDialog({
 
   const on = threshold !== null && here === true;
 
+  const field = "w-full rounded-2xl border border-line bg-transparent px-3.5 py-2.5 text-[15px]";
   return (
     <div role="dialog" aria-modal aria-label="Settings" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40" />
-      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl dark:bg-zinc-900">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Settings</h2>
-          <button onClick={onClose} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-            Done
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" />
+      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface p-6 shadow-2xl sm:rounded-[28px]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-extrabold tracking-[-0.02em]">Settings</h2>
+            {email && <p className="truncate text-sm text-muted">{email}</p>}
+          </div>
+          <button onClick={onClose} className="rounded-full px-3 py-1.5 text-sm font-semibold text-muted hover:bg-sunk hover:text-ink">
+            Close
           </button>
         </div>
 
-        <section className="mt-5">
-          <h3 className="text-sm font-medium">Notifications</h3>
+        <section className="mt-6 rounded-2xl bg-sunk p-4">
+          <h3 className="font-semibold">Notifications</h3>
           {!canPush ? (
-            <p className="mt-1 text-sm text-zinc-500">
-              {pushKey ? "This browser doesn't support push notifications." : "Notifications are not set up on the server yet."}
+            <p className="mt-1 text-sm text-muted">
+              {pushKey ? "This browser doesn't support push notifications." : "Notifications aren't set up on the server yet."}
             </p>
           ) : (
             <>
@@ -129,17 +137,13 @@ export function SettingsDialog({
                   checked={on}
                   disabled={busy || here === null}
                   onChange={(e) => void toggle(e.target.checked)}
-                  className="h-5 w-5 accent-zinc-900 dark:accent-zinc-100"
+                  className="h-5 w-5 shrink-0 accent-[var(--ink)]"
                 />
               </label>
               {on && (
                 <label className="mt-3 block text-sm">
                   Notify for
-                  <select
-                    value={threshold ?? 80}
-                    onChange={(e) => void pickThreshold(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-                  >
+                  <select value={threshold ?? 80} onChange={(e) => void pickThreshold(Number(e.target.value))} className={`mt-1 bg-surface ${field}`}>
                     {THRESHOLDS.map((t) => (
                       <option key={t.value} value={t.value}>
                         {t.label}
@@ -149,15 +153,15 @@ export function SettingsDialog({
                 </label>
               )}
               {threshold !== null && here === false && (
-                <p className="mt-2 text-xs text-zinc-500">On for your other devices. Turn it on here to get them on this one too.</p>
+                <p className="mt-2 text-xs text-muted">On for your other devices. Turn it on here to get them on this one too.</p>
               )}
             </>
           )}
         </section>
 
-        <section className="mt-6">
-          <h3 className="text-sm font-medium">Reply tone</h3>
-          <p className="mt-1 text-xs text-zinc-500">Used when Evok drafts replies, e.g. &ldquo;short and friendly, no exclamation marks&rdquo;.</p>
+        <section className="mt-3 rounded-2xl bg-sunk p-4">
+          <h3 className="font-semibold">Reply tone</h3>
+          <p className="mt-1 text-sm text-muted">Evok writes drafts in this tone, e.g. &ldquo;short and friendly, no exclamation marks&rdquo;.</p>
           <textarea
             value={toneText}
             onChange={(e) => {
@@ -167,20 +171,27 @@ export function SettingsDialog({
             maxLength={300}
             rows={2}
             aria-label="Reply tone"
-            className="mt-2 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+            className={`mt-3 resize-none bg-surface ${field}`}
           />
           <div className="mt-2 flex items-center justify-end gap-3">
-            {saved && <span className="text-xs text-zinc-500">{saved}</span>}
-            <button onClick={() => void saveTone()} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
+            {saved && <span className="text-xs text-muted">{saved}</span>}
+            <button onClick={() => void saveTone()} className="rounded-2xl bg-ink px-4 py-2 text-sm font-semibold text-surface hover:opacity-90">
               Save tone
             </button>
           </div>
         </section>
 
-        {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-4 rounded-xl bg-hot/12 px-3.5 py-2.5 text-sm text-ink">
+            {error}
+          </p>
+        )}
 
-        <section className="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-          <button onClick={onDeleteAccount} className="text-sm font-medium text-red-600 hover:underline">
+        <section className="mt-6 flex items-center justify-between gap-3">
+          <button onClick={onSignOut} className="rounded-2xl border border-line px-4 py-2 text-sm font-semibold hover:bg-sunk">
+            Sign out
+          </button>
+          <button onClick={onDeleteAccount} className="rounded-full px-3 py-2 text-sm font-semibold text-hot hover:bg-hot/10">
             Delete account…
           </button>
         </section>
