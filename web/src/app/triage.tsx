@@ -13,6 +13,7 @@ import {
 } from "@/lib/action-queue";
 import { formatSnooze, snoozeOptions } from "@/lib/snooze";
 import { mergeFeed } from "@/lib/merge-feed";
+import { groupLater } from "@/lib/later-groups";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { DeleteAccountDialog } from "./account-dialog";
 import { SearchView, type SearchSourceItem } from "./search-view";
@@ -987,6 +988,8 @@ function LaterList({
   onOpen: (i: FeedItem) => void;
   onMoveToInbox: (i: FeedItem) => void;
 }) {
+  const [now] = useState(() => new Date());
+  const groups = useMemo(() => (items ? groupLater(items, now) : []), [items, now]);
   if (items === null) return <Centered>Loading…</Centered>;
   if (items.length === 0)
     return (
@@ -998,33 +1001,65 @@ function LaterList({
       </Centered>
     );
   return (
-    <>
-    <p className="eyebrow mb-3">Snoozed · {items.length}</p>
-    <ul className="surface mb-8 divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800">
-      {[...items]
-        .sort((a, b) => (a.snoozeUntil ?? "").localeCompare(b.snoozeUntil ?? ""))
-        .map((item) => (
-          <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-            <Avatar name={senderName(item)} />
-            <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
-              <span className="block truncate font-medium">{senderName(item)}</span>
-              <span className="block truncate text-sm text-zinc-600 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
-              {item.snoozeUntil && (
-                <span className="mt-1 inline-block rounded-full bg-ash/40 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ink dark:bg-ash/15 dark:text-ash">
-                  Back {formatSnooze(new Date(item.snoozeUntil))}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => onMoveToInbox(item)}
-              className="btn-ghost shrink-0 px-4 py-1.5"
-            >
-              Move to inbox
-            </button>
-          </li>
-        ))}
-    </ul>
-    </>
+    <div className="mb-8 animate-rise space-y-8">
+      <div className="flex items-baseline justify-between">
+        <h1 className="font-display text-4xl leading-none tracking-tight">Later</h1>
+        <p className="text-sm text-zinc-500">
+          <span className="font-bold text-ink dark:text-white">{items.length}</span> snoozed
+        </p>
+      </div>
+      {groups.map((g) => (
+        <section key={g.id} aria-labelledby={`later-${g.id}`}>
+          <div className="mb-3 flex items-center gap-2">
+            <span
+              aria-hidden
+              className={`h-2 w-2 rounded-full ${g.id === "overdue" || g.id === "today" ? "bg-cherry" : g.id === "follow_up" ? "bg-ink dark:bg-white" : "bg-zinc-300 dark:bg-zinc-600"}`}
+            />
+            <h2 id={`later-${g.id}`} className="eyebrow text-ink dark:text-white">
+              {g.title}
+            </h2>
+            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{g.items.length}</span>
+            <span className="ml-auto hidden text-xs text-zinc-400 sm:inline">{g.hint}</span>
+          </div>
+          <ul className={`surface divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800 ${g.id === "overdue" ? "ring-2 ring-cherry/60" : ""}`}>
+            {g.items.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                <Avatar name={senderName(item)} />
+                <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate font-bold">{senderName(item)}</span>
+                  <span className="block truncate text-sm text-zinc-600 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
+                  <span className="mt-1.5 flex flex-wrap gap-1.5">
+                    {item.rank?.dueDate && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          g.id === "overdue" || g.id === "today" ? "bg-cherry text-white" : "bg-ink text-white dark:bg-white dark:text-ink"
+                        }`}
+                      >
+                        {g.id === "overdue" ? "Was due" : "Due"} {formatDue(item.rank.dueDate)}
+                      </span>
+                    )}
+                    {g.id === "follow_up" && (
+                      <span className="rounded-full border border-zinc-300 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+                        Replied {formatDate(item.lastMessageAt)} · no answer
+                      </span>
+                    )}
+                    {item.snoozeUntil && (
+                      <span className="rounded-full bg-ash px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                        Back {formatSnooze(new Date(item.snoozeUntil))}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                <button onClick={() => onMoveToInbox(item)} className="btn-ghost shrink-0 px-4 py-1.5">
+                  <span className="hidden sm:inline">Move to inbox</span>
+                  <span className="sm:hidden">Inbox</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 

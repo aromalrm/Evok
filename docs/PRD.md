@@ -251,3 +251,4 @@ Create these accounts and keys before M1.
 | D8 | 2026-12-13 | Database: Supabase for deployed environments; any Postgres 16 with pgvector for local dev. Runtime uses the transaction pooler; migrations use the session pooler. |
 | D36 | 2026-12-16 | Web UI redesign ("paper and ink", see `docs/design/README.md`) and a first-run onboarding flow (gesture tutorial, optional tone). No API or data-model change; the tutorial flag lives in localStorage. |
 | D37 | 2026-12-16 | Restyle the web UI in black, white and cherry red (`#d2042d`) with Tinder-inspired patterns: dark profile-style cards, pill tags, round action buttons, rotated stamps; Montserrat + Figtree. Supersedes D36's palette and fonts. |
+| D38 | 2026-12-16 | Later list is grouped: Overdue, Due today, Follow up (user sent the last message and has waited 2+ business days), Due this week, No due date. Feed items gain an optional `lastFromYou` flag computed from `messages.is_sent_by_user`; no schema change. |

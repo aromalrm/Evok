@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
-import { getFeed } from "@/server/feed";
+import { eq } from "drizzle-orm";
+import { threads } from "@/db/schema";
+import { getFeed, getLaterList } from "@/server/feed";
 import { parseThread } from "@/server/sync/parse";
 import { upsertThread } from "@/server/sync/store";
 import { createTestDb } from "./helpers/db";
@@ -58,5 +60,35 @@ describe("feed", () => {
     const { user, account } = await createUser(db, "me@example.com");
     await seed(db, account.id, "x", 1);
     expect((await getFeed(db, user.id, "garbage")).items).toHaveLength(1);
+  });
+
+  it("marks Later threads whose newest message is the user's (awaiting a reply)", async () => {
+    const { user, account } = await createUser(db, "me@example.com");
+    const make = (id: string, lastSent: boolean) =>
+      parseThread({
+        id,
+        messages: [
+          fakeMessage({ id: `${id}-1`, threadId: id, labels: ["INBOX"], at: new Date(Date.UTC(2026, 11, 1, 9)) }),
+          fakeMessage({
+            id: `${id}-2`,
+            threadId: id,
+            from: lastSent ? "me@example.com" : '"Ada Lovelace" <ada@example.com>',
+            labels: lastSent ? ["SENT"] : ["INBOX"],
+            at: new Date(Date.UTC(2026, 11, 2, 9)),
+          }),
+        ],
+      })!;
+    await upsertThread(db, account.id, make("waiting", true));
+    await upsertThread(db, account.id, make("theirs", false));
+    await db.update(threads).set({ state: "later", snoozeUntil: new Date("2026-12-20T09:00:00Z") });
+    const items = await getLaterList(db, user.id);
+    expect(items).toHaveLength(2);
+    expect(items.filter((i) => i.lastFromYou)).toHaveLength(1);
+    // The waiting thread still shows the other person as its sender.
+    expect(items.every((i) => i.from.email === "ada@example.com")).toBe(true);
+    // Inbox feed items carry the field too.
+    await db.update(threads).set({ state: "inbox" }).where(eq(threads.state, "later"));
+    const page = await getFeed(db, user.id, null);
+    expect(page.items.map((i) => i.lastFromYou).sort()).toEqual([false, true]);
   });
 });
