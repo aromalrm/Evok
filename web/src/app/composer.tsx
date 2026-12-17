@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
 
 const ERRORS: Record<string, string> = {
@@ -46,6 +47,7 @@ export function Composer({
   onToneSaved: (tone: string | null) => void;
   onAuthError: (e: unknown) => void;
 }) {
+  const keyboard = useKeyboardInset();
   const [points, setPoints] = useState("");
   const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
   const [text, setText] = useState("");
@@ -158,9 +160,9 @@ export function Composer({
 
   const busy = phase === "drafting" || phase === "sending";
   return (
-    <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
+    <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" style={keyboard ? { paddingBottom: keyboard } : undefined}>
       <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="relative flex pb-safe-6 max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-5 shadow-float sm:pb-5 sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="relative flex pb-safe-6 max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-5 shadow-float sm:pb-5 sm:rounded-[2rem] dark:bg-zinc-900" style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow">Reply</p>

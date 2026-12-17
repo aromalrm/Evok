@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useKeyboardInset } from "@/lib/keyboard";
 import { api, limitMessage } from "@/lib/api";
 import { disablePush, enablePush, pushActive, pushSupported } from "@/lib/push";
-import { InstallApp } from "./install-app";
+import { InstallApp, useInstallMode } from "./install-app";
 import type { AccountInfo } from "./triage";
 
 /** Same limit as the server (MAX_ACCOUNTS). */
@@ -35,6 +36,8 @@ export function SettingsDialog({
   onDeleteAccount: () => void;
   onClose: () => void;
 }) {
+  const keyboard = useKeyboardInset();
+  const installMode = useInstallMode();
   const [toneText, setToneText] = useState(tone ?? "");
   const [here, setHere] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,9 +125,9 @@ export function SettingsDialog({
   };
 
   return (
-    <div role="dialog" aria-modal aria-label="Settings" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
+    <div role="dialog" aria-modal aria-label="Settings" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" style={keyboard ? { paddingBottom: keyboard } : undefined}>
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="relative pb-safe-6 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-6 sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="relative pb-safe-6 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-6 sm:rounded-[2rem] dark:bg-zinc-900" style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}>
         <div className="flex items-center justify-between">
           <h2 className="font-display text-4xl leading-none tracking-tight">Settings</h2>
           <button onClick={onClose} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
@@ -169,7 +172,11 @@ export function SettingsDialog({
           <h3 className="text-sm font-medium">Notifications</h3>
           {!canPush ? (
             <p className="mt-1 text-sm text-zinc-500">
-              {pushKey ? "This browser doesn't support push notifications." : "Notifications are not set up on the server yet."}
+              {!pushKey
+                ? "Notifications are not set up on the server yet."
+                : installMode === "ios"
+                  ? "On iPhone, add Evok to your home screen first (above), open it from there, then turn notifications on here."
+                  : "This browser doesn't support push notifications."}
             </p>
           ) : (
             <>

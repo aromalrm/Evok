@@ -125,9 +125,10 @@ export function InboxApp() {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       {!online && (
-        <div className="bg-ink px-4 py-2 text-center text-sm text-paper dark:bg-zinc-800">
+        <div role="status" className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.25rem)] z-30 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise rounded-full bg-ink px-4 py-2 text-center text-xs text-paper shadow-float sm:top-20 sm:text-sm dark:bg-zinc-800">
           <span className="mr-2 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-cherry align-middle" />
-          You&apos;re offline. Swipes are saved and sync when you reconnect.
+          <span className="sm:hidden">Offline · swipes sync when you&apos;re back</span>
+          <span className="hidden sm:inline">You&apos;re offline. Swipes are saved and sync when you reconnect.</span>
         </div>
       )}
       {view.kind === "loading" && (

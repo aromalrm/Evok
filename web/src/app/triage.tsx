@@ -363,6 +363,7 @@ export function Triage({
   );
 
   const lowCount = items?.filter(isLow).length ?? 0;
+  const batchMode = !!items?.length && isLow(items[0]) && !reviewLow;
 
   // --- keyboard -----------------------------------------------------------------
   const top = items?.[0] ?? null;
@@ -534,7 +535,7 @@ export function Triage({
                     <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
                     {lowCount > 0 && <span className="text-zinc-400"> · {lowCount} low priority</span>}
                   </p>
-                  {lowCount > 0 && (
+                  {lowCount > 0 && !batchMode && (
                     <button
                       onClick={clearLowPriority}
                       className="rounded-full px-3 py-1 text-sm text-zinc-600 hover:bg-zinc-200/70 hover:text-ink dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
@@ -544,7 +545,7 @@ export function Triage({
                     </button>
                   )}
                 </div>
-                {isLow(items[0]) && !reviewLow ? (
+                {batchMode ? (
                   <LowPriorityBatch
                     items={items.filter(isLow)}
                     onClearAll={clearLowPriority}
@@ -566,7 +567,7 @@ export function Triage({
         </main>
 
         <aside className="hidden lg:block">
-          {tab === "inbox" && items && items.length > 1 && (
+          {tab === "inbox" && items && items.length > 1 && !batchMode && (
             <div className="sticky top-28 animate-rise">
               <p className="eyebrow mb-3">Up next</p>
               <ol className="space-y-1">
