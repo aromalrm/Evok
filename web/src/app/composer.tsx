@@ -160,7 +160,7 @@ export function Composer({
   return (
     <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto animate-rise rounded-t-[2rem] bg-paper p-5 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="relative flex pb-safe-6 max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-5 shadow-float sm:pb-5 sm:rounded-[2rem] dark:bg-zinc-900">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow">Reply</p>

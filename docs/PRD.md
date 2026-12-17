@@ -72,7 +72,7 @@ Original draft: one API server (FastAPI) and one background worker (Celery + Red
 | Data | Supabase Postgres with pgvector |
 | AI | Claude Haiku 5.5 (ranking), Claude Sonnet 5.5 (drafts, search), Deepgram (speech), Voyage AI (embeddings) |
 | Quality | Vitest, Playwright, Sentry, GitHub Actions |
-| Mobile (later) | Expo (React Native) calling the same API |
+| Mobile | No native app: the same web app, mobile-first and installable to the home screen (PWA, D41) |
 
 ## Data model and API
 
@@ -198,7 +198,7 @@ Next milestones (D39):
 | M8 | Go live: deployment guide (`docs/DEPLOY.md`), Vercel + Supabase + Google Cloud set up, every-minute tick on Cloud Scheduler | M0–M7 checks pass on the Vercel URL with your real inbox |
 | M9 | Low-priority batch at the end of the stack with one-tap unsubscribe (`List-Unsubscribe`, RFC 8058 one-click) | Unsubscribe from a real newsletter in one tap |
 | M10 | Multiple Gmail accounts in one view; reply from the right address | Two inboxes in one stack, each reply sent from its own account |
-| M11 | Mobile app (Expo) on the same API | Triage and voice reply on a phone |
+| M11 | Phone polish for the installable web app: real-device pass on iPhone and Android (swipe feel, safe areas, keyboard over the composer, push from the home-screen app), offline shell in the service worker | Triage and voice reply on a phone from the home-screen app |
 | M12 | Public launch prep: privacy policy, terms, landing page, Google verification and CASA paperwork | Google verification submitted |
 
 Mac and Outlook come after M12.
@@ -217,7 +217,7 @@ Create these accounts and keys before M1.
 
 - [x] What is the product's real name? **Evok.**
 - [x] Is this a portfolio project or a public product? **A public product, launched as a private beta first** (up to 100 Google test users) until Google verification and the CASA assessment are funded (D39).
-- [x] Which platform matters first? **Web first**, mobile after.
+- [x] Which platform matters first? **Web only.** No native app; on phones the web app is mobile-first and installs to the home screen (D41).
 - [x] What monthly budget is there for AI and hosting? **Under $20/month** during the beta: free tiers, Haiku for ranking, a tight daily AI cap per user (D39).
 
 ## Decisions log
@@ -262,5 +262,6 @@ Create these accounts and keys before M1.
 | D36 | 2026-12-16 | Web UI redesign ("paper and ink", see `docs/design/README.md`) and a first-run onboarding flow (gesture tutorial, optional tone). No API or data-model change; the tutorial flag lives in localStorage. |
 | D37 | 2026-12-16 | Restyle the web UI in black, white and cherry red (`#d2042d`) with Tinder-inspired patterns: dark profile-style cards, pill tags, round action buttons, rotated stamps; Montserrat + Figtree. Supersedes D36's palette and fonts. |
 | D38 | 2026-12-16 | Later list is grouped: Overdue, Due today, Follow up (user sent the last message and has waited 2+ business days), Due this week, No due date. Feed items gain an optional `lastFromYou` flag computed from `messages.is_sent_by_user`; no schema change. |
-| D39 | 2026-12-16 | Interview answers: Evok is a public product, launched first as a private beta (Google test users, up to 100) to stay under $20/month; Google verification and CASA come in M12. Order: go live (M8), unsubscribe (M9), multiple accounts (M10), mobile (M11). Approved data-model change for M10: `accounts.email`. |
+| D39 | 2026-12-16 | Interview answers: Evok is a public product, launched first as a private beta (Google test users, up to 100) to stay under $20/month; Google verification and CASA come in M12. Order: go live (M8), unsubscribe (M9), multiple accounts (M10), mobile (M11, now the installable web app per D41). Approved data-model change for M10: `accounts.email`. |
 | D40 | 2026-12-16 | M8 go-live support: `docs/DEPLOY.md` (CMD steps; Cloud Scheduler runs the every-minute tick) and a setup checklist on `/status`. `GET /api/health` now includes `config`: per setting, presence and format only (ok / missing / invalid / off), never a value; HTTP status still depends only on the database. |
+| D41 | 2026-12-17 | Plan change: no native mobile app (Expo dropped). Evok is a web app only, built mobile-first so that on a phone it looks and feels like an app: installable (web manifest, home-screen icon, full screen, iOS web-app metadata), bottom tab bar on phones, safe-area padding, bottom sheets, a haptic tick on swipe, and an "Add to home screen" card in Settings (required for push on iPhone). No API or data-model change. Supersedes the Expo parts of D1 and the M11 row. |

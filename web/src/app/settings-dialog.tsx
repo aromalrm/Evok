@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
 import { disablePush, enablePush, pushActive, pushSupported } from "@/lib/push";
+import { InstallApp } from "./install-app";
 
 const THRESHOLDS = [
   { value: 80, label: "High priority only" },
@@ -104,13 +105,15 @@ export function SettingsDialog({
   return (
     <div role="dialog" aria-modal aria-label="Settings" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="relative pb-safe-6 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-6 sm:rounded-[2rem] dark:bg-zinc-900">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-4xl leading-none tracking-tight">Settings</h2>
           <button onClick={onClose} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Done
           </button>
         </div>
+
+        <InstallApp />
 
         <section className="mt-5">
           <h3 className="text-sm font-medium">Notifications</h3>

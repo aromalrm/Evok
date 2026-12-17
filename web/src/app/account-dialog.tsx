@@ -34,7 +34,7 @@ export function DeleteAccountDialog({ email, onClose, onDeleted }: { email: stri
   return (
     <div role="dialog" aria-modal aria-label="Delete account" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="relative w-full max-w-md animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="relative w-full pb-safe-6 max-w-md animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-6 sm:rounded-[2rem] dark:bg-zinc-900">
         <h2 className="font-display text-3xl leading-tight tracking-tight">Delete your Evok account?</h2>
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
           This erases everything Evok stored for {email || "this account"} (cards, summaries, drafts, history) and revokes
