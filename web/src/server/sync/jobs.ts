@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts, users, type Account } from "@/db/schema";
+import { accounts, type Account } from "@/db/schema";
 import { GoogleAuthExpiredError } from "../google/oauth";
 import type { GmailClient } from "../google/gmail";
 import type { Ranker } from "../ranking/ai";
@@ -17,14 +17,9 @@ type GmailFor = (a: Account) => GmailClient;
 
 /** Handles one Gmail push notification: find the account by address and sync it. */
 export async function handlePush(db: Db, emailAddress: string, gmailFor: GmailFor, ranker: Ranker | null = null, notify: Notifier | null = null) {
-  const [row] = await db
-    .select({ account: accounts })
-    .from(accounts)
-    .innerJoin(users, eq(users.id, accounts.userId))
-    .where(eq(users.email, emailAddress))
-    .limit(1);
+  const [row] = await db.select({ account: accounts }).from(accounts).where(eq(accounts.email, emailAddress)).limit(1);
   if (!row) return { synced: false as const };
-  const onThread = rankHook(db, row.account.id, emailAddress, ranker, notify);
+  const onThread = rankHook(db, row.account.id, row.account.email, ranker, notify);
   return { synced: true as const, result: await syncAccount(db, row.account, gmailFor(row.account), { onThread }) };
 }
 
@@ -49,11 +44,10 @@ export async function runTick(
   let needsReauth = 0;
   let ranked = 0;
   let indexed = 0;
-  const list = await db
-    .select({ account: accounts, email: users.email })
-    .from(accounts)
-    .innerJoin(users, eq(users.id, accounts.userId))
-    .where(isNotNull(accounts.backfillCompletedAt));
+  const list = (await db.select().from(accounts).where(isNotNull(accounts.backfillCompletedAt))).map((account) => ({
+    account,
+    email: account.email,
+  }));
   for (const { account, email } of list) {
     try {
       const gmail = gmailFor(account);

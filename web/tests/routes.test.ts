@@ -162,7 +162,7 @@ describe("signed-in endpoints", () => {
     const { user } = await createUser(db, "me@example.com");
     const res = await me(await authed("/api/me", user.id));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ user: { email: "me@example.com", name: "me", tonePreference: null, notifyThreshold: null }, account: { backfillCompletedAt: null }, push: { publicKey: null } });
+    expect(await res.json()).toEqual({ user: { email: "me@example.com", name: "me", tonePreference: null, notifyThreshold: null }, account: { backfillCompletedAt: null }, accounts: [{ id: expect.any(String), email: "me@example.com", backfillCompletedAt: null }], push: { publicKey: null } });
   });
 
   it("POST /api/sync/backfill imports mail; GET /api/feed lists it", async () => {
@@ -170,7 +170,7 @@ describe("signed-in endpoints", () => {
     vi.stubGlobal("fetch", fakeGoogle(mail, { pageSize: 10 }).fetch);
 
     const sync = await backfill(await authed("/api/sync/backfill", user.id, { method: "POST", body: "{}" }));
-    expect(await sync.json()).toEqual({ nextCursor: null, threadsSynced: 2, done: true });
+    expect(await sync.json()).toEqual({ nextCursor: null, threadsSynced: 2, done: true, accountId: expect.any(String), pendingAccounts: 0 });
 
     const res = await feed(await authed("/api/feed", user.id));
     const body = await res.json();

@@ -17,14 +17,15 @@ const JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 /** The refresh token was revoked or expired: the user must sign in again. */
 export class GoogleAuthExpiredError extends Error {}
 
-export function buildAuthUrl(redirectUri: string, state: string): string {
+export function buildAuthUrl(redirectUri: string, state: string, opts: { chooseAccount?: boolean } = {}): string {
   const params = new URLSearchParams({
     client_id: requireEnv("GOOGLE_CLIENT_ID"),
     redirect_uri: redirectUri,
     response_type: "code",
     scope: GOOGLE_SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent",
+    // Adding a second Gmail account must not silently reuse the browser's current Google account.
+    prompt: opts.chooseAccount ? "consent select_account" : "consent",
     include_granted_scopes: "true",
     state,
   });

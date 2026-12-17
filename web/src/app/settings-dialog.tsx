@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
 import { disablePush, enablePush, pushActive, pushSupported } from "@/lib/push";
 import { InstallApp } from "./install-app";
+import type { AccountInfo } from "./triage";
+
+/** Same limit as the server (MAX_ACCOUNTS). */
+const MAX_ACCOUNTS = 3;
 
 const THRESHOLDS = [
   { value: 80, label: "High priority only" },
@@ -16,6 +20,7 @@ export function SettingsDialog({
   tone,
   threshold,
   pushKey,
+  accounts,
   onTone,
   onThreshold,
   onDeleteAccount,
@@ -24,6 +29,7 @@ export function SettingsDialog({
   tone: string | null;
   threshold: number | null;
   pushKey: string | null;
+  accounts: AccountInfo[];
   onTone: (t: string | null) => void;
   onThreshold: (t: number | null) => void;
   onDeleteAccount: () => void;
@@ -102,6 +108,19 @@ export function SettingsDialog({
 
   const on = threshold !== null && here === true;
 
+  const disconnect = async (a: AccountInfo) => {
+    if (!window.confirm(`Disconnect ${a.email}? Its mail leaves Evok and Google access is revoked. Gmail itself is not changed.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/accounts/${a.id}`, { method: "DELETE" });
+      window.location.reload();
+    } catch (err) {
+      setError(limitMessage(err) ?? "Couldn't disconnect that account. Try again.");
+      setBusy(false);
+    }
+  };
+
   return (
     <div role="dialog" aria-modal aria-label="Settings" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
@@ -114,6 +133,37 @@ export function SettingsDialog({
         </div>
 
         <InstallApp />
+
+        <section className="mt-5">
+          <h3 className="text-sm font-medium">Gmail accounts</h3>
+          <p className="mt-1 text-xs text-zinc-500">All of them share one stack. Replies go out from the account the email came to.</p>
+          <ul className="mt-2 divide-y divide-zinc-200 rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {accounts.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{a.email}</span>
+                  {!a.backfillCompletedAt && <span className="text-xs text-zinc-500">Importing…</span>}
+                </span>
+                {accounts.length > 1 && (
+                  <button
+                    onClick={() => void disconnect(a)}
+                    disabled={busy}
+                    className="shrink-0 rounded-full px-3 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-cherry disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  >
+                    Disconnect
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {accounts.length < MAX_ACCOUNTS ? (
+            <a href="/api/auth/google/start?mode=add" className="btn-ghost mt-3 w-full py-2.5 text-sm">
+              + Add another Gmail account
+            </a>
+          ) : (
+            <p className="mt-2 text-xs text-zinc-500">Up to {MAX_ACCOUNTS} accounts during the beta.</p>
+          )}
+        </section>
 
         <section className="mt-5">
           <h3 className="text-sm font-medium">Notifications</h3>

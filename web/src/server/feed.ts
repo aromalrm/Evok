@@ -37,6 +37,7 @@ const threadColumns = {
   needsReply: annotations.needsReply,
   override: annotations.userScoreOverride,
   model: annotations.model,
+  accountEmail: accounts.email,
 };
 
 /** Inbox threads for one user, highest ranked first, then newest (PRD F4, D6). */
@@ -78,6 +79,7 @@ type ThreadRow = {
   needsReply: boolean | null;
   override: number | null;
   model: string | null;
+  accountEmail: string;
 };
 
 function decryptOrNull(enc: string | null): string | null {
@@ -131,6 +133,7 @@ async function toFeedItems(db: Db, page: ThreadRow[]): Promise<FeedItem[]> {
       unread: list.some((m) => m.labels.includes("UNREAD")),
       snoozeUntil: r.snoozeUntil?.toISOString() ?? null,
       lastFromYou: list[0]?.isSentByUser ?? false,
+      account: r.accountEmail,
       rank:
         r.category && r.model !== "user"
           ? {

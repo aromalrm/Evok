@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, users, type Account } from "@/db/schema";
 import { decrypt, encrypt } from "./crypto";
@@ -8,42 +8,78 @@ import { refreshAccessToken, type GoogleIdentity } from "./google/oauth";
 import { HttpError } from "./http";
 
 export class MissingRefreshTokenError extends Error {}
+/** The Google account is already connected to a different Evok user. */
+export class AccountInUseError extends Error {}
+export class TooManyAccountsError extends Error {}
 
-/** Creates or updates the user and their Google account after sign-in. */
+/** Gmail accounts one Evok user can connect (M10). Kept small for the beta's AI budget. */
+export const MAX_ACCOUNTS = 3;
+
+/**
+ * Creates or updates the user and their Google account after sign-in. With `linkToUserId`
+ * (Settings > Add another Gmail account) the Google account is attached to that signed-in
+ * user instead of signing in as its own user.
+ */
 export async function upsertGoogleAccount(
   db: Db,
   identity: GoogleIdentity,
   refreshToken: string | undefined,
-): Promise<{ userId: string; account: Account }> {
+  opts: { linkToUserId?: string } = {},
+): Promise<{ userId: string; account: Account; added: boolean }> {
   return db.transaction(async (tx) => {
     const [existing] = await tx.select().from(accounts).where(eq(accounts.googleSub, identity.sub)).limit(1);
     if (existing) {
-      await tx.update(users).set({ name: identity.name, email: identity.email }).where(eq(users.id, existing.userId));
-      if (!refreshToken) return { userId: existing.userId, account: existing };
+      if (opts.linkToUserId && existing.userId !== opts.linkToUserId) throw new AccountInUseError();
+      // The user's own name and address follow their first (primary) account only.
+      await tx
+        .update(users)
+        .set({ name: identity.name, email: identity.email })
+        .where(and(eq(users.id, existing.userId), eq(users.email, existing.email)));
       const [updated] = await tx
         .update(accounts)
-        .set({ refreshTokenEnc: encrypt(refreshToken) })
+        .set({ email: identity.email, ...(refreshToken ? { refreshTokenEnc: encrypt(refreshToken) } : {}) })
         .where(eq(accounts.id, existing.id))
         .returning();
-      return { userId: existing.userId, account: updated };
+      return { userId: existing.userId, account: updated, added: false };
     }
     if (!refreshToken) throw new MissingRefreshTokenError("Google did not return a refresh token");
-    const [user] = await tx
-      .insert(users)
-      .values({ email: identity.email, name: identity.name })
-      .onConflictDoUpdate({ target: users.email, set: { name: identity.name } })
-      .returning({ id: users.id });
+    let userId = opts.linkToUserId;
+    if (userId) {
+      const [{ n }] = await tx.select({ n: count() }).from(accounts).where(eq(accounts.userId, userId));
+      if (n >= MAX_ACCOUNTS) throw new TooManyAccountsError();
+    } else {
+      const [user] = await tx
+        .insert(users)
+        .values({ email: identity.email, name: identity.name })
+        .onConflictDoUpdate({ target: users.email, set: { name: identity.name } })
+        .returning({ id: users.id });
+      userId = user.id;
+    }
     const [account] = await tx
       .insert(accounts)
-      .values({ userId: user.id, googleSub: identity.sub, refreshTokenEnc: encrypt(refreshToken) })
+      .values({ userId, googleSub: identity.sub, email: identity.email, refreshTokenEnc: encrypt(refreshToken) })
       .returning();
-    return { userId: user.id, account };
+    return { userId, account, added: true };
   });
 }
 
-/** MVP: one Gmail account per user. */
+/** Every Gmail account of a user, first connected first. */
+export async function listAccounts(db: Db, userId: string): Promise<Account[]> {
+  return db.select().from(accounts).where(eq(accounts.userId, userId)).orderBy(asc(accounts.createdAt), asc(accounts.id));
+}
+
+/** The user's first (primary) Gmail account. */
 export async function getAccountForUser(db: Db, userId: string): Promise<Account> {
-  const [account] = await db.select().from(accounts).where(eq(accounts.userId, userId)).limit(1);
+  const [account] = await listAccounts(db, userId);
+  if (!account) throw new HttpError(404, "account_not_found");
+  return account;
+}
+
+/** One of the user's accounts, or 404. */
+export async function getOwnedAccount(db: Db, userId: string, accountId: string): Promise<Account> {
+  const [account] = /^[0-9a-f-]{36}$/i.test(accountId)
+    ? await db.select().from(accounts).where(and(eq(accounts.id, accountId), eq(accounts.userId, userId))).limit(1)
+    : [];
   if (!account) throw new HttpError(404, "account_not_found");
   return account;
 }

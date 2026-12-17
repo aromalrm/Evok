@@ -50,6 +50,13 @@
       "when": 1797229723379,
       "tag": "0006_m7_search_push",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797522468440,
+      "tag": "0007_m10_account_email",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,8 @@ export type FeedItem = {
   snoozeUntil: string | null;
   /** True when the newest message in the thread was sent by the user (they are waiting on a reply). */
   lastFromYou?: boolean;
+  /** The Gmail account the thread is in (M10); shown when more than one account is connected. */
+  account?: string;
   /** Null until the thread is ranked. */
   rank: {
     category: "action" | "reply" | "fyi" | "promo";

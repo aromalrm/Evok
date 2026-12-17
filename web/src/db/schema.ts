@@ -37,12 +37,14 @@ export const accounts = pgTable("accounts", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   googleSub: text("google_sub").notNull().unique(),
+  /** This Gmail account's address (M10: a user can connect several). Replies are sent from it. */
+  email: text("email").notNull(),
   refreshTokenEnc: text("refresh_token_enc").notNull(),
   historyId: text("history_id"),
   watchExpiresAt: timestamp("watch_expires_at", { withTimezone: true }),
   backfillCompletedAt: timestamp("backfill_completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}).enableRLS();
+}, (t) => [index("accounts_email").on(t.email)]).enableRLS();
 
 export const threads = pgTable(
   "threads",

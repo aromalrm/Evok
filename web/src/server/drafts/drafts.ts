@@ -78,7 +78,7 @@ export async function createDraft(db: Db, userId: string, input: { threadId: str
 
   const text = await drafter.draft({
     userName: user.name,
-    userEmail: user.email,
+    userEmail: account.email,
     tone: user.tonePreference,
     points: input.points,
     thread: rows.map((m) => ({
@@ -127,7 +127,7 @@ export async function sendDraft(
     .where(and(eq(drafts.id, draftId), eq(accounts.userId, userId)))
     .limit(1);
   if (!row) throw new HttpError(404, "draft_not_found");
-  const { thread, account, user } = await ownedThread(db, userId, row.draft.threadId);
+  const { thread, account } = await ownedThread(db, userId, row.draft.threadId);
 
   const claimed = await db
     .update(drafts)
@@ -148,7 +148,7 @@ export async function sendDraft(
       .limit(1);
     if (!original) throw new HttpError(409, "nothing_to_reply_to");
     const headers = replyHeaders(await gmail.getMessageHeaders(original.gmailMessageId), thread.subject);
-    sent = await gmail.sendMessage(buildReply(user.email, headers, input.text), thread.gmailThreadId);
+    sent = await gmail.sendMessage(buildReply(account.email, headers, input.text), thread.gmailThreadId);
   } catch (err) {
     await release();
     if (err instanceof HttpError) throw err;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LOW_PRIORITY_BELOW, UNRANKED_SCORE, type FeedItem, type FeedPage } from "@/lib/feed-types";
 import type { ThreadDetail } from "@/server/threads";
 import {
@@ -25,8 +25,21 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null };
   account: { backfillCompletedAt: string | null };
+  /** Every connected Gmail account (M10). */
+  accounts?: AccountInfo[];
   push?: { publicKey: string | null };
 };
+
+export type AccountInfo = { id: string; email: string; backfillCompletedAt: string | null };
+
+/** True when more than one Gmail account is connected: cards then say which inbox they're from. */
+const MultiAccount = createContext(false);
+
+/** "work" from "work@company.com": short enough for a pill. */
+function inboxLabel(email: string): string {
+  const [local, domain] = email.split("@");
+  return domain && !/^(gmail|googlemail)\.com$/i.test(domain) ? domain : local;
+}
 
 const FEED_CACHE = "evok:feed";
 const LOCAL_KEYS = [FEED_CACHE, "evok:outbox"];
@@ -419,6 +432,7 @@ export function Triage({
   const initials = (me.user.name ?? me.user.email ?? "?").trim().charAt(0).toUpperCase() || "?";
 
   return (
+    <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
     <div className="flex w-full flex-1 flex-col">
       <header className="pt-safe sticky top-0 z-20 border-b border-zinc-200/70 bg-paper/80 backdrop-blur-xl dark:border-zinc-800/70 dark:bg-zinc-950/80">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:h-16">
@@ -605,6 +619,7 @@ export function Triage({
           tone={tone}
           threshold={threshold}
           pushKey={me.push?.publicKey ?? null}
+          accounts={me.accounts ?? []}
           onTone={setTone}
           onThreshold={setThreshold}
           onDeleteAccount={() => {
@@ -638,6 +653,7 @@ export function Triage({
         </div>
       )}
     </div>
+    </MultiAccount.Provider>
   );
 }
 
@@ -905,6 +921,7 @@ const chip = "rounded-full border px-3 py-1 text-xs font-bold";
 
 function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean }) {
   const r = item.rank;
+  const multi = useContext(MultiAccount);
   const plain = onDark ? "border-white/30 bg-white/10 text-white" : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300";
   if (!r) return <p className={`relative mt-4 w-fit ${chip} ${plain}`}>Ranking…</p>;
   const p = priorityOf(r.score);
@@ -917,6 +934,11 @@ function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean
       {r.category !== "fyi" && <span className={`${chip} ${plain}`}>{CATEGORY_LABEL[r.category]}</span>}
       {r.needsReply && <span className={`${chip} ${plain}`}>Needs reply</span>}
       {r.dueDate && <span className={`${chip} ${onDark ? "border-white bg-white text-ink" : "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink"}`}>Due {formatDue(r.dueDate)}</span>}
+      {multi && item.account && (
+        <span title={item.account} className={`${chip} ${plain} max-w-[12rem] truncate`}>
+          ✉ {inboxLabel(item.account)}
+        </span>
+      )}
     </div>
   );
 }

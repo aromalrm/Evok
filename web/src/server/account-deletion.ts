@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, users, type Account } from "@/db/schema";
 import { forgetAccessToken } from "./accounts";
@@ -12,6 +12,55 @@ export function parseDeleteInput(body: unknown): void {
   if (!body || typeof body !== "object" || (body as { confirm?: unknown }).confirm !== "delete") {
     throw new HttpError(400, "confirmation_required");
   }
+}
+
+/** Stops Gmail push and revokes Google access for one account. Best effort; true if revoked. */
+async function releaseGoogle(account: Account, gmailFor: (account: Account) => GmailClient, f: typeof fetch): Promise<boolean> {
+  let revoked = true;
+  try {
+    await gmailFor(account).stopWatch();
+  } catch (err) {
+    console.error("gmail stop failed during deletion", (err as Error)?.name);
+  }
+  try {
+    if (!(await revokeToken(decrypt(account.refreshTokenEnc), f))) revoked = false;
+  } catch (err) {
+    revoked = false;
+    console.error("google revoke failed during deletion", (err as Error)?.name);
+  }
+  forgetAccessToken(account.id);
+  return revoked;
+}
+
+/**
+ * Disconnects one Gmail account (M10): stops push, revokes its Google grant and deletes its mail,
+ * rankings, drafts and search index (they cascade from the account row). The user's last account
+ * cannot be disconnected; deleting the whole Evok account does that. If it was the primary
+ * account, the user's address moves to the next one.
+ */
+export async function disconnectAccount(
+  db: Db,
+  userId: string,
+  accountId: string,
+  gmailFor: (account: Account) => GmailClient,
+  f: typeof fetch = fetch,
+): Promise<{ disconnected: true; googleRevoked: boolean }> {
+  const owned = await db.select().from(accounts).where(eq(accounts.userId, userId)).orderBy(asc(accounts.createdAt), asc(accounts.id));
+  const account = owned.find((a) => a.id === accountId);
+  if (!account) throw new HttpError(404, "account_not_found");
+  if (owned.length === 1) throw new HttpError(409, "last_account");
+  const googleRevoked = await releaseGoogle(account, gmailFor, f);
+  await db.transaction(async (tx) => {
+    await tx.delete(accounts).where(eq(accounts.id, account.id));
+    const [next] = await tx
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), ne(accounts.id, account.id)))
+      .orderBy(asc(accounts.createdAt), asc(accounts.id))
+      .limit(1);
+    if (next) await tx.update(users).set({ email: next.email }).where(and(eq(users.id, userId), eq(users.email, account.email)));
+  });
+  return { disconnected: true, googleRevoked };
 }
 
 /**
@@ -28,18 +77,7 @@ export async function deleteAccount(
   const owned = await db.select().from(accounts).where(eq(accounts.userId, userId));
   let googleRevoked = true;
   for (const account of owned) {
-    try {
-      await gmailFor(account).stopWatch();
-    } catch (err) {
-      console.error("gmail stop failed during deletion", (err as Error)?.name);
-    }
-    try {
-      if (!(await revokeToken(decrypt(account.refreshTokenEnc), f))) googleRevoked = false;
-    } catch (err) {
-      googleRevoked = false;
-      console.error("google revoke failed during deletion", (err as Error)?.name);
-    }
-    forgetAccessToken(account.id);
+    if (!(await releaseGoogle(account, gmailFor, f))) googleRevoked = false;
   }
   const removed = await db.delete(users).where(eq(users.id, userId)).returning({ id: users.id });
   if (removed.length === 0) throw new HttpError(404, "account_not_found");
