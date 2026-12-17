@@ -81,6 +81,8 @@ export function Triage({
   onReauth: () => void;
 }) {
   const [tab, setTab] = useState<"inbox" | "later" | "search">("inbox");
+  /** M9: at the low-priority pile the stack becomes one list; this shows the cards instead. */
+  const [reviewLow, setReviewLow] = useState(false);
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [later, setLater] = useState<FeedItem[] | null>(null);
@@ -298,6 +300,8 @@ export function Triage({
     },
     [queue, localLater],
   );
+
+  const unsubscribed = useCallback((item: FeedItem) => markDone(item, "Unsubscribed"), [markDone]);
 
   const clearLowPriority = useCallback(() => {
     if (!queue || !items) return;
@@ -540,7 +544,18 @@ export function Triage({
                     </button>
                   )}
                 </div>
-                <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
+                {isLow(items[0]) && !reviewLow ? (
+                  <LowPriorityBatch
+                    items={items.filter(isLow)}
+                    onClearAll={clearLowPriority}
+                    onUnsubscribed={unsubscribed}
+                    onOpen={setOpenThread}
+                    onReview={() => setReviewLow(true)}
+                    onError={onError}
+                  />
+                ) : (
+                  <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} />
+                )}
               </>
             )
           ) : tab === "later" ? (
@@ -1353,5 +1368,135 @@ function TabBar({
         })}
       </div>
     </nav>
+  );
+}
+
+// --- low-priority batch (M9) -------------------------------------------------------------
+
+type UnsubState = { kind: "checking" } | { kind: "none" } | { kind: "ready"; method: "one_click" | "mailto" | "link"; url?: string } | { kind: "working" } | { kind: "failed" };
+
+/**
+ * The end of the stack: everything left is low priority, shown as one list with one-tap
+ * unsubscribe per sender and "Clear all". Which senders offer unsubscribe is checked lazily.
+ */
+function LowPriorityBatch({
+  items,
+  onClearAll,
+  onUnsubscribed,
+  onOpen,
+  onReview,
+  onError,
+}: {
+  items: FeedItem[];
+  onClearAll: () => void;
+  onUnsubscribed: (i: FeedItem) => void;
+  onOpen: (i: FeedItem) => void;
+  onReview: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const shown = items.slice(0, 30);
+  const shownKey = shown.map((i) => i.id).join(",");
+  const [state, setState] = useState<Record<string, UnsubState>>({});
+  const asked = useRef(new Set<string>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const todo = (shownKey ? shownKey.split(",") : []).filter((id) => !asked.current.has(id));
+    if (todo.length === 0) return;
+    todo.forEach((id) => asked.current.add(id));
+    const set = (id: string, v: UnsubState) => mounted.current && setState((s) => ({ ...s, [id]: v }));
+    // Three at a time: each check reads one email's headers from Gmail.
+    const queue = [...todo];
+    const worker = async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        try {
+          const r = await api<{ method: "one_click" | "mailto" | "link" | null; url?: string }>(`/api/threads/${id}/unsubscribe`);
+          set(id, r.method ? { kind: "ready", method: r.method, url: r.url } : { kind: "none" });
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) return onError(err);
+          set(id, { kind: "none" });
+        }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+  }, [shownKey, onError]);
+
+  const run = async (item: FeedItem) => {
+    setState((s) => ({ ...s, [item.id]: { kind: "working" } }));
+    try {
+      const r = await api<{ method: string; done: boolean; url?: string }>(`/api/threads/${item.id}/unsubscribe`, { method: "POST" });
+      if (r.done) onUnsubscribed(item);
+      else setState((s) => ({ ...s, [item.id]: r.url ? { kind: "ready", method: "link", url: r.url } : { kind: "failed" } }));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return onError(err);
+      setState((s) => ({ ...s, [item.id]: { kind: "failed" } }));
+    }
+  };
+
+  return (
+    <div className="animate-rise">
+      <div className="surface overflow-hidden">
+        <div className="bg-ink px-6 pb-6 pt-7 text-paper dark:bg-zinc-900">
+          <p className="eyebrow text-zinc-400">The rest</p>
+          <h2 className="mt-2 font-display text-4xl leading-none tracking-tight">
+            {items.length} low <span className="text-cherry">priority.</span>
+          </h2>
+          <p className="mt-2 text-sm text-zinc-400">Newsletters and notifications. Unsubscribe in one tap, or clear them all.</p>
+          <button onClick={onClearAll} className="btn-cherry mt-5 w-full py-3 text-base">
+            Clear all {Math.min(items.length, 100)}
+          </button>
+        </div>
+        <ul className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
+          {shown.map((item) => {
+            const st = state[item.id] ?? { kind: "checking" };
+            return (
+              <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+                <button onClick={() => onOpen(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                  <Avatar name={senderName(item)} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold">{senderName(item)}</span>
+                    <span className="block truncate text-xs text-zinc-500">{item.subject ?? "(no subject)"}</span>
+                  </span>
+                </button>
+                {st.kind === "ready" && st.method === "link" && st.url ? (
+                  <a
+                    href={st.url}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    referrerPolicy="no-referrer"
+                    onClick={() => onUnsubscribed(item)}
+                    className="shrink-0 rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-bold hover:border-cherry hover:text-cherry dark:border-zinc-700"
+                    title="Opens the sender's unsubscribe page"
+                  >
+                    Unsubscribe ↗
+                  </a>
+                ) : st.kind === "ready" ? (
+                  <button
+                    onClick={() => void run(item)}
+                    className="shrink-0 rounded-full bg-cherry px-3 py-1.5 text-xs font-bold text-white hover:brightness-95"
+                  >
+                    Unsubscribe
+                  </button>
+                ) : st.kind === "working" || st.kind === "checking" ? (
+                  <span className="shrink-0 px-3 text-xs text-zinc-400">{st.kind === "working" ? "Unsubscribing…" : "…"}</span>
+                ) : st.kind === "failed" ? (
+                  <span className="shrink-0 px-3 text-xs text-cherry">Didn&apos;t work</span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        {items.length > shown.length && <p className="px-5 py-3 text-xs text-zinc-500">+ {items.length - shown.length} more, cleared with the rest</p>}
+      </div>
+      <button onClick={onReview} className="mx-auto mt-5 block text-sm font-medium text-zinc-500 hover:text-ink dark:hover:text-white">
+        Review them one by one
+      </button>
+    </div>
   );
 }

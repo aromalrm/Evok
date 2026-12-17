@@ -35,6 +35,11 @@ export function replyHeaders(original: GmailMessage, fallbackSubject: string | n
   };
 }
 
+/** A new plain-text UTF-8 message (not a reply), base64url-encoded for messages.send. */
+export function buildMessage(from: string, to: string, subject: string, body: string): string {
+  return buildReply(from, { to, subject, inReplyTo: null, references: null }, body);
+}
+
 /** A plain-text UTF-8 reply, base64url-encoded for Gmail's messages.send. */
 export function buildReply(from: string, h: ReplyHeaders, body: string): string {
   const to = clean(h.to);

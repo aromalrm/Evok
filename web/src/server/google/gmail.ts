@@ -116,16 +116,24 @@ export class GmailClient {
     });
   }
 
+  /** The unsubscribe headers of one message (M9: read when the user taps Unsubscribe). */
+  getUnsubscribeHeaders(id: string) {
+    return this.request<GmailMessage>("GET", `/messages/${encodeURIComponent(id)}`, {
+      format: "metadata",
+      metadataHeaders: ["List-Unsubscribe", "List-Unsubscribe-Post", "From"],
+    });
+  }
+
   /**
-   * Sends an RFC 2822 message in a thread. Never retried on 5xx: a lost response may still
+   * Sends an RFC 2822 message in a thread (or as a new message when threadId is omitted). Never retried on 5xx: a lost response may still
    * have sent the mail, and a second send would deliver it twice.
    */
-  sendMessage(raw: string, threadId: string) {
+  sendMessage(raw: string, threadId?: string) {
     return this.request<{ id: string; threadId: string; labelIds?: string[] }>(
       "POST",
       "/messages/send",
       {},
-      { raw, threadId },
+      threadId ? { raw, threadId } : { raw },
       0,
     );
   }
