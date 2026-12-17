@@ -19,6 +19,9 @@ const AUTH_ERRORS: Record<string, string> = {
   no_refresh_token: "Google did not grant offline access. Please try again.",
   no_id_token: "Google sign-in failed. Please try again.",
   not_configured: "Google sign-in is not set up on this server yet.",
+  account_in_use: "That Gmail account is already connected to another Evok account.",
+  too_many_accounts: "You've connected the most Gmail accounts allowed during the beta.",
+  signed_out: "Sign in first, then add another account from Settings.",
 };
 
 function toView(err: unknown): View {
@@ -48,19 +51,24 @@ export function InboxApp() {
       const me = await api<Me>("/api/me");
       const ready = (m: Me): View => (hasOnboarded() ? { kind: "inbox", me: m } : { kind: "tutorial", me: m });
       if (me.account.backfillCompletedAt) return setView(ready(me));
+      // Imports every account that still needs its 30 days (M10), one page at a time.
       let cursor: string | null = null;
+      let accountId: string | null = null;
       let count = 0;
+      let more = true;
       setView({ kind: "importing", me, count });
-      do {
-        const page: { nextCursor: string | null; threadsSynced: number; done: boolean } = await api(
+      while (more) {
+        const page: { nextCursor: string | null; threadsSynced: number; done: boolean; accountId?: string | null; pendingAccounts?: number } = await api(
           "/api/sync/backfill",
-          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cursor }) },
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cursor, accountId }) },
         );
         count += page.threadsSynced;
         cursor = page.nextCursor;
+        accountId = cursor ? (page.accountId ?? null) : null;
+        more = !!cursor || (page.pendingAccounts ?? 0) > 0;
         setView({ kind: "importing", me, count });
-      } while (cursor);
-      setView(ready(me));
+      }
+      setView(ready({ ...me, accounts: me.accounts?.map((a) => ({ ...a, backfillCompletedAt: a.backfillCompletedAt ?? new Date().toISOString() })) }));
     } catch (err) {
       if (!navigator.onLine) {
         // Offline at startup: show cached cards if we have them.
@@ -75,6 +83,7 @@ export function InboxApp() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const authError = params.get("auth_error");
+    if (params.get("account_added")) window.history.replaceState(null, "", "/");
     if (authError) {
       window.history.replaceState(null, "", "/");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the redirect URL
@@ -116,9 +125,10 @@ export function InboxApp() {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       {!online && (
-        <div className="bg-ink px-4 py-2 text-center text-sm text-paper dark:bg-zinc-800">
+        <div role="status" className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.25rem)] z-30 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise rounded-full bg-ink px-4 py-2 text-center text-xs text-paper shadow-float sm:top-20 sm:text-sm dark:bg-zinc-800">
           <span className="mr-2 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-cherry align-middle" />
-          You&apos;re offline. Swipes are saved and sync when you reconnect.
+          <span className="sm:hidden">Offline · swipes sync when you&apos;re back</span>
+          <span className="hidden sm:inline">You&apos;re offline. Swipes are saved and sync when you reconnect.</span>
         </div>
       )}
       {view.kind === "loading" && (

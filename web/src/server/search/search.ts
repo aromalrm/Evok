@@ -85,8 +85,9 @@ export async function searchInbox(
   deps: { answerer: Answerer | null; embedder: Embedder | null },
 ): Promise<SearchResult> {
   if (!deps.answerer) throw new HttpError(503, "search_not_configured");
-  const [account] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, userId)).limit(1);
-  if (!account) throw new HttpError(404, "account_not_found");
+  // Every connected Gmail account (M10).
+  const accountIds = (await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, userId))).map((a) => a.id);
+  if (accountIds.length === 0) throw new HttpError(404, "account_not_found");
   await requireAiBudget(db, userId, "search");
 
   const lists: string[][] = [];
@@ -97,7 +98,7 @@ export async function searchInbox(
     const rows = await db
       .select({ id: messages.id })
       .from(messages)
-      .where(and(eq(messages.accountId, account.id), sql`${messages.searchTsv} @@ ${tsq}`))
+      .where(and(inArray(messages.accountId, accountIds), sql`${messages.searchTsv} @@ ${tsq}`))
       .orderBy(sql`ts_rank_cd(${messages.searchTsv}, ${tsq}) desc`, sql`${messages.sentAt} desc`)
       .limit(CANDIDATES);
     lists.push(rows.map((r) => r.id));
@@ -110,7 +111,7 @@ export async function searchInbox(
     const rows = await db
       .select({ id: embeddings.messageId, distance })
       .from(embeddings)
-      .where(eq(embeddings.accountId, account.id))
+      .where(inArray(embeddings.accountId, accountIds))
       .groupBy(embeddings.messageId)
       .orderBy(distance)
       .limit(CANDIDATES);
@@ -133,7 +134,7 @@ export async function searchInbox(
     })
     .from(messages)
     .innerJoin(threads, eq(threads.id, messages.threadId))
-    .where(and(eq(messages.accountId, account.id), inArray(messages.id, top)));
+    .where(and(inArray(messages.accountId, accountIds), inArray(messages.id, top)));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const ordered = top.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
 

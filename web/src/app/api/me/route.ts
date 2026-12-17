@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { users } from "@/db/schema";
-import { getAccountForUser } from "@/server/accounts";
+import { listAccounts } from "@/server/accounts";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { vapidPublicKey } from "@/server/notify";
 
@@ -9,11 +9,16 @@ export const GET = handle(async (request: Request) => {
   const db = requireDb();
   const [user] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
   if (!user) throw new HttpError(401, "unauthenticated");
-  const account = await getAccountForUser(db, user.id);
+  const all = await listAccounts(db, user.id);
+  if (all.length === 0) throw new HttpError(404, "account_not_found");
+  // Ready once every connected account has its 30-day import.
+  const pending = all.some((a) => !a.backfillCompletedAt);
+  const latest = all.reduce((t, a) => Math.max(t, a.backfillCompletedAt?.getTime() ?? 0), 0);
   return Response.json(
     {
       user: { email: user.email, name: user.name, tonePreference: user.tonePreference, notifyThreshold: user.notifyThreshold },
-      account: { backfillCompletedAt: account.backfillCompletedAt?.toISOString() ?? null },
+      account: { backfillCompletedAt: pending ? null : new Date(latest).toISOString() },
+      accounts: all.map((a) => ({ id: a.id, email: a.email, backfillCompletedAt: a.backfillCompletedAt?.toISOString() ?? null })),
       // Null when the server has no VAPID keys: the app then hides the notifications switch.
       push: { publicKey: vapidPublicKey() },
     },

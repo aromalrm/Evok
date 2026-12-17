@@ -59,6 +59,12 @@ Evok has no native app. On a phone the same web app looks and behaves like one:
 - **Feel:** card height fits the screen (`dvh`), no rubber-band overscroll, no tap flash, no double-tap zoom delay, 16px fields so iOS doesn't zoom, a short vibration when a swipe lands (Android), key hints hidden.
 
 Screens: `mobile-*.png` (390x844, iPhone user agent), including `mobile-14-settings.png`.
+- **Offline:** the home-screen app opens with no signal (service worker shell) and shows cached cards; an "Offline" pill sits under the header. Sheets lift above the iPhone keyboard.
+
+## Low-priority list (M9) and two accounts (M10)
+
+- When the stack reaches the low-priority pile it becomes one card: "N low priority.", a cherry **Clear all**, and a row per sender with **Unsubscribe** (filled: one tap; outlined ↗: opens the sender's page; none: no unsubscribe header). "Review them one by one" brings the cards back. Screens `*-15-low-priority-batch.png`.
+- With two or more Gmail accounts, cards carry an inbox pill (✉ domain, or the Gmail username) and Settings lists the accounts with Disconnect and "+ Add another Gmail account". Screens `*-16-two-accounts-card.png`, `*-17-settings-accounts.png`.
 
 ## Not done yet (ideas from the Avec teardown)
 

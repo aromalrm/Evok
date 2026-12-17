@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree, Geist_Mono, Montserrat } from "next/font/google";
 import "./globals.css";
+import { RegisterServiceWorker } from "./register-sw";
 
 const figtree = Figtree({
   variable: "--font-figtree",
@@ -33,6 +34,8 @@ export const viewport: Viewport = {
   ],
   // Draw under the notch and home bar; the app pads itself with env(safe-area-inset-*).
   viewportFit: "cover",
+  // Android: the keyboard shrinks the page, so the reply box stays above it (M11).
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -41,7 +44,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${figtree.variable} ${montserrat.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <RegisterServiceWorker />
+      </body>
     </html>
   );
 }
