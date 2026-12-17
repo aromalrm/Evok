@@ -17,7 +17,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body: typeof data.body === "string" ? data.body : "New important email",
       tag: threadId ?? undefined,
-      icon: "/favicon.ico",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
       data: { url: threadId ? `/?thread=${encodeURIComponent(threadId)}` : "/" },
     }),
   );

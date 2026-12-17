@@ -420,10 +420,10 @@ export function Triage({
 
   return (
     <div className="flex w-full flex-1 flex-col">
-      <header className="sticky top-0 z-20 border-b border-zinc-200/70 bg-paper/80 backdrop-blur-xl dark:border-zinc-800/70 dark:bg-zinc-950/80">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-5">
+      <header className="pt-safe sticky top-0 z-20 border-b border-zinc-200/70 bg-paper/80 backdrop-blur-xl dark:border-zinc-800/70 dark:bg-zinc-950/80">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:h-16">
           <Wordmark />
-          <nav className="mx-auto flex rounded-full bg-zinc-200/60 p-1 text-sm dark:bg-zinc-800/70" aria-label="Views">
+          <nav className="mx-auto hidden rounded-full sm:flex bg-zinc-200/60 p-1 text-sm dark:bg-zinc-800/70" aria-label="Views">
             {(["inbox", "later", "search"] as const).map((t) => (
               <button
                 key={t}
@@ -486,7 +486,7 @@ export function Triage({
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-5 pb-10 pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-5 sm:px-5 sm:pb-10 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           {tab === "inbox" && items && items.length > 0 && (
             <div className="sticky top-28 animate-rise">
@@ -559,6 +559,8 @@ export function Triage({
         </aside>
       </div>
 
+      <TabBar tab={tab} onTab={setTab} inboxCount={items?.length ?? null} more={!!cursor} laterCount={later?.length ?? 0} />
+
       {openThread && (
         <ThreadView
           key={`${openThread.id}:${threadVersion}`}
@@ -594,7 +596,7 @@ export function Triage({
         />
       )}
       {toastMessage && !toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-24" : "bottom-6"}`}>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-6"}`}>
           <div className="animate-rise rounded-full bg-ink px-5 py-3 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">{toastMessage}</div>
         </div>
       )}
@@ -625,12 +627,12 @@ export function Triage({
       )}
       {picker && <LaterPicker item={picker} onPick={(d) => snooze(picker, d)} onClose={() => setPicker(null)} />}
       {toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-24" : "bottom-6"}`}>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-6"}`}>
           <div key={toast.id} className="flex animate-rise items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cherry" />
             <span className="max-w-[16rem] truncate">{toast.text}</span>
             <button onClick={undo} className="rounded-full bg-cherry px-3.5 py-1.5 font-medium text-white hover:brightness-95">
-              Undo <span className="ml-1 font-mono text-[11px] opacity-60">Z</span>
+              Undo <span className="ml-1 hidden font-mono text-[11px] opacity-60 sm:inline">Z</span>
             </button>
           </div>
         </div>
@@ -645,7 +647,7 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 function CardSkeleton() {
   return (
-    <div aria-label="Loading inbox" className="surface h-[25rem] overflow-hidden p-7">
+    <div aria-label="Loading inbox" className="surface h-[clamp(17rem,calc(100dvh-21rem),32rem)] sm:h-[25rem] overflow-hidden p-7">
       {[40, 85, 70, 100, 92].map((w, i) => (
         <div
           key={i}
@@ -706,7 +708,7 @@ function CardStack({
   const visible = items.slice(0, 3);
   return (
     <div className="flex flex-1 flex-col items-center">
-      <div className="relative h-[25rem] w-full">
+      <div className="relative h-[clamp(17rem,calc(100dvh-21rem),32rem)] sm:h-[25rem] w-full">
         {visible
           .map((item, depth) => ({ item, depth }))
           .reverse()
@@ -723,7 +725,7 @@ function CardStack({
             ),
           )}
       </div>
-      <div className="mt-8 flex w-full items-end justify-center gap-6">
+      <div className="mt-6 flex w-full items-end justify-center gap-6 sm:mt-8">
         <RoundAction label="Later" hint="←" size="h-16 w-16" onClick={() => onLater(items[0])} className="text-ink hover:bg-ash dark:text-white">
           <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
             <circle cx="12" cy="12" r="8.5" />
@@ -804,6 +806,7 @@ function SwipeCard({
     if (!start.current) return;
     start.current = null;
     setDragging(false);
+    if (Math.abs(dx) > SWIPE_THRESHOLD) haptic();
     if (dx > SWIPE_THRESHOLD) {
       setLeaving(true);
       setDx(window.innerWidth);
@@ -969,7 +972,7 @@ function Sheet({ children, onClose, label }: { children: React.ReactNode; onClos
   return (
     <div role="dialog" aria-modal aria-label={label} className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="relative w-full max-w-md animate-rise rounded-t-[2rem] bg-paper p-6 pb-8 shadow-float sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="pb-safe-6 relative w-full max-w-md animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-8 sm:rounded-[2rem] dark:bg-zinc-900">
         <span aria-hidden className="mx-auto mb-5 block h-1 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
         {children}
       </div>
@@ -1108,16 +1111,16 @@ function ThreadView({
 
   return (
     <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex animate-rise flex-col bg-paper dark:bg-zinc-950">
-      <header className="border-b border-zinc-200/70 bg-paper/85 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/85">
-        <div className="mx-auto flex h-16 max-w-3xl items-center gap-3 px-4">
+      <header className="pt-safe border-b border-zinc-200/70 bg-paper/85 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/85">
+        <div className="mx-auto flex h-14 max-w-3xl sm:h-16 items-center gap-3 px-4">
           <button onClick={onClose} className="btn-ghost px-3.5 py-1.5" aria-label="Back">
             ← <span className="hidden sm:inline">Back</span> <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
           </button>
         </div>
       </header>
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-4 px-4 pb-10 pt-8">
-          <h1 className="font-display text-[2.6rem] leading-[1.05] tracking-tight">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
+      <div className="flex-1 overscroll-contain overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-4 px-4 pb-10 pt-6 sm:pt-8">
+          <h1 className="font-display text-[2rem] leading-[1.05] tracking-tight sm:text-[2.6rem]">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
           <section className="rounded-3xl bg-ink p-5 text-paper dark:bg-zinc-900">
             <span className="eyebrow mb-2 flex items-center gap-1.5 text-zinc-400">
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cherry" />
@@ -1171,7 +1174,7 @@ function ThreadView({
         </div>
       </div>
       <footer className="border-t border-zinc-200/70 bg-paper/90 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90">
-        <div className="mx-auto flex max-w-3xl gap-3 p-3">
+        <div className="pb-safe-3 mx-auto flex max-w-3xl gap-3 p-3 sm:pb-3">
           <button onClick={onReply} className="btn-ghost h-12 flex-1">
             Reply <span className="kbd hidden sm:inline-flex">R</span>
           </button>
@@ -1236,5 +1239,97 @@ function EmailHtml({ html }: { html: string }) {
         style={{ height }}
       />
     </div>
+  );
+}
+
+// --- phone chrome -------------------------------------------------------------------
+
+/** A short vibration when a swipe lands, where the phone supports it (Android Chrome). */
+function haptic() {
+  try {
+    navigator.vibrate?.(12);
+  } catch {
+    // Not supported: ignore.
+  }
+}
+
+type Tab = "inbox" | "later" | "search";
+
+/** Native-style bottom tab bar on phones; desktop keeps the segmented tabs in the header. */
+function TabBar({
+  tab,
+  onTab,
+  inboxCount,
+  more,
+  laterCount,
+}: {
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  inboxCount: number | null;
+  more: boolean;
+  laterCount: number;
+}) {
+  const tabs: { id: Tab; label: string; badge?: string; icon: React.ReactNode }[] = [
+    {
+      id: "inbox",
+      label: "Inbox",
+      badge: inboxCount ? `${inboxCount > 99 ? "99" : inboxCount}${more || inboxCount > 99 ? "+" : ""}` : undefined,
+      icon: <path d="M3.5 13.5 6 5.5h12l2.5 8M3.5 13.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5v-4.5M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5" />,
+    },
+    {
+      id: "later",
+      label: "Later",
+      badge: laterCount ? String(laterCount > 99 ? "99+" : laterCount) : undefined,
+      icon: (
+        <>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5V12l3 2" />
+        </>
+      ),
+    },
+    {
+      id: "search",
+      label: "Ask",
+      icon: (
+        <>
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m20 20-4.2-4.2" />
+        </>
+      ),
+    },
+  ];
+  return (
+    <nav
+      aria-label="Views"
+      className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/70 bg-paper/90 backdrop-blur-xl sm:hidden dark:border-zinc-800/70 dark:bg-zinc-950/90"
+    >
+      <div className="grid h-16 grid-cols-3">
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => onTab(t.id)}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
+                active ? "text-cherry" : "text-zinc-500 active:text-ink dark:active:text-white"
+              }`}
+            >
+              <span className="relative">
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={active ? 2.4 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  {t.icon}
+                </svg>
+                {t.badge && (
+                  <span className="absolute -right-3 -top-1.5 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center font-mono text-[10px] leading-[1.15rem] text-white tabular-nums">
+                    {t.badge}
+                  </span>
+                )}
+              </span>
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }

@@ -1,7 +1,7 @@
 # Evok
 
 AI email triage for Gmail. Spec: `docs/PRD.md` (read its Decisions log first).
-Current phase: **web app** in `web/` (Next.js on Vercel, Supabase Postgres). Mobile (Expo) comes later.
+Evok is a **web app only** in `web/` (Next.js on Vercel, Supabase Postgres). No native app: on phones it is a mobile-first, installable web app (PWA). See PRD D41.
 
 ## Rules
 

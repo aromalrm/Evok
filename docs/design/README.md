@@ -49,6 +49,17 @@ ghout.
 - Later list: grouped into Overdue, Due today, Follow up, Due this week and No due date, with due, waiting and snooze pills (`web/src/lib/later-groups.ts`).
 - Empty states have their own voice: "Inbox zero.", "Nothing waiting.", "Ask your inbox." with example questions.
 
+## On phones (web app only, D41)
+
+Evok has no native app. On a phone the same web app looks and behaves like one:
+
+- **Installable:** web manifest (`web/src/app/manifest.ts`), cherry check-mark icon (`web/public/icons/`, `web/src/app/icon.svg`, `apple-icon.png`), full screen from the home screen, iOS web-app metadata. Settings shows an "Add Evok to your home screen" card: an Install button on Android/Chrome, Share → Add to Home Screen steps on iPhone (needed there for push).
+- **App chrome:** compact header, bottom tab bar (Inbox, Later, Ask with counts) below 640px; desktop keeps the segmented tabs.
+- **Safe areas:** `viewport-fit=cover` plus `pt-safe`, `pb-safe*` utilities around the notch and home bar; sheets, toasts and the thread footer sit above them.
+- **Feel:** card height fits the screen (`dvh`), no rubber-band overscroll, no tap flash, no double-tap zoom delay, 16px fields so iOS doesn't zoom, a short vibration when a swipe lands (Android), key hints hidden.
+
+Screens: `mobile-*.png` (390x844, iPhone user agent), including `mobile-14-settings.png`.
+
 ## Not done yet (ideas from the Avec teardown)
 
 - Batched low-priority screen with one-tap unsubscribe (needs List-Unsubscribe parsing).

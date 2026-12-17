@@ -109,11 +109,49 @@
   }
 }
 
+html {
+  /* Feel like an app on phones: no rubber-band bounce, no grey tap flash, no double-tap zoom delay. */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
+  overscroll-behavior: none;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-feature-settings: "ss01", "cv11";
+}
+
+button,
+a,
+input,
+textarea,
+select,
+label {
+  touch-action: manipulation;
+}
+
+/* iOS zooms into any field under 16px; keep fields at 16px on phones (zoom stays allowed). */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Installed to the home screen: buttons and chrome shouldn't select like web text. */
+@media (display-mode: standalone) {
+  button,
+  nav,
+  header,
+  footer {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 ::selection {
@@ -160,4 +198,18 @@ body {
 }
 @utility eyebrow {
   @apply text-xs font-bold uppercase tracking-[0.08em] text-zinc-500;
+}
+
+/* Safe-area helpers for notch and home-bar phones (viewport-fit=cover). */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pb-safe-3 {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
+}
+@utility pb-safe-6 {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
 }
