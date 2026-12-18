@@ -16,5 +16,8 @@ export const GET = handle(async (request: Request) => {
     notify: notifier(db, await pushSendFromEnv()),
     embedder: embedderFromEnv(),
   });
-  return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+  // A run where an account failed or had to wait answers 500, so Cloud Scheduler marks it failed
+  // and a Google Cloud alert can email you (docs/DEPLOY.md). Accounts needing sign-in again are not failures.
+  const status = result.accounts.failed > 0 || result.skipped > 0 ? 500 : 200;
+  return Response.json(result, { status, headers: { "Cache-Control": "no-store" } });
 });

@@ -137,6 +137,27 @@ npm run db:migrate
 
 If a check fails, note which one and what you saw (and the time). Vercel → **Logs** shows server errors; Evok never logs email subjects, bodies or tokens.
 
+## Step 8 · Alerts and backups (before real users)
+
+**Get an email when sync breaks (free, in Google Cloud).** The every-minute tick answers with an error when an account fails or has to wait for the next run, and Cloud Scheduler records that run as failed.
+
+1. Google Cloud → **Logging → Logs Explorer**. Paste this query and click **Run query**:
+
+```
+resource.type="cloud_scheduler_job" AND resource.labels.job_id="evok-tick" AND severity>=ERROR
+```
+
+2. Click **Actions → Create log alert**. Name it `Evok tick failing`, set the time between notifications to **30 minutes**, and add an **email notification channel** with your address. Save.
+3. To test it, change the job's `Authorization` header to a wrong value, wait two minutes for the email, then put the right value back.
+
+In Vercel → **Logs**, search for `evok_alert` to see what failed: it shows only error names and counts, never email content.
+
+**Backups (Supabase).** Check your plan under **Project Settings → Database → Backups**: daily backups and point-in-time recovery depend on the Supabase plan, so read the current plan page before launch. Before real users join:
+
+1. Turn on daily backups (and point-in-time recovery if your plan offers it).
+2. Restore one backup into a new, empty project to check that it works, then delete that project.
+3. Keep a copy of `ENCRYPTION_KEY` in a password manager: a backup is useless without it, because email content is stored encrypted.
+
 ## Running locally (optional)
 
 ```bash
