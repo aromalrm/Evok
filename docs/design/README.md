@@ -66,6 +66,11 @@ Screens: `mobile-*.png` (390x844, iPhone user agent), including `mobile-14-setti
 - When the stack reaches the low-priority pile it becomes one card: "N low priority.", a cherry **Clear all**, and a row per sender with **Unsubscribe** (filled: one tap; outlined ↗: opens the sender's page; none: no unsubscribe header). "Review them one by one" brings the cards back. Screens `*-15-low-priority-batch.png`.
 - With two or more Gmail accounts, cards carry an inbox pill (✉ domain, or the Gmail username) and Settings lists the accounts with Disconnect and "+ Add another Gmail account". Screens `*-16-two-accounts-card.png`, `*-17-settings-accounts.png`.
 
+## Landing and legal pages (M12)
+
+- Signed out, `/` keeps the welcome hero and adds "How it works" (three numbered steps) and "Your data" (six promise cards with a link to the privacy policy), then a footer with Privacy, Terms, Contact and Status. Screens `*-18-landing.png`.
+- `/privacy` and `/terms` use the same black and white type with a cherry back link and narrow reading column (`.legal` in `globals.css`). Screens `*-19-privacy.png`.
+
 ## Not done yet (ideas from the Avec teardown)
 
 - Batched low-priority screen with one-tap unsubscribe (needs List-Unsubscribe parsing).
