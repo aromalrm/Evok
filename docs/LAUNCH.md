@@ -153,6 +153,7 @@ Because `gmail.modify` is a restricted scope, Google also requires a yearly secu
    - Rate limits on the costly and sensitive API routes (AI drafts, voice, search, unsubscribe); sessions are signed, `HttpOnly`, `Secure` cookies.
    - Account deletion revokes the Google grant and deletes all data (`/api/account`, DELETE).
    - Email HTML is shown in a sandboxed iframe with its own policy; remote images stay blocked until the user asks.
+   - If the scan flags `'unsafe-inline'` in `script-src`: it is needed because Evok uses Next.js partial prerendering, whose prebuilt page shell carries inline scripts that cannot hold a per-request nonce. The risk is limited by `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `connect-src 'self'` (a script could not send data anywhere else), React escaping all text, and email HTML being sanitised and shown in a sandboxed frame without scripts. If the assessor still requires a nonce, the fix is to turn off partial prerendering and add a nonce in `proxy.ts` (every page then renders per request).
 4. Fix anything the assessor finds, then they send the letter of validation to Google.
 5. Repeat every 12 months.
 

@@ -15,6 +15,10 @@ import { pubsubTopic, renewWatches } from "./watch";
 
 type GmailFor = (a: Account) => GmailClient;
 
+/** How long the tick may start new account work (the route has 60 s), and how many accounts run at once. */
+export type TickBudget = { ms: number; concurrency: number };
+export const TICK_BUDGET: TickBudget = { ms: 40_000, concurrency: 5 };
+
 /** Handles one Gmail push notification: find the account by address and sync it. */
 export async function handlePush(db: Db, emailAddress: string, gmailFor: GmailFor, ranker: Ranker | null = null, notify: Notifier | null = null) {
   const [row] = await db.select({ account: accounts }).from(accounts).where(eq(accounts.email, emailAddress)).limit(1);
@@ -33,6 +37,7 @@ export async function runTick(
   now = new Date(),
   ranker: Ranker | null = null,
   extra: { notify?: Notifier | null; embedder?: Embedder | null } = {},
+  budget: TickBudget = TICK_BUDGET,
 ) {
   const snoozes = await restoreDueSnoozes(db, gmailFor, now);
 
@@ -44,32 +49,51 @@ export async function runTick(
   let needsReauth = 0;
   let ranked = 0;
   let indexed = 0;
-  const list = (await db.select().from(accounts).where(isNotNull(accounts.backfillCompletedAt))).map((account) => ({
-    account,
-    email: account.email,
-  }));
-  for (const { account, email } of list) {
-    try {
-      const gmail = gmailFor(account);
-      await syncAccount(db, account, gmail, { onThread: rankHook(db, account.id, email, ranker, extra.notify ?? null) });
-      // Retry threads whose ranking failed earlier (or arrived before the key was set).
-      ranked += await rankPending(db, account, email, gmail, ranker, 10, extra.notify ?? null);
-      synced++;
-    } catch (err) {
-      if (err instanceof GoogleAuthExpiredError) needsReauth++;
-      else {
-        failed++;
-        console.error("poll sync failed", (err as Error)?.name);
+  const list = await db.select().from(accounts).where(isNotNull(accounts.backfillCompletedAt)).orderBy(accounts.createdAt);
+
+  // Each account is synced, ranked and indexed on its own, a few at a time, so one slow inbox
+  // cannot hold up the rest. The start point rotates every minute and new work stops near the
+  // time limit, so when there are too many accounts for one run, a different one waits each time.
+  const order = rotate(list, Math.floor(now.getTime() / 60_000));
+  const deadline = Date.now() + budget.ms;
+  let skipped = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < order.length) {
+      const account = order[next++];
+      if (Date.now() > deadline) {
+        skipped++;
+        continue;
+      }
+      try {
+        const gmail = gmailFor(account);
+        await syncAccount(db, account, gmail, { onThread: rankHook(db, account.id, account.email, ranker, extra.notify ?? null) });
+        // Retry threads whose ranking failed earlier (or arrived before the key was set).
+        ranked += await rankPending(db, account, account.email, gmail, ranker, 10, extra.notify ?? null);
+        synced++;
+      } catch (err) {
+        if (err instanceof GoogleAuthExpiredError) needsReauth++;
+        else {
+          failed++;
+          console.error("poll sync failed", (err as Error)?.name);
+        }
+      }
+      // Search index: embed messages not yet indexed (new mail, and the 30-day import after sign-in).
+      try {
+        indexed += (await indexPending(db, account, extra.embedder ?? null)).indexed;
+      } catch (err) {
+        console.error("indexing failed", (err as Error)?.name);
       }
     }
-  }
-  // Search index: embed messages not yet indexed (new mail, and the 30-day import after sign-in).
-  for (const { account } of list) {
-    try {
-      indexed += (await indexPending(db, account, extra.embedder ?? null)).indexed;
-    } catch (err) {
-      console.error("indexing failed", (err as Error)?.name);
-    }
-  }
-  return { snoozes, watches, accounts: { synced, failed, needsReauth }, ranked, indexed };
+  };
+  await Promise.all(Array.from({ length: Math.min(budget.concurrency, order.length) }, worker));
+  if (failed > 0 || skipped > 0) console.error("evok_alert tick", JSON.stringify({ failed, skipped, accounts: order.length }));
+  return { snoozes, watches, accounts: { synced, failed, needsReauth }, skipped, ranked, indexed };
+}
+
+/** The list starting at position `by` (mod its length), wrapping round. */
+export function rotate<T>(list: T[], by: number): T[] {
+  if (list.length === 0) return list;
+  const k = ((by % list.length) + list.length) % list.length;
+  return [...list.slice(k), ...list.slice(0, k)];
 }
