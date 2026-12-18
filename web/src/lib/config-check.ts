@@ -108,6 +108,29 @@ export function checkConfig(env: Env): ConfigItem[] {
       caps.length === 0 ? "off" : caps.every((k) => /^\d+$/.test(v(k)) && Number(v(k)) > 0) ? "ok" : "invalid",
       caps.length === 0 ? "Optional: defaults apply; DEPLOY.md suggests lower caps for a small budget" : "Use whole positive numbers"),
   );
+
+  // Step 5: public launch (docs/LAUNCH.md). Not needed for the private beta.
+  items.push(
+    item(5, "operator", "Your name in the policies (OPERATOR_NAME)", false, has("OPERATOR_NAME") ? "ok" : "missing",
+      "Needed for public launch: your full name as it should appear in the privacy policy and terms"),
+  );
+  items.push(
+    item(5, "support_email", "Support email (SUPPORT_EMAIL)", false,
+      !has("SUPPORT_EMAIL") ? "missing" : /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v("SUPPORT_EMAIL")) ? "ok" : "invalid",
+      "Needed for public launch: a public address for privacy and support, e.g. support@ on your domain"),
+  );
+  const appHost = (() => {
+    try {
+      return new URL(v("APP_URL")).hostname;
+    } catch {
+      return "";
+    }
+  })();
+  items.push(
+    item(5, "custom_domain", "Your own domain (APP_URL)", false,
+      appHost && !appHost.endsWith(".vercel.app") && appHost !== "localhost" ? "ok" : "missing",
+      "Needed for Google verification: connect a domain you own in Vercel, then set APP_URL to it"),
+  );
   return items;
 }
 

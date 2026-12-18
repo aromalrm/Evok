@@ -243,6 +243,10 @@ export function SettingsDialog({
           <button onClick={onDeleteAccount} className="text-sm font-medium text-red-600 hover:underline">
             Delete account…
           </button>
+          <p className="mt-4 flex gap-4 text-xs text-zinc-500">
+            <a href="/privacy" target="_blank" className="hover:text-ink hover:underline dark:hover:text-white">Privacy policy</a>
+            <a href="/terms" target="_blank" className="hover:text-ink hover:underline dark:hover:text-white">Terms</a>
+          </p>
         </section>
       </div>
     </div>

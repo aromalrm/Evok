@@ -20,6 +20,7 @@ const STEPS: Record<number, string> = {
   2: "Google Cloud",
   3: "App URL and secrets",
   4: "AI and feature keys",
+  5: "Public launch",
 };
 
 const MARK: Record<ConfigItem["status"], { text: string; className: string }> = {

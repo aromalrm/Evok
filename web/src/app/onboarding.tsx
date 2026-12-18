@@ -44,7 +44,7 @@ const DEMO_CARDS = [
   { from: "Weekly Digest", subject: "12 things we shipped this week", tag: "Promo", due: null, tone: "plain", summary: "Product newsletter. Low priority: one tap clears all of these." },
 ] as const;
 
-export function Welcome({ error, reauth, notice }: { error?: string; reauth?: boolean; notice?: string }) {
+export function Welcome({ error, reauth, notice, footer }: { error?: string; reauth?: boolean; notice?: string; footer?: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6">
@@ -105,7 +105,69 @@ export function Welcome({ error, reauth, notice }: { error?: string; reauth?: bo
 
         <DemoStack />
       </main>
+
+      {!reauth && <LandingDetails />}
+      {footer}
     </div>
+  );
+}
+
+/** Below the fold on the public homepage: how Evok works and what it does with your Gmail (M12). */
+function LandingDetails() {
+  return (
+    <>
+      <section aria-labelledby="how" className="mx-auto w-full max-w-6xl px-6 pb-16 pt-20">
+        <p className="eyebrow">How it works</p>
+        <h2 id="how" className="mt-3 font-display text-4xl leading-none tracking-tight sm:text-5xl">
+          Three moves. <span className="text-cherry">Inbox handled.</span>
+        </h2>
+        <ol className="mt-10 grid gap-4 sm:grid-cols-3">
+          {[
+            ["1", "Connect Gmail", "Sign in with Google. Evok imports your last 30 days and ranks every thread by what needs you."],
+            ["2", "Swipe through", "One card at a time, most important first. Right is done, left is later. Low-priority mail waits at the end, with one-tap unsubscribe."],
+            ["3", "Reply by voice", "Hold to talk, say your points, and Evok drafts the reply in your tone. Nothing sends until you tap Send."],
+          ].map(([n, t, d]) => (
+            <li key={n} className="surface p-6">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-cherry font-display text-sm text-white">{n}</span>
+              <p className="mt-4 text-lg font-bold">{t}</p>
+              <p className="mt-1.5 leading-relaxed text-zinc-600 dark:text-zinc-400">{d}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="data" className="bg-ink text-paper dark:bg-zinc-950">
+        <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16 lg:grid-cols-[1fr_1.2fr]">
+          <div>
+            <p className="eyebrow text-zinc-400">Your data</p>
+            <h2 id="data" className="mt-3 font-display text-4xl leading-none tracking-tight sm:text-5xl">
+              Your mail is <span className="text-cherry">yours.</span>
+            </h2>
+            <p className="mt-5 max-w-md leading-relaxed text-zinc-400">
+              Evok asks Google for permission to read, send and organise your Gmail, and uses it only to run the features you see here.
+            </p>
+            <a href="/privacy" className="mt-6 inline-block font-bold text-white underline decoration-cherry decoration-2 underline-offset-4">
+              Read the privacy policy
+            </a>
+          </div>
+          <ul className="grid gap-3 text-sm sm:grid-cols-2">
+            {[
+              ["Never sold, never ads", "No advertising, no data brokers, no selling your information."],
+              ["Never trains AI", "Your email is not used to train AI models, ours or anyone else's."],
+              ["Encrypted at rest", "Email bodies, summaries, drafts and your Google token are encrypted."],
+              ["You stay in control", "Every action has undo. Nothing sends without your tap. Evok never deletes mail."],
+              ["Delete in one step", "Delete your account in Settings to erase your data and revoke Google access."],
+              ["Gmail stays the source", "Done archives, Later snoozes. Everything is still in Gmail."],
+            ].map(([t, d]) => (
+              <li key={t} className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                <p className="font-bold text-white">{t}</p>
+                <p className="mt-1 leading-relaxed text-zinc-400">{d}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </>
   );
 }
 

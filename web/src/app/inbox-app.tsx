@@ -41,8 +41,12 @@ function toView(err: unknown): View {
   return { kind: "error", message: "Something went wrong. Please try again." };
 }
 
-export function InboxApp() {
-  const [view, setView] = useState<View>({ kind: "loading" });
+/**
+ * `signedIn` says whether a session cookie came with the request: without one, the landing page
+ * renders straight away (on the server too). `footer` is the server-rendered site footer.
+ */
+export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; footer?: React.ReactNode }) {
+  const [view, setView] = useState<View>(signedIn ? { kind: "loading" } : { kind: "signed_out" });
   const [online, setOnline] = useState(true);
 
   const start = useCallback(async () => {
@@ -84,6 +88,7 @@ export function InboxApp() {
     const params = new URLSearchParams(window.location.search);
     const authError = params.get("auth_error");
     if (params.get("account_added")) window.history.replaceState(null, "", "/");
+    if (!signedIn && !authError) return;
     if (authError) {
       window.history.replaceState(null, "", "/");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the redirect URL
@@ -91,7 +96,7 @@ export function InboxApp() {
       return;
     }
     void start();
-  }, [start]);
+  }, [start, signedIn]);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -136,7 +141,7 @@ export function InboxApp() {
           <Wordmark className="animate-pulse text-4xl" />
         </Centered>
       )}
-      {view.kind === "signed_out" && <Welcome error={view.error} reauth={view.reauth} notice={view.notice} />}
+      {view.kind === "signed_out" && <Welcome error={view.error} reauth={view.reauth} notice={view.notice} footer={footer} />}
       {view.kind === "error" && (
         <Centered>
           <Wordmark className="mb-6" />

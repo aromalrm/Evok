@@ -71,6 +71,9 @@ describe("checkConfig", () => {
       VAPID_PUBLIC_KEY: "pub",
       VAPID_PRIVATE_KEY: "priv",
       AI_DAILY_TOKEN_CAP: "200000",
+      APP_URL: "https://evokmail.com",
+      OPERATOR_NAME: "Asha Rao",
+      SUPPORT_EMAIL: "support@evokmail.com",
     });
     expect(Object.values(s).every((x) => x === "ok")).toBe(true);
   });
