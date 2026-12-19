@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Wordmark } from "./onboarding";
 import { LEGAL_EFFECTIVE_DATE, siteDetails } from "@/lib/site";
-import { ThemeSwitch } from "./theme-switch";
+import { ThemeSwitch, ThemeToggle } from "./theme-switch";
 
 /** Shared frame for the privacy policy and terms: readable prose, header and footer. */
 export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
@@ -12,9 +12,12 @@ export function LegalPage({ title, children }: { title: string; children: React.
           <Link href="/" aria-label="Evok home">
             <Wordmark />
           </Link>
-          <Link href="/" className="text-sm font-medium text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-white">
-            Back to Evok
-          </Link>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
+            <Link href="/" className="text-sm font-medium text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-white">
+              Back to Evok
+            </Link>
+          </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 pb-16 pt-10">

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
+import { ThemeToggle } from "./theme-switch";
 
 /** Set once the user has finished (or skipped) the swipe tutorial on this device. */
 export const ONBOARDED_KEY = "evok:onboarded";
@@ -49,9 +50,12 @@ export function Welcome({ error, reauth, notice, footer }: { error?: string; rea
     <div className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6">
         <Wordmark />
-        <a href="/api/auth/google/start" className="text-sm font-medium text-zinc-600 underline-offset-4 hover:text-ink hover:underline dark:text-zinc-400 dark:hover:text-zinc-100">
-          Sign in
-        </a>
+        <div className="flex items-center gap-4">
+          <ThemeToggle />
+          <a href="/api/auth/google/start" className="text-sm font-medium text-zinc-600 underline-offset-4 hover:text-ink hover:underline dark:text-zinc-400 dark:hover:text-zinc-100">
+            Sign in
+          </a>
+        </div>
       </header>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-14 px-6 py-12 lg:grid-cols-[1.05fr_1fr] lg:py-0">
