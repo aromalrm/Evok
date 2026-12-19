@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
-import { accounts } from "@/db/schema";
+import { accounts, users } from "@/db/schema";
 import { AccountInUseError, gmailForAccount, MissingRefreshTokenError, TooManyAccountsError, upsertGoogleAccount } from "@/server/accounts";
 import { appUrl } from "@/server/env";
 import { exchangeCode, hasRequiredScopes, verifyIdToken } from "@/server/google/oauth";
@@ -67,7 +67,11 @@ export const GET = handle(async (request: NextRequest) => {
   }
 
   const res = NextResponse.redirect(adding ? `${base}/?account_added=1` : `${base}/`);
-  if (!adding) res.cookies.set(SESSION_COOKIE, await createSessionToken(result.userId), sessionCookieOptions(base.startsWith("https://")));
+  if (!adding) {
+    // The token carries the user's current session version, so signing out later ends it (D53).
+    const [u] = await db.select({ v: users.sessionVersion }).from(users).where(eq(users.id, result.userId)).limit(1);
+    res.cookies.set(SESSION_COOKIE, await createSessionToken(result.userId, new Date(), u?.v ?? 0), sessionCookieOptions(base.startsWith("https://")));
+  }
   res.cookies.delete({ name: OAUTH_STATE_COOKIE, path: "/api/auth/google" });
   res.cookies.delete({ name: OAUTH_MODE_COOKIE, path: "/api/auth/google" });
   return res;

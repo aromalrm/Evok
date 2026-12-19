@@ -115,6 +115,8 @@ npm install
 npm run db:migrate
 ```
 
+Run this again after every update that adds a file to `web/drizzle/` (for example `0008_session_version.sql` for sign-out on every device), before or right after the deploy.
+
 ## Step 6 · Add the variables to Vercel
 
 1. Vercel → project → **Settings → Environment Variables**.

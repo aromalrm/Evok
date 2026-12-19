@@ -57,6 +57,13 @@
       "when": 1797522468440,
       "tag": "0007_m10_account_email",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797664387596,
+      "tag": "0008_session_version",
+      "breakpoints": true
     }
   ]
 }
