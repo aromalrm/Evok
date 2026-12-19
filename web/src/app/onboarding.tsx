@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
 import { ThemeToggle } from "./theme-switch";
+import { Landing } from "./landing";
 
 /** Set once the user has finished (or skipped) the swipe tutorial on this device. */
 export const ONBOARDED_KEY = "evok:onboarded";
@@ -17,16 +18,25 @@ export function hasOnboarded(): boolean {
 
 // --- brand ------------------------------------------------------------------------
 
+/**
+ * The Evok wordmark (PRD D49): "Evok" drawn in square pixel blocks, two blocks thick with stepped
+ * corners, in cherry. One SVG path on a 27 x 8 grid, so it stays crisp at any size. Size it with a
+ * text size class (it is 0.78em tall); colour follows `text-*` (cherry by default).
+ */
+const WORDMARK_PATH =
+  "M1 0h5v1h-5zM21 0h2v1h-2zM0 1h6v1h-6zM21 1h2v1h-2zM0 2h2v1h-2zM7 2h2v1h-2zM11 2h2v1h-2zM15 2h4v1h-4zM21 2h2v1h-2zM25 2h2v1h-2zM0 3h5v1h-5zM7 3h2v1h-2zM11 3h2v1h-2zM14 3h6v1h-6zM21 3h2v1h-2zM24 3h3v1h-3zM0 4h5v1h-5zM7 4h2v1h-2zM11 4h2v1h-2zM14 4h2v1h-2zM18 4h2v1h-2zM21 4h4v1h-4zM0 5h2v1h-2zM8 5h4v1h-4zM14 5h2v1h-2zM18 5h2v1h-2zM21 5h4v1h-4zM0 6h6v1h-6zM8 6h4v1h-4zM14 6h6v1h-6zM21 6h2v1h-2zM24 6h3v1h-3zM1 7h5v1h-5zM9 7h2v1h-2zM15 7h4v1h-4zM21 7h2v1h-2zM25 7h2v1h-2z";
+
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-baseline gap-0.5 font-display text-[1.65rem] leading-none tracking-tight ${className}`}>
-      evok
-      <span aria-hidden className="inline-block h-[0.32em] w-[0.32em] rounded-full bg-cherry ring-1 ring-ink/10" />
+    <span className={`inline-flex items-center text-[1.65rem] leading-none text-cherry ${className}`}>
+      <svg role="img" aria-label="Evok" viewBox="0 0 27 8" shapeRendering="crispEdges" style={{ height: "0.78em", width: "auto" }} fill="currentColor">
+        <path d={WORDMARK_PATH} />
+      </svg>
     </span>
   );
 }
 
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <svg aria-hidden viewBox="0 0 48 48" className="h-[18px] w-[18px]">
       <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -46,6 +56,8 @@ const DEMO_CARDS = [
 ] as const;
 
 export function Welcome({ error, reauth, notice, footer }: { error?: string; reauth?: boolean; notice?: string; footer?: React.ReactNode }) {
+  // Signed-out visitors get the full landing page; someone whose Google sign-in expired gets the short reconnect screen.
+  if (!reauth) return <Landing error={error} notice={notice} footer={footer} />;
   return (
     <div className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6">
@@ -110,68 +122,8 @@ export function Welcome({ error, reauth, notice, footer }: { error?: string; rea
         <DemoStack />
       </main>
 
-      {!reauth && <LandingDetails />}
       {footer}
     </div>
-  );
-}
-
-/** Below the fold on the public homepage: how Evok works and what it does with your Gmail (M12). */
-function LandingDetails() {
-  return (
-    <>
-      <section aria-labelledby="how" className="mx-auto w-full max-w-6xl px-6 pb-16 pt-20">
-        <p className="eyebrow">How it works</p>
-        <h2 id="how" className="mt-3 font-display text-4xl leading-none tracking-tight sm:text-5xl">
-          Three moves. <span className="text-cherry">Inbox handled.</span>
-        </h2>
-        <ol className="mt-10 grid gap-4 sm:grid-cols-3">
-          {[
-            ["1", "Connect Gmail", "Sign in with Google. Evok imports your last 30 days and ranks every thread by what needs you."],
-            ["2", "Swipe through", "One card at a time, most important first. Right is done, left is later. Low-priority mail waits at the end, with one-tap unsubscribe."],
-            ["3", "Reply by voice", "Hold to talk, say your points, and Evok drafts the reply in your tone. Nothing sends until you tap Send."],
-          ].map(([n, t, d]) => (
-            <li key={n} className="surface p-6">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-cherry font-display text-sm text-white">{n}</span>
-              <p className="mt-4 text-lg font-bold">{t}</p>
-              <p className="mt-1.5 leading-relaxed text-zinc-600 dark:text-zinc-400">{d}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section aria-labelledby="data" className="bg-ink text-paper dark:bg-zinc-950">
-        <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16 lg:grid-cols-[1fr_1.2fr]">
-          <div>
-            <p className="eyebrow text-zinc-400">Your data</p>
-            <h2 id="data" className="mt-3 font-display text-4xl leading-none tracking-tight sm:text-5xl">
-              Your mail is <span className="text-cherry">yours.</span>
-            </h2>
-            <p className="mt-5 max-w-md leading-relaxed text-zinc-400">
-              Evok asks Google for permission to read, send and organise your Gmail, and uses it only to run the features you see here.
-            </p>
-            <a href="/privacy" className="mt-6 inline-block font-bold text-white underline decoration-cherry decoration-2 underline-offset-4">
-              Read the privacy policy
-            </a>
-          </div>
-          <ul className="grid gap-3 text-sm sm:grid-cols-2">
-            {[
-              ["Never sold, never ads", "No advertising, no data brokers, no selling your information."],
-              ["Never trains AI", "Your email is not used to train AI models, ours or anyone else's."],
-              ["Encrypted at rest", "Email bodies, summaries, drafts and your Google token are encrypted."],
-              ["You stay in control", "Every action has undo. Nothing sends without your tap. Evok never deletes mail."],
-              ["Delete in one step", "Delete your account in Settings to erase your data and revoke Google access."],
-              ["Gmail stays the source", "Done archives, Later snoozes. Everything is still in Gmail."],
-            ].map(([t, d]) => (
-              <li key={t} className="rounded-3xl border border-white/10 bg-white/5 p-5">
-                <p className="font-bold text-white">{t}</p>
-                <p className="mt-1 leading-relaxed text-zinc-400">{d}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-    </>
   );
 }
 

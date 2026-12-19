@@ -1,0 +1,584 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { GoogleMark, Wordmark } from "./onboarding";
+import { ThemeToggle } from "./theme-switch";
+
+/*
+ * The public homepage for signed-out visitors (PRD D48). Layout modelled on a soft, centred
+ * product page: floating pill nav, big headline with a highlighted phrase, a phone showing the
+ * product, feature panels with live-looking UI, promise cards, FAQ and a giant wordmark footer.
+ * All words and mock-ups are Evok's own. Black, white and cherry, in light and dark mode.
+ */
+
+const SIGN_IN = "/api/auth/google/start";
+
+const NAV = [
+  { href: "#how", label: "How it works" },
+  { href: "#privacy", label: "Privacy" },
+  { href: "#faq", label: "FAQ" },
+];
+
+/** Fades sections up as they scroll into view. Without JavaScript, or with reduced motion, everything just shows. */
+function useReveal() {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+    el.dataset.anim = "";
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            (e.target as HTMLElement).dataset.shown = "";
+            io.unobserve(e.target);
+          }
+        }
+      },
+      { rootMargin: "0px 0px -10% 0px" },
+    );
+    el.querySelectorAll(".reveal").forEach((n) => io.observe(n));
+    return () => io.disconnect();
+  }, []);
+  return root;
+}
+
+export function Landing({ error, notice, footer }: { error?: string; notice?: string; footer?: React.ReactNode }) {
+  const root = useReveal();
+  return (
+    <div ref={root} className="landing flex flex-1 flex-col bg-zinc-50 dark:bg-black">
+      <TopBar />
+      <main>
+        <Hero error={error} notice={notice} />
+        <HowItWorks />
+        <Sorted />
+        <PairPanels />
+        <Promises />
+        <Faq />
+        <Closing />
+      </main>
+      <BigWordmark footer={footer} />
+    </div>
+  );
+}
+
+// --- top bar ---------------------------------------------------------------------------
+
+function TopBar() {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="pt-safe sticky top-0 z-30 px-3 sm:px-6">
+      <div className="relative mx-auto max-w-5xl">
+      <nav
+        aria-label="Main"
+        className="mt-3 flex items-center justify-between gap-3 rounded-full border border-zinc-200/80 bg-white/80 py-2 pl-5 pr-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75"
+      >
+        <a href="#top" aria-label="Evok home" className="shrink-0">
+          <Wordmark className="text-[1.45rem]" />
+        </a>
+        <ul className="hidden items-center gap-7 text-sm font-medium text-zinc-600 md:flex dark:text-zinc-400">
+          {NAV.map((n) => (
+            <li key={n.href}>
+              <a href={n.href} className="hover:text-ink dark:hover:text-white">
+                {n.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center gap-2">
+          <span className="hidden sm:block">
+            <ThemeToggle />
+          </span>
+          <a href={SIGN_IN} className="hidden px-2 text-sm font-medium text-zinc-600 hover:text-ink sm:block dark:text-zinc-400 dark:hover:text-white">
+            Log in
+          </a>
+          <a href={SIGN_IN} className="btn-ink px-4 py-2">
+            Get started
+          </a>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? "Close menu" : "Open menu"}
+            className="grid h-10 w-10 place-items-center rounded-full text-ink md:hidden dark:text-white"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+          </button>
+        </div>
+      </nav>
+      {open && (
+        <div
+          id="mobile-menu"
+          className="absolute inset-x-0 top-full mt-2 rounded-3xl border border-zinc-200/80 bg-white/95 p-3 shadow-float backdrop-blur-xl md:hidden dark:border-zinc-800 dark:bg-zinc-950/95"
+        >
+          {NAV.map((n) => (
+            <a key={n.href} href={n.href} onClick={() => setOpen(false)} className="block rounded-2xl px-4 py-3 text-base font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-900">
+              {n.label}
+            </a>
+          ))}
+          <div className="mt-1 flex items-center justify-between border-t border-zinc-200 px-4 pt-3 dark:border-zinc-800">
+            <a href={SIGN_IN} className="text-base font-semibold">
+              Log in
+            </a>
+            <ThemeToggle />
+          </div>
+        </div>
+      )}
+      </div>
+    </header>
+  );
+}
+
+// --- hero --------------------------------------------------------------------------------
+
+function Hero({ error, notice }: { error?: string; notice?: string }) {
+  return (
+    <section id="top" className="relative overflow-hidden px-6 pt-16 text-center sm:pt-24">
+      <Glow />
+      <h1 className="relative mx-auto max-w-3xl text-[2.9rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-7xl">
+        Email, sorted before
+        <br className="hidden sm:block" /> you{" "}
+        <span className="relative inline-block rounded-[0.35em] bg-gradient-to-b from-cherry-soft to-[#ffc9d4] px-[0.22em] pb-[0.06em] text-cherry shadow-[inset_0_-2px_0_rgb(210_4_45/0.15),0_10px_30px_-10px_rgb(210_4_45/0.45)] dark:from-cherry/30 dark:to-cherry/15 dark:text-[#ff4d6d]">
+          open it
+        </span>
+      </h1>
+      <p className="relative mx-auto mt-6 max-w-md text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
+        Evok reads your Gmail, ranks what matters, and hands it to you one card at a time. Swipe right when it&apos;s done, left for later.
+      </p>
+      <div className="relative mt-8 flex flex-col items-center gap-3">
+        <a href={SIGN_IN} className="btn-ink gap-3 px-6 py-3.5 text-base">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
+            <GoogleMark />
+          </span>
+          Continue with Google
+        </a>
+        <span className="text-sm text-zinc-500">Free while in beta · Works on any phone</span>
+        {notice && (
+          <p role="status" className="max-w-md rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-[#ff4d6d]">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="max-w-md rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-[#ff4d6d]">
+            {error}
+          </p>
+        )}
+      </div>
+      {/* The phone fades out at the bottom of the hero instead of being cut off. */}
+      <div className="relative mx-auto mt-14 max-w-[340px] [mask-image:linear-gradient(to_bottom,black_72%,transparent)] sm:mt-16">
+        <Phone>
+          <PhoneStack />
+        </Phone>
+      </div>
+    </section>
+  );
+}
+
+/** Soft cherry halo behind the hero, like light through frosted glass. */
+function Glow() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[680px]">
+      <div className="absolute left-1/2 top-[-260px] h-[620px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(210_4_45/0.10),transparent)] dark:bg-[radial-gradient(closest-side,rgb(210_4_45/0.22),transparent)]" />
+      <div className="absolute left-1/2 top-[120px] h-[900px] w-[900px] -translate-x-1/2 rounded-full border border-zinc-200/70 dark:border-zinc-800/60" />
+      <div className="absolute left-1/2 top-[220px] h-[1300px] w-[1300px] -translate-x-1/2 rounded-full border border-zinc-200/50 dark:border-zinc-800/40" />
+    </div>
+  );
+}
+
+/** A drawn phone: frame, status bar, and whatever screen it is given. Decorative. */
+function Phone({ children, tilt = false }: { children: React.ReactNode; tilt?: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={`relative select-none rounded-[3rem] bg-white p-2.5 shadow-[0_40px_80px_-30px_rgb(10_10_11/0.35),0_0_0_1px_rgb(10_10_11/0.06)] dark:bg-zinc-900 dark:shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9),0_0_0_1px_rgb(255_255_255/0.08)] ${
+        tilt ? "rotate-[4deg]" : ""
+      }`}
+    >
+      <div className="relative overflow-hidden rounded-[2.4rem] bg-zinc-50 dark:bg-black">
+        <div className="flex items-center justify-between px-7 pb-1 pt-3.5 text-[13px] font-semibold">
+          <span>9:41</span>
+          <span className="absolute left-1/2 top-2.5 h-6 w-24 -translate-x-1/2 rounded-full bg-ink dark:bg-zinc-800" />
+          <span className="flex items-center gap-1">
+            <svg viewBox="0 0 18 12" className="h-3 w-4" fill="currentColor">
+              <rect x="0" y="8" width="3" height="4" rx="1" />
+              <rect x="5" y="5" width="3" height="7" rx="1" />
+              <rect x="10" y="2" width="3" height="10" rx="1" />
+              <rect x="15" y="0" width="3" height="12" rx="1" />
+            </svg>
+            <span className="inline-block h-3 w-6 rounded-[4px] border border-current p-[1.5px]">
+              <span className="block h-full w-4/5 rounded-[2px] bg-current" />
+            </span>
+          </span>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const STACK = [
+  { from: "Priya Natarajan", subject: "Contract redlines, need your yes by Thu", tag: "High priority", summary: "Legal flagged clause 4.2. Priya needs your approval before Thursday’s signing.", hot: true },
+  { from: "Flight desk", subject: "Gate change: now B14", tag: "FYI", summary: "Thursday’s flight now leaves at 7:45 PM from B14.", hot: false },
+  { from: "Weekly Digest", subject: "12 things we shipped", tag: "Low", summary: "Newsletter. One tap clears all of these.", hot: false },
+];
+
+/** The phone screen in the hero: Evok's own card stack, top card swiping on a loop. */
+function PhoneStack() {
+  return (
+    <div className="px-4 pb-6 pt-3 text-left">
+      <div className="flex items-center justify-between">
+        <Wordmark className="text-lg" />
+        <span className="rounded-full bg-zinc-200/70 px-2.5 py-1 text-[11px] font-bold dark:bg-zinc-800">3 to go</span>
+      </div>
+      <div className="relative mt-4 h-[300px]">
+        {STACK.slice()
+          .reverse()
+          .map((c, i, all) => {
+            const depth = all.length - 1 - i;
+            return (
+              <div
+                key={c.from}
+                className={`absolute inset-x-0 top-0 rounded-[1.6rem] bg-white p-4 shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800 ${
+                  depth === 0 ? "animate-demo-swipe" : ""
+                }`}
+                style={{ transform: depth ? `translateY(${depth * 12}px) scale(${1 - depth * 0.05})` : undefined, zIndex: 10 - depth }}
+              >
+                <span
+                  className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
+                    c.hot ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                  }`}
+                >
+                  {c.tag}
+                </span>
+                <p className="mt-3 text-[13px] font-semibold text-zinc-500">{c.from}</p>
+                <p className="mt-0.5 text-[17px] font-bold leading-snug">{c.subject}</p>
+                <p className="mt-3 rounded-2xl bg-zinc-50 p-3 text-[13px] leading-snug text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">{c.summary}</p>
+              </div>
+            );
+          })}
+      </div>
+      <div className="flex justify-center gap-5">
+        <span className="grid h-14 w-14 place-items-center rounded-full bg-white text-lg font-bold shadow-round dark:bg-zinc-900">←</span>
+        <span className="grid h-14 w-14 place-items-center rounded-full bg-cherry text-lg font-bold text-white shadow-round">✓</span>
+      </div>
+    </div>
+  );
+}
+
+// --- how it works --------------------------------------------------------------------------
+
+const STEPS = [
+  { title: "Connect Gmail", body: "Sign in with Google. Evok imports 30 days and ranks every thread.", icon: <path d="M4 7l8 6 8-6M4 7v10h16V7M4 7h16" /> },
+  { title: "Swipe", body: "Right is done, left is later. Every swipe has undo.", icon: <path d="M5 12h14M13 6l6 6-6 6" /> },
+  { title: "Reply by voice", body: "Say your points. Evok drafts it in your tone.", icon: <path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v3" /> },
+  { title: "Ask your inbox", body: "“When is my flight?” Answers cite the email.", icon: <path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM20 20l-4-4" /> },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how" className="scroll-mt-24 px-6 pb-8 pt-28 text-center sm:pt-36">
+      <h2 className="reveal mx-auto max-w-3xl text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-6xl">
+        One stack, <span className="text-zinc-400 dark:text-zinc-500">every inbox,</span> always ranked.
+      </h2>
+      <p className="reveal mx-auto mt-5 max-w-lg text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
+        Up to three Gmail accounts in one card stack. Evok reads, ranks and summarises, so the most important email is always on top.
+      </p>
+      <ol className="reveal mx-auto mt-12 grid max-w-5xl gap-3 text-left sm:grid-cols-2 lg:grid-cols-4">
+        {STEPS.map((s) => (
+          <li key={s.title} className="rounded-[1.75rem] border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-ink text-white dark:bg-white dark:text-ink">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {s.icon}
+              </svg>
+            </span>
+            <p className="mt-4 font-bold">{s.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{s.body}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// --- "already sorted" panel ------------------------------------------------------------------
+
+const COLUMNS = [
+  {
+    title: "Needs you",
+    sub: "Score 70+",
+    cards: [
+      { tag: "Action", time: "Due Thu", text: "Approve the contract redlines" },
+      { tag: "Reply", time: "2h ago", text: "Can you do Friday at 4 instead?" },
+    ],
+  },
+  {
+    title: "Later",
+    sub: "Back when you say",
+    cards: [
+      { tag: "Later", time: "Mon 9:00", text: "Q1 planning doc, read before standup" },
+      { tag: "Later", time: "Tonight", text: "Landlord: renewal terms" },
+    ],
+  },
+  {
+    title: "Low priority",
+    sub: "Cleared in one tap",
+    cards: [
+      { tag: "Promo", time: "", text: "12 things we shipped this week" },
+      { tag: "Promo", time: "", text: "Last chance: 30% off" },
+    ],
+  },
+];
+
+function Sorted() {
+  return (
+    <section className="px-4 py-16 sm:px-6">
+      <div className="reveal mx-auto grid max-w-6xl items-center gap-10 overflow-hidden rounded-[2.25rem] border border-zinc-200/80 bg-white p-7 sm:p-12 lg:grid-cols-[0.8fr_1.2fr] dark:border-zinc-800 dark:bg-zinc-950">
+        <div>
+          <h2 className="text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
+            Your inbox,
+            <br />
+            already sorted.
+          </h2>
+          <p className="mt-5 max-w-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+            Every thread gets a score, a category and a one-line summary before you open it. Snoozed mail comes back on time. Newsletters wait at the end.
+          </p>
+        </div>
+        <div aria-hidden className="relative -mr-20 sm:-mr-28">
+          <div className="grid grid-cols-3 gap-3">
+            {COLUMNS.map((col, ci) => (
+              <div key={col.title} className={`rounded-3xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900 ${ci === 2 ? "opacity-60" : ""}`}>
+                <p className="text-lg font-semibold tracking-tight">{col.title}</p>
+                <p className="text-[11px] text-zinc-500">{col.sub}</p>
+                <div className="mt-3 space-y-2">
+                  {col.cards.map((c) => (
+                    <div key={c.text} className="rounded-2xl bg-white p-2.5 shadow-sm ring-1 ring-zinc-200/70 dark:bg-zinc-950 dark:ring-zinc-800">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${c.tag === "Action" ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
+                          {c.tag}
+                        </span>
+                        {c.time && <span className="text-[10px] text-zinc-400">{c.time}</span>}
+                      </div>
+                      <p className="mt-1.5 text-[12px] font-medium leading-snug">{c.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="absolute -bottom-5 left-0 flex max-w-[280px] items-start gap-2.5 rounded-2xl bg-white p-3 text-left shadow-float ring-1 ring-zinc-200/70 sm:-left-10 dark:bg-zinc-900 dark:ring-zinc-800">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-bold text-white dark:bg-white dark:text-ink">e</span>
+            <p className="text-[12px] leading-snug">
+              <span className="font-bold">Evok</span>
+              <br />
+              moved &ldquo;Approve the contract&rdquo; to the top. It&apos;s due Thursday.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// --- two panels: summaries and replies ----------------------------------------------------
+
+const PINGS = [
+  { time: "7:42 AM", text: "3 emails need you today. Priya’s contract is due Thursday." },
+  { time: "12:04 PM", text: "Your flight moved to gate B14, 7:45 PM." },
+  { time: "6:48 PM", text: "Cleared 14 newsletters. 2 left that look personal." },
+];
+
+function PairPanels() {
+  return (
+    <section className="px-4 pb-16 sm:px-6">
+      <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-2">
+        <article className="reveal flex flex-col overflow-hidden rounded-[2.25rem] border border-zinc-200/80 bg-white p-7 sm:p-10 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="text-4xl font-semibold leading-[1.05] tracking-[-0.04em]">
+            Read before
+            <br />
+            you open it.
+          </h2>
+          <p className="mt-4 max-w-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+            A one-line summary on every card, and a nudge on your phone only when something really needs you.
+          </p>
+          <div aria-hidden className="mt-8 space-y-3">
+            {PINGS.map((p, i) => (
+              <div
+                key={p.time}
+                className="flex max-w-[360px] items-start gap-3 rounded-2xl bg-white p-3 shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800"
+                style={{ marginLeft: `${i * 6}%` }}
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-ink text-xs font-bold text-white dark:bg-white dark:text-ink">e</span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex justify-between text-[12px] font-bold">
+                    Evok <span className="font-normal text-zinc-400">{p.time}</span>
+                  </p>
+                  <p className="text-[13px] leading-snug text-zinc-600 dark:text-zinc-300">{p.text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div aria-hidden className="mt-6 flex items-center justify-between rounded-full border border-zinc-200 bg-zinc-50 py-2 pl-5 pr-2 text-sm text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900">
+            Ask your inbox…
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">↑</span>
+          </div>
+        </article>
+
+        <article className="reveal flex flex-col overflow-hidden rounded-[2.25rem] border border-zinc-200/80 bg-white p-7 sm:p-10 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="text-4xl font-semibold leading-[1.05] tracking-[-0.04em]">
+            Replies in
+            <br />
+            your voice.
+          </h2>
+          <p className="mt-4 max-w-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+            Hold the mic and say your points. Evok writes the reply in your tone. You edit, then you send. Nothing goes out without your tap.
+          </p>
+          <div aria-hidden className="mt-8 space-y-3">
+            <div className="ml-auto max-w-[300px] rounded-2xl rounded-br-md bg-ink px-4 py-3 text-[13px] text-white dark:bg-white dark:text-ink">
+              <span className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-cherry">
+                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cherry" /> 0:06
+              </span>
+              yes to thursday, ask them to send the final pdf, thanks
+            </div>
+            <div className="max-w-[360px] rounded-2xl bg-white p-4 shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Draft · Re: Contract redlines</p>
+              <p className="mt-2 text-[13px] leading-relaxed">
+                Hi Priya,
+                <br />
+                Thursday works for me. Could you send over the final PDF once legal signs off?
+                <br />
+                Thanks!
+              </p>
+              <div className="mt-3 flex justify-end gap-2">
+                <span className="rounded-full border border-zinc-200 px-3 py-1.5 text-[12px] font-semibold dark:border-zinc-700">Edit</span>
+                <span className="rounded-full bg-cherry px-3 py-1.5 text-[12px] font-bold text-white">Send</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+// --- promises (in place of testimonials) ---------------------------------------------------
+
+const PROMISES = [
+  ["Never trains AI", "Your email is not used to train AI models, ours or anyone else's."],
+  ["Encrypted at rest", "Email bodies, summaries, drafts and your Google token are encrypted."],
+  ["Nothing sends without you", "Every action has undo. Replies go out only when you tap Send."],
+  ["Never sold, never ads", "No advertising, no data brokers, no selling your information."],
+  ["Gmail stays the source", "Done archives, Later snoozes. Everything is still in Gmail. Evok never deletes mail."],
+  ["Delete in one step", "Delete your account in Settings to erase your data and revoke Google access."],
+];
+
+function Promises() {
+  return (
+    <section id="privacy" className="scroll-mt-24 px-6 py-20 text-center">
+      <p className="reveal text-sm font-medium text-zinc-500">Your data</p>
+      <h2 className="reveal mx-auto mt-3 max-w-2xl text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
+        Here&apos;s what we promise.
+      </h2>
+      <ul className="reveal mx-auto mt-12 grid max-w-5xl gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
+        {PROMISES.map(([t, d]) => (
+          <li key={t} className="rounded-[1.75rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-cherry-soft text-cherry dark:bg-cherry/20 dark:text-[#ff4d6d]">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12l5 5 9-10" />
+              </svg>
+            </span>
+            <p className="mt-4 font-bold">{t}</p>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{d}</p>
+          </li>
+        ))}
+      </ul>
+      <a href="/privacy" className="reveal mt-8 inline-block font-semibold underline decoration-cherry decoration-2 underline-offset-4">
+        Read the privacy policy
+      </a>
+    </section>
+  );
+}
+
+// --- FAQ -----------------------------------------------------------------------------------------
+
+const FAQS = [
+  ["What does Evok read?", "Your Gmail inbox from the last 30 days, then new mail as it arrives, so it can rank, summarise and search it. It asks Google only for what those features need."],
+  ["Does Evok train AI on my email?", "No. Your email is never used to train AI models. The AI services Evok uses process it only to give you summaries, drafts and answers."],
+  ["What does it cost?", "Nothing while Evok is in beta. There is a fair daily limit on AI use per person to keep it free."],
+  ["Is it Gmail only?", "Yes, for now. You can connect up to three Gmail accounts and see them in one stack."],
+  ["Will it send or delete anything on its own?", "No. Replies go out only when you tap Send, every swipe has undo, and Evok never deletes mail. Done archives in Gmail, Later snoozes."],
+  ["Does it work on my phone?", "Yes. Open Evok in your phone's browser and add it to your home screen. It opens full screen like an app, with notifications."],
+  ["How do I delete my data?", "Settings › Delete account. Evok erases everything it stored about you and revokes its access to your Google account."],
+];
+
+function Faq() {
+  return (
+    <section id="faq" className="scroll-mt-24 px-6 pb-20">
+      <div className="mx-auto max-w-3xl">
+        <h2 className="reveal text-center text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">Questions, answered.</h2>
+        <div className="reveal mt-10 divide-y divide-zinc-200 rounded-[2rem] border border-zinc-200/80 bg-white px-6 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950">
+          {FAQS.map(([q, a]) => (
+            <details key={q} className="group py-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left text-lg font-semibold [&::-webkit-details-marker]:hidden">
+                {q}
+                <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-zinc-100 text-lg transition-transform group-open:rotate-45 dark:bg-zinc-900">
+                  +
+                </span>
+              </summary>
+              <p className="mt-3 pr-12 leading-relaxed text-zinc-600 dark:text-zinc-400">{a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// --- closing -------------------------------------------------------------------------------------
+
+function Closing() {
+  return (
+    <section className="px-4 pb-24 sm:px-6">
+      <div className="reveal mx-auto grid max-w-5xl items-center gap-10 overflow-hidden rounded-[2.25rem] border border-zinc-200/80 bg-white px-7 pt-10 sm:px-12 lg:grid-cols-2 lg:pt-0 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="text-center lg:py-16 lg:text-left">
+          <h2 className="text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
+            You decide.
+            <br />
+            Evok does
+            <br />
+            the sorting.
+          </h2>
+          <p className="mx-auto mt-5 max-w-sm leading-relaxed text-zinc-600 lg:mx-0 dark:text-zinc-400">
+            Your first ranked stack is ready a minute after you sign in.
+          </p>
+          <a href={SIGN_IN} className="btn-ink mt-7 gap-3 px-6 py-3.5 text-base">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
+              <GoogleMark />
+            </span>
+            Continue with Google
+          </a>
+        </div>
+        <div className="mx-auto -mb-24 w-full max-w-[300px] lg:-mb-32 lg:mt-12">
+          <Phone tilt>
+            <PhoneStack />
+          </Phone>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// --- giant wordmark footer ------------------------------------------------------------------
+
+function BigWordmark({ footer }: { footer?: React.ReactNode }) {
+  return (
+    <div className="overflow-hidden bg-zinc-100 dark:bg-zinc-950">
+      <div aria-hidden className="flex select-none justify-center px-4 pt-16">
+        <Wordmark className="text-[clamp(5rem,22vw,19rem)]" />
+      </div>
+      <div className="mt-10">{footer}</div>
+    </div>
+  );
+}

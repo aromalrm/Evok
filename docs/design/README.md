@@ -10,6 +10,8 @@ Screens: `docs/design/screens/` (desktop 1440x900 and mobile 390x844, rendered f
 
 Inspired by Tinder's interaction patterns; Evok uses no Tinder fonts, logos, names or assets (its typeface is proprietary).
 
+**Wordmark (D49):** "Evok" drawn in square pixel blocks, two blocks thick with stepped corners, in cherry `#d2042d`, no icon or dot. One SVG path on a 27 x 8 grid (`Wordmark` in `src/app/onboarding.tsx`), used in every header, the loading screen and the giant landing footer. Preview: `wordmark-pixel.png`.
+
 ## Tokens (`web/src/app/globals.css`)
 
 | Token | Value | Use |
@@ -66,9 +68,9 @@ Screens: `mobile-*.png` (390x844, iPhone user agent), including `mobile-14-setti
 - When the stack reaches the low-priority pile it becomes one card: "N low priority.", a cherry **Clear all**, and a row per sender with **Unsubscribe** (filled: one tap; outlined ↗: opens the sender's page; none: no unsubscribe header). "Review them one by one" brings the cards back. Screens `*-15-low-priority-batch.png`.
 - With two or more Gmail accounts, cards carry an inbox pill (✉ domain, or the Gmail username) and Settings lists the accounts with Disconnect and "+ Add another Gmail account". Screens `*-16-two-accounts-card.png`, `*-17-settings-accounts.png`.
 
-## Landing and legal pages (M12)
+## Landing and legal pages (M12, rebuilt in D48)
 
-- Signed out, `/` keeps the welcome hero and adds "How it works" (three numbered steps) and "Your data" (six promise cards with a link to the privacy policy), then a footer with Privacy, Terms, Contact and Status. Screens `*-18-landing.png`.
+- Signed out, `/` is the landing page (`src/app/landing.tsx`), modelled on the structure of getstanley.ai (see `docs/research/stanley/`) in Evok's colours: floating pill nav, centred headline with "open it" on a cherry gradient pill, a phone showing the swiping card stack, how-it-works tiles, an "already sorted" board, summary and voice-reply panels, promise cards, FAQ, closing panel with a tilted phone, and a giant "evok." footer. Sections fade up as they scroll in (off with reduced motion). Screens `*-18-landing.png`, `*-22-landing-dark.png`, `*-23-landing-full.png`.
 - `/privacy` and `/terms` use the same black and white type with a cherry back link and narrow reading column (`.legal` in `globals.css`). Screens `*-19-privacy.png`.
 
 ## Light and dark mode
