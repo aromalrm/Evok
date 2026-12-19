@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { embeddings, messages, pushSubscriptions, users } from "@/db/schema";
 import { usageToday } from "@/server/limits";
-import { buildNotice, notifier, parseSubscription, type PushSend } from "@/server/notify";
+import { buildNotice, isPushServiceUrl, notifier, parseSubscription, type PushSend } from "@/server/notify";
 import type { Ranker } from "@/server/ranking/ai";
 import { rankThread } from "@/server/ranking/rank";
 import { answererFromEnv, type Answerer } from "@/server/search/ai";
@@ -391,7 +391,7 @@ describe("notification settings and subscriptions API", () => {
     const a = await createUser(db, "a@example.com");
     const b = await createUser(db, "b@example.com");
     expect((await postSub(await send("POST", "/api/push/subscriptions", null, SUB))).status).toBe(401);
-    for (const bad of [{ ...SUB, endpoint: "http://insecure.example/x" }, { ...SUB, keys: { p256dh: "a b", auth: "x" } }, { endpoint: SUB.endpoint }]) {
+    for (const bad of [{ ...SUB, endpoint: "http://insecure.example/x" }, { ...SUB, endpoint: "https://169.254.169.254/latest" }, { ...SUB, endpoint: "https://internal.example.com/hook" }, { ...SUB, endpoint: "https://fcm.googleapis.com.evil.example/x" }, { ...SUB, endpoint: "https://fcm.googleapis.com:8443/x" }, { ...SUB, keys: { p256dh: "a b", auth: "x" } }, { endpoint: SUB.endpoint }]) {
       expect((await postSub(await send("POST", "/api/push/subscriptions", a.user.id, bad))).status).toBe(400);
     }
     expect((await postSub(await send("POST", "/api/push/subscriptions", a.user.id, SUB))).status).toBe(200);
@@ -404,6 +404,9 @@ describe("notification settings and subscriptions API", () => {
     expect((await db.select().from(pushSubscriptions))[0].userId).toBe(b.user.id);
     expect(await (await deleteSub(await send("DELETE", "/api/push/subscriptions", b.user.id, { endpoint: SUB.endpoint }))).json()).toEqual({ removed: 1 });
     expect(parseSubscription(SUB)).toEqual({ endpoint: SUB.endpoint, p256dh: SUB.keys.p256dh, auth: SUB.keys.auth });
+    for (const ok of ["https://fcm.googleapis.com/fcm/send/x", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/x", "https://api.push.apple.com/x", "https://wns2-par02p.notify.windows.com/w/?token=x"]) {
+      expect(isPushServiceUrl(new URL(ok)), ok).toBe(true);
+    }
   });
 });
 

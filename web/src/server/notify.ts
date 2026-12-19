@@ -80,6 +80,20 @@ export function buildNotice(
 
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
+/**
+ * The browser push services (Chrome/Android, Firefox, Safari, Edge). The server sends a request
+ * to the endpoint for every notification, so any other host is refused: a made-up endpoint
+ * would turn notifications into requests to an address of the sender's choosing.
+ */
+const PUSH_HOSTS = ["fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"];
+const PUSH_HOST_SUFFIXES = [".push.apple.com", ".notify.windows.com", ".push.services.mozilla.com"];
+
+export function isPushServiceUrl(url: URL): boolean {
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((s) => host.endsWith(s));
+}
+
 export function parseSubscription(body: unknown): { endpoint: string; p256dh: string; auth: string } {
   const b = (body ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   let url: URL;
@@ -90,7 +104,7 @@ export function parseSubscription(body: unknown): { endpoint: string; p256dh: st
   }
   const { p256dh, auth } = b.keys ?? {};
   if (
-    url.protocol !== "https:" ||
+    !isPushServiceUrl(url) ||
     url.href.length > 1000 ||
     typeof p256dh !== "string" || !B64URL.test(p256dh) || p256dh.length > 200 ||
     typeof auth !== "string" || !B64URL.test(auth) || auth.length > 100
