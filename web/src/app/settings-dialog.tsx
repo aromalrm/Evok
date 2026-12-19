@@ -5,6 +5,7 @@ import { useKeyboardInset } from "@/lib/keyboard";
 import { api, limitMessage } from "@/lib/api";
 import { disablePush, enablePush, pushActive, pushSupported } from "@/lib/push";
 import { InstallApp, useInstallMode } from "./install-app";
+import { ThemeSwitch } from "./theme-switch";
 import type { AccountInfo } from "./triage";
 
 /** Same limit as the server (MAX_ACCOUNTS). */
@@ -16,7 +17,7 @@ const THRESHOLDS = [
   { value: 60, label: "Anything above normal" },
 ];
 
-/** PRD settings screen: voice tone, notifications, delete account. */
+/** PRD settings screen: accounts, notifications, appearance, voice tone, delete account. */
 export function SettingsDialog({
   tone,
   threshold,
@@ -198,7 +199,7 @@ export function SettingsDialog({
                   <select
                     value={threshold ?? 80}
                     onChange={(e) => void pickThreshold(Number(e.target.value))}
-                    className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 dark:border-zinc-700"
+                    className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
                   >
                     {THRESHOLDS.map((t) => (
                       <option key={t.value} value={t.value}>
@@ -216,6 +217,14 @@ export function SettingsDialog({
         </section>
 
         <section className="mt-6">
+          <h3 className="text-sm font-medium">Appearance</h3>
+          <p className="mt-1 text-xs text-zinc-500">System follows your phone or computer. Saved on this device.</p>
+          <div className="mt-2">
+            <ThemeSwitch />
+          </div>
+        </section>
+
+        <section className="mt-6">
           <h3 className="text-sm font-medium">Reply tone</h3>
           <p className="mt-1 text-xs text-zinc-500">Used when Evok drafts replies, e.g. &ldquo;short and friendly, no exclamation marks&rdquo;.</p>
           <textarea
@@ -227,7 +236,7 @@ export function SettingsDialog({
             maxLength={300}
             rows={2}
             aria-label="Reply tone"
-            className="mt-2 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700"
+            className="mt-2 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
           />
           <div className="mt-2 flex items-center justify-end gap-3">
             {saved && <span className="text-xs text-zinc-500">{saved}</span>}

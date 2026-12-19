@@ -1252,7 +1252,7 @@ function EmailHtml({ html }: { html: string }) {
   const doc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:">
 <base target="_blank">
-<style>body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style>
+<style>body{margin:0;padding:12px 14px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style>
 </head><body>${html}</body></html>`;
 
   const measure = () => {

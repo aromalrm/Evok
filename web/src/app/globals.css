@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 /*
+ * `dark:` follows the appearance choice (System / Light / Dark in Settings), which a script in
+ * <head> writes to <html data-theme> before the first paint. See src/lib/theme.ts.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
  * Evok design tokens: black, white and cherry red.
  * Cherry marks Done, the primary action and high priority; everything else is black, white and grey.
  * Heavy geometric type (Montserrat display, Figtree body), round action buttons, bold pills.
@@ -101,8 +107,15 @@
   color-scheme: light;
 }
 
+:root[data-theme="dark"] {
+  --background: #000000;
+  --foreground: #ffffff;
+  color-scheme: dark;
+}
+
+/* Without JavaScript nothing sets data-theme, so fall back to the device setting. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --background: #000000;
     --foreground: #ffffff;
     color-scheme: dark;
@@ -252,8 +265,6 @@ label {
 .legal strong {
   color: var(--foreground);
 }
-@media (prefers-color-scheme: dark) {
-  .legal {
-    color: var(--color-zinc-300);
-  }
+[data-theme="dark"] .legal {
+  color: var(--color-zinc-300);
 }
