@@ -247,9 +247,7 @@ describe("DELETE /api/account", () => {
 
     // The old session cookie no longer reaches anything.
     expect((await getMe(await req("/api/me", a.user.id))).status).toBe(401);
-    const feed = await getFeed(await req("/api/feed", a.user.id));
-    expect(feed.status).toBe(200);
-    expect(((await feed.json()) as { items: unknown[] }).items).toEqual([]);
+    expect((await getFeed(await req("/api/feed", a.user.id))).status).toBe(401); // D53: the user row is gone
     expect((await deleteAccountRoute(await del(a.user.id))).status).toBe(401);
     expect((await postDraft(await post("/api/drafts", a.user.id, { threadId: a.threadId, points: "x" }))).status).toBe(401);
   });

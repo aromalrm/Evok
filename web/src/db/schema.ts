@@ -28,6 +28,8 @@ export const users = pgTable("users", {
   tonePreference: text("tone_preference"),
   /** Push notifications for mail scoring at least this much; null = off (PRD F7). */
   notifyThreshold: integer("notify_threshold"),
+  /** Goes up by one on sign-out: every session token carries the version it was issued for (D53). */
+  sessionVersion: integer("session_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 

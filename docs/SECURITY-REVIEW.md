@@ -23,6 +23,7 @@ Whole-codebase review of `web/` (every API route, auth, sync, AI, unsubscribe, p
 - **Abuse limits:** rate limits on every costly route and a daily AI budget; audio uploads capped at 4 MB.
 - **AI output:** scores clamped to 0–100, categories checked, search citations mapped only to real sources, answers rendered as text (never HTML).
 - **Headers:** CSP, HSTS (preload), `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, Referrer-Policy, Permissions-Policy, COOP.
+- **Sessions (D53):** each token carries the user's `session_version`, checked against the database on every request. Signing out raises it, which ends every session on every device (a stolen cookie stops working too); a deleted account's tokens stop working because the user row is gone. An already-ended token can't sign the user out again.
 - **Offline cache:** the service worker never caches API responses; local mail cache is cleared on sign-out.
 - **Dependencies:** `npm audit --omit=dev` finds 0 issues.
 
@@ -30,7 +31,6 @@ Whole-codebase review of `web/` (every API route, auth, sync, AI, unsubscribe, p
 
 | Item | Why it's open |
 |---|---|
-| **Sessions can't be revoked.** Signing out deletes the cookie, but a stolen token stays valid until it expires (30 days). | The fix is a `session_version` column on `users`, checked on every request and bumped on sign-out ("sign out everywhere") and account deletion. That's a data-model change, so it needs your OK (CLAUDE.md). Recommended before public launch. |
 | `npm audit` (dev only): 4 moderate advisories in esbuild inside `drizzle-kit`. | Only affects an esbuild dev server, which Evok never runs; never shipped to users. The automatic fix downgrades drizzle-kit (breaking). Re-check when drizzle-kit updates. |
 | `script-src 'unsafe-inline'` in the CSP. | Needed by Next.js with Partial Prerendering (nonces turn it off). Justified in `docs/LAUNCH.md`; React escapes all mail text, and email HTML has no scripts. |
 | `APP_URL` must be set in production. | Without it, the OAuth redirect is built from the request's host. Google only accepts registered redirect URLs, so this is defence in depth. Already in `docs/DEPLOY.md`. |

@@ -497,7 +497,7 @@ export function Triage({
                       Settings
                     </button>
                     <button role="menuitem" onClick={() => { setMenuOpen(false); void signOut(); }} className="w-full rounded-xl px-3 py-2 text-left text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
-                      Sign out
+                      Sign out on all devices
                     </button>
                   </div>
                 </>
