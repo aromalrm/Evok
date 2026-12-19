@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Figtree, Geist_Mono, Montserrat } from "next/font/google";
 import "./globals.css";
 import { RegisterServiceWorker } from "./register-sw";
+import { ThemeSync } from "./theme-switch";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 const figtree = Figtree({
   variable: "--font-figtree",
@@ -43,10 +45,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${figtree.variable} ${montserrat.variable} ${geistMono.variable} h-full antialiased`}
+      // The theme script sets data-theme before React loads, so the server HTML lacks it.
+      suppressHydrationWarning
     >
+      <head>
+        {/* Applies the saved light/dark choice before the first paint (no flash). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         {children}
         <RegisterServiceWorker />
+        <ThemeSync />
       </body>
     </html>
   );

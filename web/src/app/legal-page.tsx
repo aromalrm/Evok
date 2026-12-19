@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Wordmark } from "./onboarding";
 import { LEGAL_EFFECTIVE_DATE, siteDetails } from "@/lib/site";
+import { ThemeSwitch } from "./theme-switch";
 
 /** Shared frame for the privacy policy and terms: readable prose, header and footer. */
 export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
@@ -48,6 +49,7 @@ export function SiteFooter() {
           {supportEmail && <a href={`mailto:${supportEmail}`} className="hover:text-ink dark:hover:text-white">Contact</a>}
           <Link href="/status" className="hover:text-ink dark:hover:text-white">Status</Link>
         </nav>
+        <ThemeSwitch compact />
       </div>
     </footer>
   );
