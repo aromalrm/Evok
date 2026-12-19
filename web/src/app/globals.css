@@ -206,6 +206,10 @@ label {
 @utility surface {
   @apply rounded-[1.75rem] bg-card shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800;
 }
+/* Landing-style white panel: flat, soft border (D52). */
+@utility panel {
+  @apply rounded-[2rem] border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950;
+}
 @utility kbd {
   @apply inline-flex min-w-5 items-center justify-center rounded-md border border-zinc-300 bg-card px-1.5 py-px font-mono text-[11px] leading-4 text-zinc-600 shadow-[0_1px_0_var(--color-zinc-300)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-none;
 }

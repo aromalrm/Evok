@@ -166,7 +166,7 @@ export function Composer({
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow">Reply</p>
-            <h2 className="truncate font-display text-3xl leading-tight tracking-tight">{subject ?? "(no subject)"}</h2>
+            <h2 className="truncate font-semibold text-3xl leading-tight tracking-[-0.04em]">{subject ?? "(no subject)"}</h2>
           </div>
           <button onClick={onClose} disabled={busy} className="rounded-full px-3 py-1 text-sm text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800">
             Cancel

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
+import { Highlight } from "./landing";
 
 export type SearchSourceItem = { ref: string; threadId: string; messageId: string; subject: string | null; from: string | null; sentAt: string };
 type Result = { found: boolean; answer: string; sources: SearchSourceItem[] };
@@ -48,11 +49,12 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
   const byRef = new Map(result?.sources.map((s) => [s.ref, s]) ?? []);
 
   return (
-    <div className="flex flex-1 animate-rise flex-col pb-8">
-      <h1 className="mb-6 font-display text-5xl leading-none tracking-tight">
-        Ask your <em className="not-italic text-cherry">inbox.</em>
+    <div className="flex flex-1 animate-rise flex-col pb-8 text-center">
+      <h1 className="text-[2.6rem] font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl">
+        Ask your <Highlight>inbox</Highlight>
       </h1>
-      <form onSubmit={ask} className="flex gap-2 rounded-full border border-zinc-300 bg-card p-1.5 shadow-card focus-within:border-ink focus-within:ring-4 focus-within:ring-cherry/30 dark:border-zinc-700 dark:bg-zinc-900">
+      <p className="mx-auto mb-8 mt-4 max-w-md text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">Answers come only from your mail, with a link to each email they use.</p>
+      <form onSubmit={ask} className="flex gap-2 rounded-full border border-zinc-200/80 bg-white p-1.5 text-left shadow-[0_20px_50px_-24px_rgb(10_10_11/0.35)] focus-within:border-ink focus-within:ring-4 focus-within:ring-cherry/20 dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-none dark:focus-within:border-zinc-500">
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
@@ -73,7 +75,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
       {error && <p className="mt-4 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
 
       {result && (
-        <div className="mt-5 surface p-6" aria-live="polite">
+        <div className="panel mt-5 p-6 text-left" aria-live="polite">
           <p className="whitespace-pre-wrap leading-relaxed">
             {result.answer.split(/(\[S\d+\])/g).map((part, i) => {
               const s = byRef.get(part.slice(1, -1));
@@ -109,19 +111,18 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
       )}
       {!result && !error && !busy && (
         <div className="mt-6">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {["When is my next flight?", "What did legal say about the contract?", "Any invoices due this week?"].map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => setQuestion(q)}
-                className="rounded-full border border-zinc-300 px-3.5 py-1.5 text-sm text-zinc-600 transition hover:border-ink hover:text-ink dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100"
+                className="rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-600 transition hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-zinc-100"
               >
                 {q}
               </button>
             ))}
           </div>
-          <p className="mt-6 text-sm text-zinc-500">Answers come only from your mail, with a link to each email they use.</p>
         </div>
       )}
     </div>
