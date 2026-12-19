@@ -145,7 +145,7 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
       {view.kind === "error" && (
         <Centered>
           <Wordmark className="mb-6" />
-          <p className="max-w-sm font-display text-3xl leading-tight">{view.message}</p>
+          <p className="max-w-sm font-semibold tracking-[-0.04em] text-3xl leading-tight">{view.message}</p>
           <button onClick={() => void start()} className="btn-ink mt-2">
             Try again
           </button>

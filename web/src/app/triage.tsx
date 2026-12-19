@@ -21,6 +21,7 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ShortcutLegend, Wordmark } from "./onboarding";
+import { Glow, Highlight } from "./landing";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null };
@@ -438,25 +439,26 @@ export function Triage({
 
   return (
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
-    <div className="flex w-full flex-1 flex-col">
-      <header className="pt-safe sticky top-0 z-20 border-b border-zinc-200/70 bg-paper/80 backdrop-blur-xl dark:border-zinc-800/70 dark:bg-zinc-950/80">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:h-16">
-          <Wordmark />
-          <nav className="mx-auto hidden rounded-full sm:flex bg-zinc-200/60 p-1 text-sm dark:bg-zinc-800/70" aria-label="Views">
+    <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 dark:bg-black">
+      <Glow />
+      <header className="pt-safe sticky top-0 z-20 px-3 sm:px-6">
+        <div className="mx-auto mt-3 flex w-full max-w-6xl items-center justify-between gap-4 rounded-full border border-zinc-200/80 bg-white/80 py-2 pl-5 pr-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75">
+          <Wordmark className="text-[1.45rem]" />
+          <nav className="mx-auto hidden rounded-full bg-zinc-100 p-1 text-sm sm:flex dark:bg-zinc-900" aria-label="Views">
             {(["inbox", "later", "search"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
                 aria-current={tab === t ? "page" : undefined}
                 className={`rounded-full px-4 py-1.5 font-medium capitalize transition-colors ${
-                  tab === t ? "bg-card text-ink shadow-sm dark:bg-zinc-100" : "text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-zinc-100"
+                  tab === t ? "bg-ink text-white shadow-sm dark:bg-white dark:text-ink" : "text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-zinc-100"
                 }`}
               >
                 {t === "inbox" ? (
                   <>
                     Inbox
                     {items && (
-                      <span className="ml-1.5 font-mono text-xs tabular-nums text-zinc-500">
+                      <span className={`ml-1.5 font-mono text-xs tabular-nums ${tab === "inbox" ? "text-white/60 dark:text-ink/50" : "text-zinc-500"}`}>
                         {items.length}
                         {cursor ? "+" : ""}
                       </span>
@@ -482,14 +484,14 @@ export function Triage({
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label="Account menu"
                 aria-expanded={menuOpen}
-                className="grid h-9 w-9 place-items-center rounded-full bg-ink font-medium text-paper ring-offset-2 ring-offset-paper hover:ring-2 hover:ring-cherry dark:bg-zinc-100 dark:text-ink dark:ring-offset-zinc-950"
+                className="grid h-10 w-10 place-items-center rounded-full bg-cherry font-bold text-white ring-offset-2 ring-offset-white hover:ring-2 hover:ring-cherry/50 dark:ring-offset-zinc-950"
               >
                 {initials}
               </button>
               {menuOpen && (
                 <>
                   <button aria-hidden tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} />
-                  <div role="menu" className="surface absolute right-0 top-11 z-20 w-60 animate-rise overflow-hidden p-1.5 text-sm">
+                  <div role="menu" className="surface absolute right-0 top-12 z-20 w-60 animate-rise overflow-hidden p-1.5 text-sm">
                     {me.user.email && <p className="truncate px-3 pb-2 pt-1.5 text-xs text-zinc-500">{me.user.email}</p>}
                     <button role="menuitem" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }} className="w-full rounded-xl px-3 py-2 text-left text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
                       Settings
@@ -505,14 +507,14 @@ export function Triage({
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-5 sm:px-5 sm:pb-10 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-6 sm:px-6 sm:pb-12 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           {tab === "inbox" && items && items.length > 0 && (
-            <div className="sticky top-28 animate-rise">
-              <p className="eyebrow">Today</p>
-              <p className="mt-3 font-display text-6xl leading-none tabular-nums">{cleared}</p>
+            <div className="sticky top-28 animate-rise rounded-[2rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <Pill>Today</Pill>
+              <p className="mt-4 text-6xl font-semibold leading-none tracking-[-0.05em] tabular-nums">{cleared}</p>
               <p className="mt-1 text-sm text-zinc-500">cleared this session</p>
-              <div className="mt-5 h-1 w-40 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
                 <div className="h-full rounded-full bg-cherry transition-[width] duration-500" style={{ width: `${total ? (cleared / total) * 100 : 0}%` }} />
               </div>
               <p className="mt-2 text-xs text-zinc-500">
@@ -538,7 +540,7 @@ export function Triage({
                   {lowCount > 0 && !batchMode && (
                     <button
                       onClick={clearLowPriority}
-                      className="rounded-full px-3 py-1 text-sm text-zinc-600 hover:bg-zinc-200/70 hover:text-ink dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      className="rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-zinc-100"
                       title="Mark every low-priority thread as done (you can undo)"
                     >
                       Clear low priority
@@ -568,12 +570,12 @@ export function Triage({
 
         <aside className="hidden lg:block">
           {tab === "inbox" && items && items.length > 1 && !batchMode && (
-            <div className="sticky top-28 animate-rise">
-              <p className="eyebrow mb-3">Up next</p>
+            <div className="sticky top-28 animate-rise rounded-[2rem] border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+              <div className="mb-2 px-2 pt-1"><Pill>Up next</Pill></div>
               <ol className="space-y-1">
                 {items.slice(1, 7).map((i) => (
                   <li key={i.id}>
-                    <button onClick={() => setOpenThread(i)} className="group flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-card dark:hover:bg-zinc-900">
+                    <button onClick={() => setOpenThread(i)} className="group flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900">
                       <PriorityDot item={i} />
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium">{senderName(i)}</span>
@@ -673,13 +675,23 @@ export function Triage({
   );
 }
 
+/** Small rounded label with a cherry dot, as on the landing page. */
+function Pill({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-zinc-50 px-3 py-1 text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+      <span className="h-1.5 w-1.5 rounded-full bg-cherry" />
+      {children}
+    </span>
+  );
+}
+
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-24 text-center">{children}</div>;
 }
 
 function CardSkeleton() {
   return (
-    <div aria-label="Loading inbox" className="surface h-[clamp(17rem,calc(100dvh-21rem),32rem)] sm:h-[25rem] overflow-hidden p-7">
+    <div aria-label="Loading inbox" className="surface h-[clamp(16rem,calc(100dvh-24.5rem),32rem)] sm:h-[25rem] overflow-hidden p-7">
       {[40, 85, 70, 100, 92].map((w, i) => (
         <div
           key={i}
@@ -694,14 +706,15 @@ function CardSkeleton() {
 function InboxClear({ cleared }: { cleared: number }) {
   return (
     <div className="flex flex-1 animate-rise flex-col items-center justify-center py-20 text-center">
-      <div aria-hidden className="relative mb-10 h-28 w-28">
-        <span className="absolute inset-0 rounded-full bg-cherry" />
-        <span className="absolute inset-0 grid place-items-center font-display text-5xl text-ink">✓</span>
+      <div aria-hidden className="mb-8 grid h-24 w-24 place-items-center rounded-full bg-cherry text-white shadow-[0_20px_40px_-12px_rgb(210_4_45/0.6)]">
+        <svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
       </div>
-      <p className="font-display text-6xl leading-none tracking-tight">
-        Inbox <em className="not-italic text-cherry">zero.</em>
+      <p className="text-5xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl">
+        Inbox <Highlight>zero</Highlight>
       </p>
-      <p className="mt-4 max-w-xs text-zinc-500">
+      <p className="mt-5 max-w-sm text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
         {cleared > 0 ? `${cleared} cleared this session. ` : ""}Nothing left to triage from the last 30 days. New mail lands here as it arrives.
       </p>
     </div>
@@ -740,7 +753,7 @@ function CardStack({
   const visible = items.slice(0, 3);
   return (
     <div className="flex flex-1 flex-col items-center">
-      <div className="relative h-[clamp(17rem,calc(100dvh-21rem),32rem)] sm:h-[25rem] w-full">
+      <div className="relative h-[clamp(16rem,calc(100dvh-24.5rem),32rem)] sm:h-[25rem] w-full">
         {visible
           .map((item, depth) => ({ item, depth }))
           .reverse()
@@ -751,14 +764,14 @@ function CardStack({
               <div
                 key={item.id}
                 aria-hidden
-                className="absolute inset-0 rounded-[1.75rem] bg-zinc-800 shadow-card transition-[transform,opacity] duration-300 dark:bg-zinc-900"
-                style={{ transform: `translateY(${depth * 12}px) scale(${1 - depth * 0.045})`, opacity: 1 - depth * 0.3 }}
+                className="absolute inset-0 rounded-[1.75rem] bg-white shadow-card ring-1 ring-zinc-200/70 transition-[transform,opacity] duration-300 dark:bg-zinc-900 dark:ring-zinc-800"
+                style={{ transform: `translateY(${depth * 14}px) scale(${1 - depth * 0.05})`, opacity: 1 - depth * 0.25 }}
               />
             ),
           )}
       </div>
       <div className="mt-6 flex w-full items-end justify-center gap-6 sm:mt-8">
-        <RoundAction label="Later" hint="←" size="h-16 w-16" onClick={() => onLater(items[0])} className="text-ink hover:bg-ash dark:text-white">
+        <RoundAction label="Later" hint="←" size="h-16 w-16" onClick={() => onLater(items[0])} className="text-ink dark:text-white">
           <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
             <circle cx="12" cy="12" r="8.5" />
             <path d="M12 7.5V12l3 2" />
@@ -769,7 +782,7 @@ function CardStack({
             <path d="M8 5h11v11M19 5 5 19" />
           </svg>
         </RoundAction>
-        <RoundAction label="Done" hint="→" size="h-20 w-20" onClick={() => onDone(items[0])} className="text-cherry hover:bg-cherry hover:text-white">
+        <RoundAction label="Done" hint="→" size="h-20 w-20" onClick={() => onDone(items[0])} className="bg-cherry text-white shadow-[0_16px_32px_-10px_rgb(210_4_45/0.65)] dark:bg-cherry">
           <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="m5 12.5 4.5 4.5L19 7.5" />
           </svg>
@@ -866,53 +879,51 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className="absolute inset-0 flex animate-rise cursor-grab touch-pan-y select-none flex-col overflow-hidden rounded-[1.75rem] bg-ink p-6 text-white shadow-card outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 active:cursor-grabbing sm:p-7 dark:ring-white/10"
+      className="absolute inset-0 flex animate-rise cursor-grab touch-pan-y select-none flex-col overflow-hidden rounded-[1.75rem] bg-white p-6 text-ink shadow-[0_30px_60px_-24px_rgb(10_10_11/0.3)] outline-none ring-1 ring-zinc-200/70 focus-visible:ring-4 focus-visible:ring-cherry/50 active:cursor-grabbing sm:p-7 dark:bg-zinc-900 dark:text-white dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-zinc-800"
       style={{
         transform: `translateX(${dx}px) rotate(${dx / 28}deg)`,
         transition: dragging && !leaving ? "none" : "transform 200ms cubic-bezier(0.2,0.8,0.2,1)",
-        backgroundImage: `${high ? "radial-gradient(130% 70% at 100% 0%, rgb(210 4 45 / 0.6), transparent 60%), " : ""}linear-gradient(180deg, #2a2a2e 0%, #0a0a0b 72%)`,
+        backgroundImage: high ? "radial-gradient(90% 55% at 100% 0%, rgb(210 4 45 / 0.10), transparent 70%)" : undefined,
       }}
     >
       <div
         aria-hidden
-        className={`pointer-events-none absolute inset-0 ${dx >= 0 ? "bg-cherry" : "bg-white"}`}
-        style={{ opacity: progress * (dx >= 0 ? 0.55 : 0.35) }}
+        className={`pointer-events-none absolute inset-0 ${dx >= 0 ? "bg-cherry" : "bg-zinc-400"}`}
+        style={{ opacity: progress * (dx >= 0 ? 0.16 : 0.14) }}
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute left-6 top-8 z-10 rounded-lg border-[5px] border-cherry bg-white/95 px-3 py-0.5 font-display text-3xl uppercase tracking-tight text-cherry"
+        className="pointer-events-none absolute left-6 top-[34%] z-10 rounded-xl border-[4px] border-cherry bg-white px-3 py-0.5 text-3xl font-extrabold uppercase tracking-[-0.03em] text-cherry"
         style={{ opacity: dx > 0 ? progress : 0, transform: `rotate(-14deg) scale(${0.85 + progress * 0.15})` }}
       >
         Done
       </div>
       <div
         aria-hidden
-        className="pointer-events-none absolute right-6 top-8 z-10 rounded-lg border-[5px] border-ink bg-white/95 px-3 py-0.5 font-display text-3xl uppercase tracking-tight text-ink"
+        className="pointer-events-none absolute right-6 top-[34%] z-10 rounded-xl border-[4px] border-ink bg-white px-3 py-0.5 text-3xl font-extrabold uppercase tracking-[-0.03em] text-ink"
         style={{ opacity: dx < 0 ? progress : 0, transform: `rotate(14deg) scale(${0.85 + progress * 0.15})` }}
       >
         Later
       </div>
 
-      <div className="relative flex items-center justify-between gap-3 text-sm text-white/70">
-        <span className="flex items-center gap-2">
-          {item.unread && <span aria-label="Unread" className="h-2 w-2 rounded-full bg-cherry ring-2 ring-white/20" />}
+      <div className="relative flex items-start justify-between gap-3">
+        <RankBadges item={item} />
+        <span className="flex shrink-0 items-center gap-2 pt-1 text-sm text-zinc-500">
+          {item.unread && <span aria-label="Unread" className="h-2 w-2 rounded-full bg-cherry" />}
           {formatDate(item.lastMessageAt)}
-        </span>
-        <span className="flex gap-1" aria-hidden>
-          {Array.from({ length: Math.min(item.messageCount, 5) }).map((_, i) => (
-            <span key={i} className={`h-1 w-5 rounded-full ${i === 0 ? "bg-white" : "bg-white/30"}`} />
-          ))}
         </span>
       </div>
 
       <div className="relative mt-auto">
-        <p className="flex items-baseline gap-2 font-display text-[2rem] leading-none">
-          <span className="truncate">{name}</span>
-          {item.messageCount > 1 && <span className="shrink-0 text-2xl font-semibold text-white/70">{item.messageCount}</span>}
-        </p>
-        <h2 className="mt-2 line-clamp-2 text-xl font-bold leading-snug">{item.subject ?? "(no subject)"}</h2>
-        <RankBadges item={item} onDark />
-        <p className="mt-4 line-clamp-3 text-[15px] leading-snug text-white/75">
+        <div className="flex items-center gap-3">
+          <Avatar name={name} />
+          <p className="flex min-w-0 items-baseline gap-2 text-[15px] font-semibold text-zinc-500 dark:text-zinc-400">
+            <span className="truncate">{name}</span>
+            {item.messageCount > 1 && <span className="shrink-0 rounded-full bg-zinc-100 px-2 text-xs font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{item.messageCount}</span>}
+          </p>
+        </div>
+        <h2 className="mt-3 line-clamp-2 text-[1.6rem] font-semibold leading-[1.12] tracking-[-0.035em]">{item.subject ?? "(no subject)"}</h2>
+        <p className="mt-4 line-clamp-3 rounded-2xl bg-zinc-50 p-4 text-[15px] leading-snug text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
           {item.rank?.summary || item.preview || "No preview available."}
         </p>
       </div>
@@ -933,16 +944,16 @@ function formatDue(date: string): string {
   return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 }
 
-const chip = "rounded-full border px-3 py-1 text-xs font-bold";
+const chip = "rounded-full border px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide";
 
 function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean }) {
   const r = item.rank;
   const multi = useContext(MultiAccount);
-  const plain = onDark ? "border-white/30 bg-white/10 text-white" : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300";
-  if (!r) return <p className={`relative mt-4 w-fit ${chip} ${plain}`}>Ranking…</p>;
+  const plain = onDark ? "border-white/20 bg-white/10 text-white" : "border-transparent bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300";
+  if (!r) return <p className={`relative w-fit ${chip} ${plain} ${onDark ? "mt-4" : ""}`}>Ranking…</p>;
   const p = priorityOf(r.score);
   return (
-    <div className="relative mt-4 flex flex-wrap items-center gap-1.5">
+    <div className={`relative flex flex-wrap items-center gap-1.5 ${onDark ? "mt-4" : ""}`}>
       <span className={`${chip} ${p.label === "High" ? "border-cherry bg-cherry text-white" : plain}`}>
         {p.label} priority
         {r.corrected ? " · by you" : ""}
@@ -970,16 +981,16 @@ function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Da
 
   return (
     <Sheet onClose={onClose} label="Snooze until">
-      <p className="eyebrow mb-2 truncate">Later · {item.subject ?? "(no subject)"}</p>
-      <h2 className="mb-5 font-display text-4xl leading-none tracking-tight">
-        Bring it back <em className="not-italic text-cherry">when?</em>
+      <p className="mb-3 truncate text-sm text-zinc-500">Later · {item.subject ?? "(no subject)"}</p>
+      <h2 className="mb-6 text-4xl font-semibold leading-[1.05] tracking-[-0.045em]">
+        Bring it back <Highlight>when</Highlight>?
       </h2>
       <div className="grid gap-2">
         {options.map((o) => (
           <button
             key={o.id}
             onClick={() => onPick(o.at)}
-            className="group flex items-center justify-between rounded-2xl border border-zinc-200 bg-card px-4 py-3.5 text-left transition hover:border-ink hover:bg-ash/25 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-ash/10"
+            className="group flex items-center justify-between rounded-2xl border border-zinc-200/80 bg-white px-4 py-3.5 text-left transition hover:border-ink dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-400"
           >
             <span className="font-medium">{o.label}</span>
             <span className="text-sm font-semibold text-zinc-500">{formatSnooze(o.at, now)}</span>
@@ -992,7 +1003,7 @@ function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Da
           value={custom}
           onChange={(e) => setCustom(e.target.value)}
           aria-label="Custom snooze time"
-          className="flex-1 rounded-full border border-zinc-300 bg-card px-4 py-2 text-sm outline-none focus:border-ink dark:border-zinc-700 dark:bg-zinc-900"
+          className="flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm outline-none focus:border-ink dark:border-zinc-800 dark:bg-zinc-950"
         />
         <button
           disabled={!customValid}
@@ -1010,7 +1021,7 @@ function Sheet({ children, onClose, label }: { children: React.ReactNode; onClos
   return (
     <div role="dialog" aria-modal aria-label={label} className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="pb-safe-6 relative w-full max-w-md animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-8 sm:rounded-[2rem] dark:bg-zinc-900">
+      <div className="pb-safe-6 relative w-full max-w-md animate-rise rounded-t-[2.25rem] border border-zinc-200/80 bg-zinc-50 p-6 shadow-float sm:rounded-[2.25rem] sm:pb-8 dark:border-zinc-800 dark:bg-zinc-900">
         <span aria-hidden className="mx-auto mb-5 block h-1 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
         {children}
       </div>
@@ -1035,16 +1046,16 @@ function LaterList({
   if (items.length === 0)
     return (
       <Centered>
-        <p className="font-display text-5xl leading-none tracking-tight">
-          Nothing <em className="not-italic text-cherry">waiting.</em>
+        <p className="text-5xl font-semibold leading-[1.04] tracking-[-0.045em]">
+          Nothing <Highlight>waiting</Highlight>
         </p>
-        <p className="max-w-xs text-zinc-500">Swipe left on a card and it comes back here, then to the top of your stack at the time you pick.</p>
+        <p className="mt-2 max-w-sm text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">Swipe left on a card and it comes back here, then to the top of your stack at the time you pick.</p>
       </Centered>
     );
   return (
     <div className="mb-8 animate-rise space-y-8">
-      <div className="flex items-baseline justify-between">
-        <h1 className="font-display text-4xl leading-none tracking-tight">Later</h1>
+      <div className="flex items-end justify-between">
+        <h1 className="text-5xl font-semibold leading-none tracking-[-0.045em]">Later</h1>
         <p className="text-sm text-zinc-500">
           <span className="font-bold text-ink dark:text-white">{items.length}</span> snoozed
         </p>
@@ -1062,9 +1073,9 @@ function LaterList({
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{g.items.length}</span>
             <span className="ml-auto hidden text-xs text-zinc-400 sm:inline">{g.hint}</span>
           </div>
-          <ul className={`surface divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800 ${g.id === "overdue" ? "ring-2 ring-cherry/60" : ""}`}>
+          <ul className={`panel divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800 ${g.id === "overdue" ? "border-cherry/50 ring-2 ring-cherry/20" : ""}`}>
             {g.items.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+              <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900">
                 <Avatar name={senderName(item)} />
                 <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
                   <span className="block truncate font-bold">{senderName(item)}</span>
@@ -1085,7 +1096,7 @@ function LaterList({
                       </span>
                     )}
                     {item.snoozeUntil && (
-                      <span className="rounded-full bg-ash px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                      <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                         Back {formatSnooze(new Date(item.snoozeUntil))}
                       </span>
                     )}
@@ -1148,18 +1159,18 @@ function ThreadView({
   }, [item.id, cache, onError]);
 
   return (
-    <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex animate-rise flex-col bg-paper dark:bg-zinc-950">
-      <header className="pt-safe border-b border-zinc-200/70 bg-paper/85 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/85">
-        <div className="mx-auto flex h-14 max-w-3xl sm:h-16 items-center gap-3 px-4">
-          <button onClick={onClose} className="btn-ghost px-3.5 py-1.5" aria-label="Back">
+    <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex animate-rise flex-col bg-zinc-50 dark:bg-black">
+      <header className="pt-safe px-3 sm:px-6">
+        <div className="mx-auto mt-3 flex max-w-3xl items-center gap-3 rounded-full border border-zinc-200/80 bg-white/80 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75">
+          <button onClick={onClose} className="btn-ghost border-transparent px-3.5 py-1.5 dark:border-transparent" aria-label="Back">
             ← <span className="hidden sm:inline">Back</span> <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
           </button>
         </div>
       </header>
       <div className="flex-1 overscroll-contain overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-4 px-4 pb-10 pt-6 sm:pt-8">
-          <h1 className="font-display text-[2rem] leading-[1.05] tracking-tight sm:text-[2.6rem]">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
-          <section className="rounded-3xl bg-ink p-5 text-paper dark:bg-zinc-900">
+          <h1 className="text-[2rem] font-semibold leading-[1.06] tracking-[-0.045em] sm:text-[2.75rem]">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
+          <section className="rounded-[2rem] bg-ink p-6 text-white [background-image:radial-gradient(90%_80%_at_100%_0%,rgb(210_4_45/0.35),transparent_60%)] dark:bg-zinc-900">
             <span className="eyebrow mb-2 flex items-center gap-1.5 text-zinc-400">
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cherry" />
               Evok summary
@@ -1185,10 +1196,10 @@ function ThreadView({
               })}
             </div>
           </section>
-          {!thread && !failed && <div className="surface h-48 animate-pulse" />}
+          {!thread && !failed && <div className="panel h-48 animate-pulse" />}
           {!thread && failed && <p className="p-8 text-center text-zinc-500">Could not load this conversation. Check your connection.</p>}
           {thread?.messages.map((m) => (
-            <section key={m.id} className="surface p-5">
+            <section key={m.id} className="panel p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={m.isSentByUser ? "You" : m.from.name ?? m.from.email ?? "?"} />
@@ -1211,18 +1222,18 @@ function ThreadView({
           ))}
         </div>
       </div>
-      <footer className="border-t border-zinc-200/70 bg-paper/90 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90">
-        <div className="pb-safe-3 mx-auto flex max-w-3xl gap-3 p-3 sm:pb-3">
-          <button onClick={onReply} className="btn-ghost h-12 flex-1">
+      <footer className="pb-safe-3 px-3 sm:px-6 sm:pb-4">
+        <div className="mx-auto mb-3 flex max-w-3xl gap-2 rounded-full border border-zinc-200/80 bg-white/85 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.25)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/80">
+          <button onClick={onReply} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
             Reply <span className="kbd hidden sm:inline-flex">R</span>
           </button>
           {inInbox && (
             <>
-              <button onClick={onLater} className="btn-ghost h-12 flex-1 hover:border-ink hover:bg-ash/25">
+              <button onClick={onLater} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
                 Later <span className="kbd hidden sm:inline-flex">←</span>
               </button>
-              <button onClick={onDone} className="btn-ink h-12 flex-1">
-                Done <span className="text-cherry dark:text-cherry-deep">→</span>
+              <button onClick={onDone} className="btn-cherry h-12 flex-1">
+                Done <span className="opacity-70">→</span>
               </button>
             </>
           )}
@@ -1273,7 +1284,7 @@ function EmailHtml({ html }: { html: string }) {
         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         srcDoc={doc}
         onLoad={measure}
-        className="w-full rounded-lg bg-white"
+        className="w-full rounded-2xl bg-white"
         style={{ height }}
       />
     </div>
@@ -1339,9 +1350,9 @@ function TabBar({
   return (
     <nav
       aria-label="Views"
-      className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/70 bg-paper/90 backdrop-blur-xl sm:hidden dark:border-zinc-800/70 dark:bg-zinc-950/90"
+      className="pb-safe-3 fixed inset-x-0 bottom-0 z-20 px-4 sm:hidden"
     >
-      <div className="grid h-16 grid-cols-3">
+      <div className="mx-auto grid h-16 max-w-sm grid-cols-3 gap-1 rounded-full border border-zinc-200/80 bg-white/85 p-1.5 shadow-[0_12px_40px_-12px_rgb(10_10_11/0.3)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/85">
         {tabs.map((t) => {
           const active = tab === t.id;
           return (
@@ -1349,12 +1360,12 @@ function TabBar({
               key={t.id}
               onClick={() => onTab(t.id)}
               aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
-                active ? "text-cherry" : "text-zinc-500 active:text-ink dark:active:text-white"
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                active ? "bg-ink text-white dark:bg-white dark:text-ink" : "text-zinc-500 active:text-ink dark:active:text-white"
               }`}
             >
               <span className="relative">
-                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={active ? 2.4 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={active ? 2.4 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   {t.icon}
                 </svg>
                 {t.badge && (
@@ -1442,11 +1453,11 @@ function LowPriorityBatch({
 
   return (
     <div className="animate-rise">
-      <div className="surface overflow-hidden">
-        <div className="bg-ink px-6 pb-6 pt-7 text-paper dark:bg-zinc-900">
-          <p className="eyebrow text-zinc-400">The rest</p>
-          <h2 className="mt-2 font-display text-4xl leading-none tracking-tight">
-            {items.length} low <span className="text-cherry">priority.</span>
+      <div className="panel overflow-hidden">
+        <div className="bg-ink px-6 pb-6 pt-7 text-white [background-image:radial-gradient(90%_80%_at_100%_0%,rgb(210_4_45/0.35),transparent_60%)] dark:bg-zinc-900">
+          <p className="text-sm font-semibold text-zinc-400">The rest</p>
+          <h2 className="mt-2 text-4xl font-semibold leading-none tracking-[-0.045em]">
+            {items.length} low <span className="text-[#ff4d6d]">priority</span>
           </h2>
           <p className="mt-2 text-sm text-zinc-400">Newsletters and notifications. Unsubscribe in one tap, or clear them all.</p>
           <button onClick={onClearAll} className="btn-cherry mt-5 w-full py-3 text-base">
