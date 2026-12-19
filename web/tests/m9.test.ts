@@ -7,7 +7,7 @@ import type { GmailThread } from "@/server/google/gmail";
 import { createSessionToken, SESSION_COOKIE } from "@/server/session";
 import { parseThread } from "@/server/sync/parse";
 import { upsertThread } from "@/server/sync/store";
-import { isSafeUnsubscribeUrl, methodOf, parseUnsubscribe } from "@/server/unsubscribe";
+import { isPrivateAddress, isSafeUnsubscribeUrl, methodOf, parseUnsubscribe, setResolverForTesting } from "@/server/unsubscribe";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
@@ -24,9 +24,13 @@ async function req(path: string, userId: string, method = "GET") {
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(async () => {
+  setResolverForTesting(async () => ["93.184.216.34"]);
   db = await createTestDb();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setResolverForTesting(null);
+});
 
 describe("parseUnsubscribe", () => {
   it("prefers RFC 8058 one-click, and keeps the mailto", () => {
@@ -112,6 +116,27 @@ describe("/api/threads/:id/unsubscribe (M9)", () => {
     expect(google.sent).toHaveLength(0);
     // The thread itself is untouched: the app marks it done through the undoable action queue.
     expect(google.requests.some((r) => r.url.includes("/modify"))).toBe(false);
+  });
+
+  it("never POSTs to a sender whose name points at a private address; uses the mailto instead", async () => {
+    for (const internal of [["10.0.0.5"], ["169.254.169.254"], ["93.184.216.34", "127.0.0.1"], ["::1"], ["::ffff:192.168.1.1"], []]) {
+      db = await createTestDb();
+      setResolverForTesting(async () => internal);
+      const { user, threadId, site, google } = await setup(ONE_CLICK);
+      const res = await route.POST(await req(`/api/threads/${threadId}/unsubscribe`, user.id, "POST"), ctx(threadId));
+      expect(await res.json()).toEqual({ method: "mailto", done: true });
+      expect(site).toHaveLength(0);
+      expect(google.sent).toHaveLength(1);
+    }
+  });
+
+  it("isPrivateAddress knows the private, loopback, link-local and reserved ranges", () => {
+    for (const a of ["0.0.0.0", "10.1.2.3", "100.64.0.1", "127.0.0.1", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.168.0.1", "192.0.0.8", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fc00::1", "fd12::1", "fe80::1", "ff02::1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "not-an-ip"]) {
+      expect(isPrivateAddress(a), a).toBe(true);
+    }
+    for (const a of ["93.184.216.34", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::1111", "::ffff:8.8.8.8"]) {
+      expect(isPrivateAddress(a), a).toBe(false);
+    }
   });
 
   it("falls back to the mailto, sent from the account's address, when one-click fails", async () => {

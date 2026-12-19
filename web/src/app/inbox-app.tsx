@@ -92,7 +92,7 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
     if (authError) {
       window.history.replaceState(null, "", "/");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the redirect URL
-      setView({ kind: "signed_out", error: AUTH_ERRORS[authError] ?? "Sign-in failed. Please try again." });
+      setView({ kind: "signed_out", error: (Object.hasOwn(AUTH_ERRORS, authError) && AUTH_ERRORS[authError]) || "Sign-in failed. Please try again." });
       return;
     }
     void start();
