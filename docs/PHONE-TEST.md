@@ -9,7 +9,7 @@ Evok has no app-store app. On a phone it is the website added to the home screen
 | Open the Vercel link and sign in | ☐ | ☐ |
 | Settings shows "Add Evok to your home screen" | ☐ Share → Add to Home Screen steps | ☐ **Install** button |
 | Add it, then open Evok from the home-screen icon | ☐ | ☐ |
-| It opens full screen: no browser bar, red check-mark icon | ☐ | ☐ |
+| It opens full screen: no browser bar, white icon with the red pixel "Evok" | ☐ | ☐ |
 | Nothing hides under the notch or the home bar (header, tab bar, sheets) | ☐ | ☐ |
 
 ## 2. Triage
