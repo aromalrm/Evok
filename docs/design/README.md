@@ -45,13 +45,17 @@ Every screen after sign-in uses the landing page's look (D51): soft cherry halo 
 
 ## Inbox
 
-- Sticky header: wordmark, segmented Inbox / Later / Ask, avatar menu (Settings, Sign out), sync indicator.
-- Desktop three columns: session progress (cleared count, bar, time left), the card stack, and "Up next" (next six, priority dot, click to open).
-- Card: black gradient card (red glow for high priority), time and message-count bars on top, sender name, subject, pill tags and summary at the bottom. Dragging tints it red (Done) or white (Later) and shows a rotated stamp.
-- Controls: round Later (clock), Open (arrow) and Done (red check) buttons plus a key legend. Undo toast is a black pill with a red Undo button.
-- Thread view: bold subject, dark summary panel with priority correction, message cards, sticky Reply / Later / Done bar.
-- Later list: grouped into Overdue, Due today, Follow up, Due this week and No due date, with due, waiting and snooze pills (`web/src/lib/later-groups.ts`).
-- Empty states have their own voice: "Inbox zero.", "Nothing waiting.", "Ask your inbox." with example questions.
+Same look as the landing page (D52): cherry halo and rings behind everything, floating pill bars, white rounded panels (`panel` utility), the landing's heavy sans for headings with one highlighted word. Screens: `screens/*-28` to `*-34`.
+
+- Header: floating pill with the wordmark, pill tabs Inbox / Later / Ask (active tab is black), cherry avatar button for the menu (Settings, Sign out), sync indicator.
+- Desktop three columns: a "Today" panel (cleared count, bar, time left), the card stack, and an "Up next" panel (next six, priority dot, click to open).
+- Card: white (near-black in dark mode), like the landing phone. Priority, category, needs-reply and due pills on top with the time; avatar and sender, a big bold subject and the summary in a soft grey box at the bottom. High priority gets a faint cherry glow in the corner. Dragging tints it cherry (Done) or grey (Later) and shows a rotated stamp in the middle.
+- Controls: round Later (clock) and Open (arrow) buttons, a big solid cherry Done button, and a key legend. Undo toast is a black pill with a cherry Undo button.
+- Thread view: floating Back pill, big bold subject, dark summary panel with priority correction, white message panels, floating Reply / Later / Done pill bar (Done is cherry).
+- Later list: grouped into Overdue, Due today, Follow up, Due this week and No due date, each group a white panel, with due, waiting and snooze pills (`web/src/lib/later-groups.ts`).
+- Ask: centred "Ask your inbox" headline, a pill search box, example-question chips, answers in a white panel with numbered source links.
+- Empty states: "Inbox zero" with a solid cherry check, "Nothing waiting".
+- Phones: the bottom tab bar is a floating pill; the active tab is a black pill with a cherry count badge.
 
 ## On phones (web app only, D41)
 

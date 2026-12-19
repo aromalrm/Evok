@@ -142,9 +142,9 @@ function Note({ role, children }: { role: "status" | "alert"; children: React.Re
 
 const PANEL = "rounded-[2rem] border border-zinc-200/80 bg-white text-left shadow-[0_30px_60px_-30px_rgb(10_10_11/0.25)] dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-none";
 
-const DARK_CARD = "rounded-[1.75rem] bg-ink text-white shadow-card ring-1 ring-black/5 dark:ring-white/10";
-const darkBg = (hot: boolean) => ({
-  backgroundImage: `${hot ? "radial-gradient(130% 70% at 100% 0%, rgb(210 4 45 / 0.6), transparent 60%), " : ""}linear-gradient(180deg, #2a2a2e 0%, #0a0a0b 72%)`,
+const CARD = "rounded-[1.75rem] bg-white text-ink shadow-[0_30px_60px_-24px_rgb(10_10_11/0.3)] ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:text-white dark:ring-zinc-800";
+const cardBg = (hot: boolean) => ({
+  backgroundImage: hot ? "radial-gradient(90% 55% at 100% 0%, rgb(210 4 45 / 0.10), transparent 70%)" : undefined,
 });
 
 // --- importing --------------------------------------------------------------------
@@ -308,25 +308,21 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
 function DemoCardBody({ card }: { card: (typeof DEMO_CARDS)[number] }) {
   return (
     <>
-      <div className="flex items-center justify-between text-sm text-white/70">
-        <span className="flex items-center gap-2">
-          {card.tone === "cherry" && <span className="h-2 w-2 rounded-full bg-cherry ring-2 ring-white/20" />}
-          9:41 AM
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex flex-wrap gap-1.5">
+          {card.tone === "cherry" && <span className="rounded-full bg-cherry px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white">High priority</span>}
+          <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{card.tag}</span>
+          {card.due && <span className="rounded-full bg-ink px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white dark:bg-white dark:text-ink">{card.due}</span>}
         </span>
-        <span className="flex gap-1">
-          <span className="h-1 w-5 rounded-full bg-white" />
-          <span className="h-1 w-5 rounded-full bg-white/30" />
+        <span className="flex shrink-0 items-center gap-2 pt-1 text-sm text-zinc-500">
+          {card.tone === "cherry" && <span className="h-2 w-2 rounded-full bg-cherry" />}
+          9:41 AM
         </span>
       </div>
       <div className="mt-auto">
-        <p className="font-display text-[1.9rem] leading-none">{card.from}</p>
-        <p className="mt-2 text-lg font-bold leading-snug">{card.subject}</p>
-        <div className="mt-3 flex gap-1.5">
-          {card.tone === "cherry" && <span className="rounded-full border border-cherry bg-cherry px-3 py-1 text-xs font-bold text-white">High priority</span>}
-          <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-bold">{card.tag}</span>
-          {card.due && <span className="rounded-full border border-white bg-white px-3 py-1 text-xs font-bold text-ink">{card.due}</span>}
-        </div>
-        <p className="mt-3 text-[15px] leading-snug text-white/75">{card.summary}</p>
+        <p className="text-[15px] font-semibold text-zinc-500 dark:text-zinc-400">{card.from}</p>
+        <p className="mt-1.5 text-[1.4rem] font-semibold leading-[1.15] tracking-[-0.035em]">{card.subject}</p>
+        <p className="mt-3 rounded-2xl bg-zinc-50 p-3.5 text-[14px] leading-snug text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">{card.summary}</p>
       </div>
     </>
   );
@@ -414,16 +410,16 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
           setDragging(false);
           setDx(0);
         }}
-        className={`${DARK_CARD} absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col overflow-hidden p-6 active:cursor-grabbing`}
+        className={`${CARD} absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col overflow-hidden p-6 active:cursor-grabbing`}
         style={{
           transform: `translateX(${dx}px) rotate(${dx / 22}deg)`,
           transition: dragging && !gone ? "none" : "transform 260ms cubic-bezier(0.2,0.8,0.2,1)",
-          ...darkBg(direction === "right"),
+          ...cardBg(direction === "right"),
         }}
       >
         <div
-          className={`pointer-events-none absolute inset-0 ${direction === "right" ? "bg-cherry" : "bg-white"}`}
-          style={{ opacity: progress * 0.55 }}
+          className={`pointer-events-none absolute inset-0 ${direction === "right" ? "bg-cherry" : "bg-zinc-400"}`}
+          style={{ opacity: progress * 0.16 }}
         />
         <div className="relative flex flex-1 flex-col">
           <DemoCardBody card={card} />
@@ -431,7 +427,7 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
         {dx === 0 && !gone && (
           <span
             aria-hidden
-            className={`pointer-events-none absolute top-1/2 h-12 w-12 -translate-y-1/2 rounded-full border-2 border-white/60 bg-white/15 ${
+            className={`pointer-events-none absolute top-1/2 h-12 w-12 -translate-y-1/2 rounded-full border-2 border-cherry/50 bg-cherry/10 ${
               direction === "right" ? "left-10 animate-[nudge-right_1.6s_ease-in-out_infinite]" : "right-10 animate-[nudge-left_1.6s_ease-in-out_infinite]"
             }`}
           />

@@ -130,7 +130,7 @@ export function SettingsDialog({
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
       <div className="relative pb-safe-6 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-6 shadow-float sm:pb-6 sm:rounded-[2rem] dark:bg-zinc-900" style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}>
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-4xl leading-none tracking-tight">Settings</h2>
+          <h2 className="font-semibold text-4xl leading-none tracking-[-0.04em]">Settings</h2>
           <button onClick={onClose} className="rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Done
           </button>
