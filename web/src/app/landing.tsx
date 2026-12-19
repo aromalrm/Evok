@@ -141,9 +141,7 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
       <h1 className="relative mx-auto max-w-3xl text-[2.9rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-7xl">
         Email, sorted before
         <br className="hidden sm:block" /> you{" "}
-        <span className="relative inline-block rounded-[0.35em] bg-gradient-to-b from-cherry-soft to-[#ffc9d4] px-[0.22em] pb-[0.06em] text-cherry shadow-[inset_0_-2px_0_rgb(210_4_45/0.15),0_10px_30px_-10px_rgb(210_4_45/0.45)] dark:from-cherry/30 dark:to-cherry/15 dark:text-[#ff4d6d]">
-          open it
-        </span>
+        <Highlight>open it</Highlight>
       </h1>
       <p className="relative mx-auto mt-6 max-w-md text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
         Evok reads your Gmail, ranks what matters, and hands it to you one card at a time. Swipe right when it&apos;s done, left for later.
@@ -177,8 +175,17 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
   );
 }
 
+/** The cherry pill behind a key phrase in a headline. */
+export function Highlight({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="relative inline-block rounded-[0.35em] bg-gradient-to-b from-cherry-soft to-[#ffc9d4] px-[0.22em] pb-[0.06em] text-cherry shadow-[inset_0_-2px_0_rgb(210_4_45/0.15),0_10px_30px_-10px_rgb(210_4_45/0.45)] dark:from-cherry/30 dark:to-cherry/15 dark:text-[#ff4d6d]">
+      {children}
+    </span>
+  );
+}
+
 /** Soft cherry halo behind the hero, like light through frosted glass. */
-function Glow() {
+export function Glow() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[680px]">
       <div className="absolute left-1/2 top-[-260px] h-[620px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(210_4_45/0.10),transparent)] dark:bg-[radial-gradient(closest-side,rgb(210_4_45/0.22),transparent)]" />
