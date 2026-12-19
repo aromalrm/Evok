@@ -55,7 +55,7 @@ ghout.
 
 Evok has no native app. On a phone the same web app looks and behaves like one:
 
-- **Installable:** web manifest (`web/src/app/manifest.ts`), cherry check-mark icon (`web/public/icons/`, `web/src/app/icon.svg`, `apple-icon.png`), full screen from the home screen, iOS web-app metadata. Settings shows an "Add Evok to your home screen" card: an Install button on Android/Chrome, Share → Add to Home Screen steps on iPhone (needed there for push).
+- **Installable:** web manifest (`web/src/app/manifest.ts`), pixel "Evok" icon on white (D50; `web/public/icons/`, `web/src/app/icon.svg`, `favicon.ico`, `apple-icon.png`; preview `app-icon.png`), full screen from the home screen, iOS web-app metadata. Settings shows an "Add Evok to your home screen" card: an Install button on Android/Chrome, Share → Add to Home Screen steps on iPhone (needed there for push).
 - **App chrome:** compact header, bottom tab bar (Inbox, Later, Ask with counts) below 640px; desktop keeps the segmented tabs.
 - **Safe areas:** `viewport-fit=cover` plus `pt-safe`, `pb-safe*` utilities around the notch and home bar; sheets, toasts and the thread footer sit above them.
 - **Feel:** card height fits the screen (`dvh`), no rubber-band overscroll, no tap flash, no double-tap zoom delay, 16px fields so iOS doesn't zoom, a short vibration when a swipe lands (Android), key hints hidden.
