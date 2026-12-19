@@ -32,11 +32,13 @@ ghout.
 
 ## Onboarding flow (`web/src/app/onboarding.tsx`)
 
+Every screen after sign-in uses the landing page's look (D51): soft cherry halo and rings, floating pill bar (wordmark, step dots, theme toggle, Skip), a small eyebrow pill, a centred headline with one cherry-highlighted word, and white rounded panels. The practice card stays dark, like the real inbox cards. Screens: `screens/*-24` to `*-27`.
+
 | Step | Screen | Notes |
 |---|---|---|
-| 1 | Welcome | Value line, Google button, three trust points, looping demo stack |
-| 2 | Importing | Personal greeting, live conversation count, three-step checklist |
-| 3 | Gesture 1: swipe right | Practice card; must swipe (or press →) to continue |
+| 1 | Landing | Signed-out visitors (D48). Reconnect screen for an expired Google sign-in uses the same frame |
+| 2 | Importing | "Hi {name}, reading your inbox", live conversation count, three-step checklist panel |
+| 3 | Gesture 1: swipe right | Practice card; swipe, press →, or tap the ✓ button to continue |
 | 4 | Gesture 2: swipe left | Same, for Later |
 | 5 | Your tone (optional) | Saved with the existing `PATCH /api/me`; preset chips |
 | → | Inbox | Tutorial flag is `localStorage["evok:onboarded"]`, per device; Skip is always available |
