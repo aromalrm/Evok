@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
+import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Db } from "@/db";
 import { accounts, messages, threads, type Account } from "@/db/schema";
@@ -32,6 +33,50 @@ export function isSafeUnsubscribeUrl(url: URL): boolean {
   if (!host.includes(".") || isIP(host)) return false;
   if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain)$/.test(host)) return false;
   return true;
+}
+
+/** True for addresses a server must never be sent to: loopback, private, link-local, CGNAT, multicast, reserved. */
+export function isPrivateAddress(address: string): boolean {
+  const ip = address.toLowerCase().replace(/^\[|\]$/g, "");
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return isPrivateAddress(mapped[1]);
+  if (isIP(ip) === 4) {
+    const [a, b] = ip.split(".").map(Number);
+    return (
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && (b === 168 || b === 0)) ||
+      (a === 198 && (b === 18 || b === 19))
+    );
+  }
+  if (isIP(ip) === 6) {
+    return ip === "::" || ip === "::1" || /^f[cd]/.test(ip) || /^fe[89ab]/.test(ip) || /^ff/.test(ip) || ip.startsWith("64:ff9b:") || ip.startsWith("2001:db8");
+  }
+  return true; // not an IP at all: refuse
+}
+
+type Resolve = (host: string) => Promise<string[]>;
+const systemResolve: Resolve = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+let resolveHost: Resolve = systemResolve;
+
+/** Test hook: answer DNS lookups locally. */
+export function setResolverForTesting(r: Resolve | null) {
+  resolveHost = r ?? systemResolve;
+}
+
+/**
+ * A name that looks public can still point at a private address (or be re-pointed by its owner).
+ * Before the server POSTs to a sender's URL, every address the name resolves to must be public.
+ */
+export async function resolvesToPublic(url: URL): Promise<boolean> {
+  try {
+    const addresses = await resolveHost(url.hostname);
+    return addresses.length > 0 && addresses.every((a) => !isPrivateAddress(a));
+  } catch {
+    return false;
+  }
 }
 
 /** Parses `<mailto:...>, <https://...>` and the RFC 8058 `List-Unsubscribe-Post` header. */
@@ -117,6 +162,7 @@ export async function unsubscribe(
   if (o.oneClick) {
     let ok = false;
     try {
+      if (!(await resolvesToPublic(o.oneClick))) throw new Error("unsafe host");
       const res = await f(o.oneClick.href, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Evok-Unsubscribe/1.0" },

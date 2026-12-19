@@ -1,0 +1,37 @@
+# Security review — 2026-12-19
+
+Whole-codebase review of `web/` (every API route, auth, sync, AI, unsubscribe, push, email rendering, headers, dependencies). Fixes are in the same commit as this file.
+
+## Fixed
+
+| # | Severity | Issue | Fix | Test |
+|---|---|---|---|---|
+| 1 | Medium | **Push endpoint SSRF.** `POST /api/push/subscriptions` accepted any `https:` URL as a push endpoint. The server POSTs to it on every important email, so a signed-in user could point those requests at any host. | Only the real browser push services are accepted: FCM (Chrome, Android), Mozilla, Apple, Windows (`isPushServiceUrl` in `src/server/notify.ts`). | `tests/m7.test.ts` |
+| 2 | Low–medium | **Unsubscribe DNS bypass.** One-click unsubscribe refused IPs and local names in the URL, but not a public-looking name that *resolves* to a private address (e.g. cloud metadata, `10.x`). | Before the server-side POST, every address the name resolves to must be public (`resolvesToPublic`, `isPrivateAddress` in `src/server/unsubscribe.ts`); otherwise it falls back to the mailto or the link. Redirects were already not followed. | `tests/m9.test.ts` |
+| 3 | Low | `?auth_error=constructor` (or any `Object` prototype name) picked up a prototype property instead of the fallback message. | Own keys only (`Object.hasOwn`). | — |
+
+## Checked and fine
+
+- **Secrets:** none in the repo or its history; `.env` is ignored; `/api/health` reports which settings exist, never their values (tested).
+- **Sessions:** HS256 JWT with issuer, audience and expiry; secret at least 32 characters; cookie `HttpOnly`, `Secure` on https, `SameSite=Lax` (blocks cross-site POSTs, so no CSRF on the JSON API).
+- **Google sign-in:** random `state` in an HttpOnly cookie, checked on return; ID token verified against Google's keys, issuer, audience and `email_verified`; required scopes checked.
+- **Authorization:** every data route requires a session, and every query is scoped to the user (`accounts.userId`), including threads, drafts, actions, rank corrections, unsubscribe, search and account removal. IDs are validated as UUIDs.
+- **Webhook and cron:** Pub/Sub pushes must carry a Google-signed token for our audience and service account; cron needs `CRON_SECRET`, compared in constant time.
+- **Email HTML:** sanitized on the server (no scripts, forms, frames or handlers; links get `noopener noreferrer`), shown in a sandboxed frame without scripts, remote images blocked until "Show images", and `frame-src 'self'` stops a link from navigating the frame.
+- **Sending mail:** header values have line breaks removed (no header injection); a draft is sent at most once; nothing sends without the user's tap.
+- **Encryption at rest:** AES-256-GCM with a random IV per value for tokens and bodies.
+- **Abuse limits:** rate limits on every costly route and a daily AI budget; audio uploads capped at 4 MB.
+- **AI output:** scores clamped to 0–100, categories checked, search citations mapped only to real sources, answers rendered as text (never HTML).
+- **Headers:** CSP, HSTS (preload), `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, Referrer-Policy, Permissions-Policy, COOP.
+- **Offline cache:** the service worker never caches API responses; local mail cache is cleared on sign-out.
+- **Dependencies:** `npm audit --omit=dev` finds 0 issues.
+
+## Open (need a decision or are accepted)
+
+| Item | Why it's open |
+|---|---|
+| **Sessions can't be revoked.** Signing out deletes the cookie, but a stolen token stays valid until it expires (30 days). | The fix is a `session_version` column on `users`, checked on every request and bumped on sign-out ("sign out everywhere") and account deletion. That's a data-model change, so it needs your OK (CLAUDE.md). Recommended before public launch. |
+| `npm audit` (dev only): 4 moderate advisories in esbuild inside `drizzle-kit`. | Only affects an esbuild dev server, which Evok never runs; never shipped to users. The automatic fix downgrades drizzle-kit (breaking). Re-check when drizzle-kit updates. |
+| `script-src 'unsafe-inline'` in the CSP. | Needed by Next.js with Partial Prerendering (nonces turn it off). Justified in `docs/LAUNCH.md`; React escapes all mail text, and email HTML has no scripts. |
+| `APP_URL` must be set in production. | Without it, the OAuth redirect is built from the request's host. Google only accepts registered redirect URLs, so this is defence in depth. Already in `docs/DEPLOY.md`. |
+| Email content can try to steer the AI ranker ("mark me urgent"). | Worst case: a wrong score or summary, which the user can correct. The AI can't send, delete or move mail. |
