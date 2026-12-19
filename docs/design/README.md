@@ -10,6 +10,8 @@ Screens: `docs/design/screens/` (desktop 1440x900 and mobile 390x844, rendered f
 
 Inspired by Tinder's interaction patterns; Evok uses no Tinder fonts, logos, names or assets (its typeface is proprietary).
 
+**Wordmark (D49):** "Evok" drawn in square pixel blocks, two blocks thick with stepped corners, in cherry `#d2042d`, no icon or dot. One SVG path on a 27 x 8 grid (`Wordmark` in `src/app/onboarding.tsx`), used in every header, the loading screen and the giant landing footer. Preview: `wordmark-pixel.png`.
+
 ## Tokens (`web/src/app/globals.css`)
 
 | Token | Value | Use |

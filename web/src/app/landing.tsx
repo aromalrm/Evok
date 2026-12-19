@@ -575,13 +575,9 @@ function Closing() {
 function BigWordmark({ footer }: { footer?: React.ReactNode }) {
   return (
     <div className="overflow-hidden bg-zinc-100 dark:bg-zinc-950">
-      <p
-        aria-hidden
-        className="flex select-none items-baseline justify-center gap-[0.02em] pt-16 font-display text-[clamp(6rem,26vw,22rem)] font-extrabold leading-[0.8] tracking-[-0.06em] text-ink dark:text-white"
-      >
-        evok
-        <span className="inline-block h-[0.2em] w-[0.2em] rounded-full bg-cherry" />
-      </p>
+      <div aria-hidden className="flex select-none justify-center px-4 pt-16">
+        <Wordmark className="text-[clamp(5rem,22vw,19rem)]" />
+      </div>
       <div className="mt-10">{footer}</div>
     </div>
   );
