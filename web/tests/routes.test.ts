@@ -203,10 +203,80 @@ describe("signed-in endpoints", () => {
   });
 });
 
-describe("POST /api/auth/logout", () => {
-  it("clears the session cookie", async () => {
-    const res = await logout();
+describe("POST /api/auth/logout (D53: sign out everywhere)", () => {
+  const meWith = (token: string) => me(new NextRequest(`${BASE}/api/me`, { headers: { cookie: `${SESSION_COOKIE}=${token}` } }));
+  const logoutWith = (token?: string) =>
+    logout(new NextRequest(`${BASE}/api/auth/logout`, { method: "POST", headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {} }));
+
+  it("clears the session cookie, even with no session", async () => {
+    const res = await logoutWith();
     expect(res.status).toBe(204);
     expect(res.headers.get("set-cookie")).toContain(`${SESSION_COOKIE}=;`);
+  });
+
+  it("ends this session and every other device's, at once", async () => {
+    const { user } = await createUser(db, "me@example.com");
+    const laptop = await createSessionToken(user.id);
+    const phone = await createSessionToken(user.id);
+    expect((await meWith(laptop)).status).toBe(200);
+    expect((await meWith(phone)).status).toBe(200);
+
+    expect((await logoutWith(laptop)).status).toBe(204);
+    expect((await meWith(laptop)).status).toBe(401); // a copied cookie no longer works
+    expect((await meWith(phone)).status).toBe(401);
+    const [row] = await db.select().from(users).where(eq(users.id, user.id));
+    expect(row.sessionVersion).toBe(1);
+
+    // An already-ended token can't sign the user out again.
+    await logoutWith(phone);
+    expect((await db.select().from(users).where(eq(users.id, user.id)))[0].sessionVersion).toBe(1);
+    // A token issued after sign-out works.
+    expect((await meWith(await createSessionToken(user.id, new Date(), 1))).status).toBe(200);
+  });
+
+  it("keeps tokens issued before D53 (no version) working until the first sign-out", async () => {
+    const { SignJWT } = await import("jose");
+    const { user } = await createUser(db, "me@example.com");
+    const iat = Math.floor(Date.now() / 1000);
+    const legacy = await new SignJWT({})
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(user.id)
+      .setIssuer("evok")
+      .setAudience("evok")
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + 3600)
+      .sign(new TextEncoder().encode(process.env.SESSION_SECRET!));
+    expect((await meWith(legacy)).status).toBe(200);
+    await logoutWith(legacy);
+    expect((await meWith(legacy)).status).toBe(401);
+  });
+
+  it("a deleted user's token stops working", async () => {
+    const { user } = await createUser(db, "me@example.com");
+    const token = await createSessionToken(user.id);
+    await db.delete(users).where(eq(users.id, user.id));
+    expect((await meWith(token)).status).toBe(401);
+  });
+
+  it("signing in again after sign-out issues a token that works", async () => {
+    oauth.exchangeCode.mockResolvedValue({
+      access_token: "a",
+      expires_in: 3600,
+      refresh_token: "real-refresh-token",
+      id_token: "id",
+      scope: "openid email profile https://www.googleapis.com/auth/gmail.modify",
+    });
+    oauth.verifyIdToken.mockResolvedValue({ sub: "g-1", email: "me@example.com", name: "Me" });
+    vi.stubGlobal("fetch", fakeGoogle([], { historyId: "1" }).fetch);
+    const signIn = async () => {
+      const res = await callback(new NextRequest(`${BASE}/api/auth/google/callback?code=c&state=s`, { headers: { cookie: "evok_oauth_state=s" } }));
+      return decodeURIComponent(res.headers.get("set-cookie")!.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`))![1]);
+    };
+    const first = await signIn();
+    expect((await meWith(first)).status).toBe(200);
+    await logoutWith(first);
+    expect((await meWith(first)).status).toBe(401);
+    const second = await signIn();
+    expect((await meWith(second)).status).toBe(200);
   });
 });
