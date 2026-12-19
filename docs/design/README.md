@@ -71,6 +71,11 @@ Screens: `mobile-*.png` (390x844, iPhone user agent), including `mobile-14-setti
 - Signed out, `/` keeps the welcome hero and adds "How it works" (three numbered steps) and "Your data" (six promise cards with a link to the privacy policy), then a footer with Privacy, Terms, Contact and Status. Screens `*-18-landing.png`.
 - `/privacy` and `/terms` use the same black and white type with a cherry back link and narrow reading column (`.legal` in `globals.css`). Screens `*-19-privacy.png`.
 
+## Light and dark mode
+
+- Settings > **Appearance**: System / Light / Dark. System follows the phone or computer, live. The choice is saved on the device and applied before the first paint, so there is no flash. Signed-out pages have a small version in the footer. Screens `desktop-20-settings-appearance-dark.png`, `desktop-21-thread-dark.png`.
+- The "Your data" band on the landing page stays black in both modes. Email HTML stays on a white sheet in dark mode, because senders design their emails for white.
+
 ## Not done yet (ideas from the Avec teardown)
 
 - Batched low-priority screen with one-tap unsubscribe (needs List-Unsubscribe parsing).

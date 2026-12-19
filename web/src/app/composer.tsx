@@ -184,7 +184,7 @@ export function Composer({
             rows={3}
             maxLength={4000}
             placeholder="Type or hold the mic: “yes Thursday works, I'll bring the slides”"
-            className="flex-1 resize-none rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700"
+            className="flex-1 resize-none rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
           />
           <button
             type="button"
@@ -228,7 +228,7 @@ export function Composer({
             maxLength={300}
             placeholder="e.g. friendly and brief, no exclamation marks"
             aria-label="Tone preference"
-            className="mt-2 rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700"
+            className="mt-2 rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
           />
         )}
 
@@ -251,7 +251,7 @@ export function Composer({
               onChange={(e) => setText(e.target.value)}
               rows={8}
               maxLength={20000}
-              className="mt-1 resize-y rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm leading-relaxed dark:border-zinc-700"
+              className="mt-1 resize-y rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm leading-relaxed dark:border-zinc-700 dark:bg-zinc-900"
             />
             <label className="mt-3 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />

@@ -47,7 +47,7 @@ export function DeleteAccountDialog({ email, onClose, onDeleted }: { email: stri
             onChange={(e) => setTyped(e.target.value)}
             disabled={busy}
             autoFocus
-            className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 dark:border-zinc-700"
+            className="mt-1 w-full rounded-2xl border border-zinc-300 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
           />
         </label>
         {error && <p className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
