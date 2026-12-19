@@ -73,7 +73,7 @@ Screens: `mobile-*.png` (390x844, iPhone user agent), including `mobile-14-setti
 
 ## Light and dark mode
 
-- Settings > **Appearance**: System / Light / Dark. System follows the phone or computer, live. The choice is saved on the device and applied before the first paint, so there is no flash. Signed-out pages have a small version in the footer. Screens `desktop-20-settings-appearance-dark.png`, `desktop-21-thread-dark.png`.
+- Settings > **Appearance**: System / Light / Dark. System follows the phone or computer, live. The choice is saved on the device and applied before the first paint, so there is no flash. Signed-out pages (landing, privacy, terms) also have a round moon/sun button in the header that flips light and dark in one tap, and the three-way switch in the footer. Screens `*-22-landing-dark.png`. Screens `desktop-20-settings-appearance-dark.png`, `desktop-21-thread-dark.png`.
 - The "Your data" band on the landing page stays black in both modes. Email HTML stays on a white sheet in dark mode, because senders design their emails for white.
 
 ## Not done yet (ideas from the Avec teardown)
