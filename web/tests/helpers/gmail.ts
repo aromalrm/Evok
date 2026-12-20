@@ -52,6 +52,10 @@ export function fakeGoogle(
     modifyStatus?: number;
     history?: GmailHistoryPage[] | "expired";
     watchExpiration?: number;
+    /** Threads Gmail lists for the background (days 8-30, "older_than:") import; the rest are the last 7 days. */
+    older?: GmailThread[];
+    /** Listed by the 7-day query but missing when fetched, like a thread deleted mid-import. */
+    vanished?: string[];
   } = {},
 ) {
   const requests: { method: string; url: string; body?: unknown }[] = [];
@@ -125,9 +129,11 @@ export function fakeGoogle(
       return json({ ...page, nextPageToken: i + 1 < state.history.length ? String(i + 1) : undefined });
     }
     if (path === "/threads") {
+      const older = (url.searchParams.get("q") ?? "").includes("older_than:");
+      const listed = older ? (opts.older ?? []) : [...threads, ...(opts.vanished ?? []).map((id) => ({ id }))];
       const start = Number(url.searchParams.get("pageToken") ?? 0);
-      const slice = threads.slice(start, start + pageSize);
-      const next = start + pageSize < threads.length ? String(start + pageSize) : undefined;
+      const slice = listed.slice(start, start + pageSize);
+      const next = start + pageSize < listed.length ? String(start + pageSize) : undefined;
       return json({ threads: slice.map((t) => ({ id: t.id })), nextPageToken: next });
     }
     const msg = /^\/messages\/(.+)$/.exec(path);
@@ -137,7 +143,7 @@ export function fakeGoogle(
     }
     const m = /^\/threads\/(.+)$/.exec(path);
     if (m) {
-      const t = threads.find((x) => x.id === decodeURIComponent(m[1]));
+      const t = [...threads, ...(opts.older ?? [])].find((x) => x.id === decodeURIComponent(m[1]));
       return t ? json(t) : json({ error: { status: "NOT_FOUND" } }, 404);
     }
     return json({ error: "unexpected" }, 500);

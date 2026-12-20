@@ -93,7 +93,7 @@ Google most often rejects verification over the video. It must show the **real c
 |---|---|---|---|---|
 | 1 | 0:00 | `https://yourdomain` | Landing page; scroll to Privacy; click **Privacy** in the footer and back | "This is Evok, an email triage app for Gmail. Here is our privacy policy." |
 | 2 | 0:20 | Click **Continue with Google** | Google's consent screen. **Click the address bar** and slowly scroll it so `client_id=` is readable. Show the app name "Evok" and the Gmail permission line. | "This is the OAuth consent screen for client ID … Evok requests read, compose, send and modify access to Gmail." |
-| 3 | 0:50 | Click Allow | Import screen, then the card stack | "Evok imports the last 30 days and ranks each thread. This uses the read access." |
+| 3 | 0:50 | Click Allow | Import screen, then the card stack | "Evok imports the last 7 days, ranks each thread, and loads the rest of the month in the background. This uses the read access." |
 | 4 | 1:10 | Open the top card | The full email in the thread view | "Reading a message." |
 | 5 | 1:25 | Swipe right (Done) | Switch to the Gmail tab: the thread is gone from the Inbox (in All Mail) | "Done archives the thread in Gmail by removing the Inbox label." |
 | 6 | 1:45 | Back in Evok, tap **Undo** | Gmail tab: the thread is back in the Inbox | "Undo adds the Inbox label back." |

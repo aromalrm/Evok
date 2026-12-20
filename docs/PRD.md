@@ -48,7 +48,7 @@ Seven features make up the product; F1 to F5 are the MVP.
 
 | ID | Feature | Behaviour | Done when |
 |---|---|---|---|
-| F1 | Sign in and sync | Google sign-in; import the last 30 days of inbox mail, then keep it current | New mail appears within 60 s; re-running sync creates no duplicates |
+| F1 | Sign in and sync | Google sign-in; import the last 7 days of inbox mail so the app opens fast, then days 8–30 in the background (D56), then keep it current | New mail appears within 60 s; re-running sync creates no duplicates |
 | F2 | Card stack | One thread per card: sender, subject, 2-line summary, urgency, due date; tap to read the thread | Cards open with no spinner when cached; HTML mail renders safely |
 | F3 | Swipe actions | Right = Done (archive). Left = Later (pick a time). Undo for 5 s. Clear all low priority in one action | Gmail matches the app; offline swipes sync on reconnect |
 | F4 | AI priority | Each thread gets category, score 0–100, summary, due date, needs-reply flag | Results are stored once per message; user can correct a ranking |
@@ -100,7 +100,7 @@ All endpoints require a session except health and the Gmail webhook. Paths are u
 | `POST /api/auth/logout` | Clear the session |
 | `GET /api/me` | Signed-in user and backfill status |
 | `PATCH /api/me` | Set the voice/tone preference used for drafts, and the notification threshold (`notifyThreshold`: 50–100, or `null` for off) |
-| `POST /api/sync/backfill` | Import one page of the 30-day backfill; client passes the cursor back until done |
+| `POST /api/sync/backfill` | Import one page of the 7-day quick import; client passes the cursor back until done (days 8–30 load in the tick, D56) |
 | `POST /api/auth/google` | Exchange Google auth code, return session |
 | `POST /api/webhooks/gmail` | Pub/Sub push; verify the signed token |
 | `GET /api/feed?cursor=` | Ranked inbox threads |
@@ -125,7 +125,7 @@ The sync job must be safe to run twice on the same event.
 
 ### Gmail sync
 
-1. On sign-in, call `users.watch`, save `historyId`, then backfill 30 days (in batches, so no request exceeds the function time limit).
+1. On sign-in, call `users.watch`, save `historyId`, then import the last 7 days (in batches, so no request exceeds the function time limit); the app opens when that is done. The every-minute tick then imports days 8–30, one page per run, with no progress screen (D56).
 2. On each Pub/Sub event, call `history.list` from the saved `historyId`, upsert changes and advance it.
 3. Renew `watch` daily; Gmail requires renewal at least every 7 days.
 4. If `historyId` is too old (404), run a full resync. Poll `history.list` (cron) if no event arrives for a while.
@@ -279,3 +279,4 @@ Create these accounts and keys before M1.
 | D53 | 2026-12-19 | Sign out ends every session on every device. New column `users.session_version` (integer, default 0); the session token carries it and every request checks it still matches. Sign-out adds 1, so all earlier tokens, including a copied or stolen cookie, stop working; signing in again issues a token with the new number. Deleting the account removes the user row, so its tokens stop working. Tokens from before this change count as version 0, so the deploy signs nobody out. Needs migration `0008_session_version`. |
 | D54 | 2026-12-20 | The every-minute tick runs from Supabase (pg_cron + pg_net) instead of Google Cloud Scheduler, because Cloud Scheduler needs an active Google billing account (developer's choice). Job `evok-tick` calls `APP_URL/api/cron/tick` with `CRON_SECRET`, which is read at run time from Supabase Vault (`evok_cron_secret`) and never stored in the job; with no secret in Vault the job does nothing. A daily job keeps 7 days of run history. Cloud Scheduler or Vercel Pro cron remain alternatives (D16). Setup SQL: `docs/DEPLOY.md` step 2e. |
 | D55 | 2026-12-20 | One AI provider: OpenAI replaces Anthropic (ranking, drafts, search answers), Deepgram (speech) and Voyage AI (embeddings), developer's choice. One key, `OPENAI_API_KEY`. Models: `gpt-6-luna` for ranking (runs on every email, fast and low cost), `gpt-6.2-sol` for drafts and search answers, `gpt-transcribe` for hold-to-talk, `text-embedding-3-small` at 1,024 dimensions, so the search index keeps its size (no data-model change). Calls use the HTTP API directly (no SDK), with no tools, strict JSON where the output is structured, and `store: false`. Search compares only vectors from the current embedding model. Dictation apps (Wispr Flow and phone keyboards) type into the reply box with no integration; Granola is meeting notes, not dictation. Privacy policy lists OpenAI as the only AI processor. |
+| D56 | 2026-12-20 | Two-step import, developer's choice: sign-in imports the last 7 days (`in:inbox newer_than:7d`) and the inbox opens as soon as that is done; the every-minute tick then imports days 8–30 (`newer_than:30d older_than:7d`), one page of 20 threads per run, quietly, and its threads are ranked by the tick's usual catch-up (10 a minute, no push alerts since they are old). New `accounts` columns `deep_backfill_cursor` (text) and `deep_backfill_completed_at` (timestamptz); a full resync clears both. A thread that fails to load is skipped instead of failing its page, and the import page stops calling the AI after 25 s, leaving the rest to the tick. Functions run in Vercel region `bom1` (Mumbai), next to the Supabase database (ap-south-1): from the default US region each query crossed the world and import pages ran past the 60 s limit. Needs migration `0009_deep_backfill`. |

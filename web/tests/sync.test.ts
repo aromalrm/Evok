@@ -95,11 +95,14 @@ describe("incremental sync (history.list)", () => {
   it("historyId too old (404) → full resync: new historyId, import restarts", async () => {
     google = fakeGoogle([], { history: "expired", historyId: "9999" });
     const { account: a } = await account();
+    await db.update(accounts).set({ deepBackfillCursor: "5", deepBackfillCompletedAt: new Date() }).where(eq(accounts.id, a.id));
     const r = await syncAccount(db, a, gmailFor(a));
     expect(r.fullResync).toBe(true);
     const after = await getAccount(a.id);
     expect(after.historyId).toBe("9999");
     expect(after.backfillCompletedAt).toBeNull();
+    expect(after.deepBackfillCompletedAt).toBeNull();
+    expect(after.deepBackfillCursor).toBeNull();
   });
 
   it("only reads from Gmail while syncing", async () => {
@@ -220,5 +223,29 @@ describe("tick", () => {
     const expired = (async () => Response.json({ error: "invalid_grant" }, { status: 400 })) as typeof fetch;
     const r = await runTick(db, (a) => gmailForAccount(a, expired), new Date());
     expect(r.accounts).toEqual({ synced: 0, failed: 0, needsReauth: 1 });
+  });
+
+  it("loads days 8-30 in the background, one page per tick, after the quick import", async () => {
+    const older = [1, 2, 3].map((i) => ({ id: `old${i}`, messages: [fakeMessage({ id: `old${i}-a`, threadId: `old${i}` })] }));
+    google = fakeGoogle([], { pageSize: 2, older });
+    const { account: a } = await account();
+    const r1 = await runTick(db, gmailFor, new Date());
+    expect(r1.imported).toBe(2);
+    expect((await getAccount(a.id)).deepBackfillCompletedAt).toBeNull();
+    const r2 = await runTick(db, gmailFor, new Date());
+    expect(r2.imported).toBe(1);
+    expect((await getAccount(a.id)).deepBackfillCompletedAt).not.toBeNull();
+    const r3 = await runTick(db, gmailFor, new Date());
+    expect(r3.imported).toBe(0);
+    expect(await db.select().from(threads)).toHaveLength(3);
+  });
+
+  it("does not start the background import before the quick import is done", async () => {
+    google = fakeGoogle([], { older: [{ id: "old1", messages: [fakeMessage({ id: "old1-a", threadId: "old1" })] }] });
+    const { account: a } = await account();
+    await db.update(accounts).set({ backfillCompletedAt: null }).where(eq(accounts.id, a.id));
+    const r = await runTick(db, gmailFor, new Date());
+    expect(r.imported).toBe(0);
+    expect(await db.select().from(threads)).toHaveLength(0);
   });
 });

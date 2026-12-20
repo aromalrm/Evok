@@ -44,7 +44,11 @@ export const accounts = pgTable("accounts", {
   refreshTokenEnc: text("refresh_token_enc").notNull(),
   historyId: text("history_id"),
   watchExpiresAt: timestamp("watch_expires_at", { withTimezone: true }),
+  /** The quick import (last 7 days) is done and the inbox can open (D56). */
   backfillCompletedAt: timestamp("backfill_completed_at", { withTimezone: true }),
+  /** Background import of days 8-30, one page per tick: where to resume, and when it finished (D56). */
+  deepBackfillCursor: text("deep_backfill_cursor"),
+  deepBackfillCompletedAt: timestamp("deep_backfill_completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("accounts_email").on(t.email)]).enableRLS();
 
