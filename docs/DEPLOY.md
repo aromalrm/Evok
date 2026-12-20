@@ -30,8 +30,8 @@ Free tier: 500 MB database. Fine for a beta; note that free projects pause after
 
 ### 2a. Project and APIs
 1. console.cloud.google.com → create a project, for example `evok-prod`. Note the **project ID**.
-2. **Billing**: link a billing account. Pub/Sub and Cloud Scheduler need it, but Evok's usage stays inside their free tiers.
-3. **APIs & Services → Library**: enable **Gmail API**, **Cloud Pub/Sub API** and **Cloud Scheduler API**.
+2. **Billing** (optional): Pub/Sub (instant new mail, step 2d) needs a billing account; Evok's usage stays inside the free tier. Without billing, skip step 2d: the every-minute tick (step 2e, run from Supabase) still brings new mail within a minute.
+3. **APIs & Services → Library**: enable **Gmail API** (and **Cloud Pub/Sub API** if you use step 2d).
 
 ### 2b. OAuth consent screen (Google Auth Platform)
 1. **Branding**: app name `Evok`, your support email, and your Vercel URL as the home page.
@@ -57,11 +57,37 @@ Free tier: 500 MB database. Fine for a beta; note that free projects pause after
    - Acknowledgement deadline: 60 seconds.
 
 ### 2e. Every-minute tick (required)
-Vercel's free plan only runs daily crons, so Google Cloud Scheduler calls the tick (restores snoozes, polls for new mail, ranks, indexes search).
-1. **Cloud Scheduler → Create job**: name `evok-tick`, frequency `* * * * *`, your timezone.
-2. Target **HTTP**, URL `APP_URL/api/cron/tick`, method **GET**.
-3. **Add header**: `Authorization` = `Bearer ` followed by your `CRON_SECRET` from step 3.
-4. Create it after step 3 is deployed, then **Force run** once and check it returns 200.
+Vercel's free plan only runs daily crons, so Supabase calls the tick every minute (restores snoozes, polls for new mail, ranks, indexes search). See PRD D54. Do this after step 3 is deployed.
+
+1. Supabase → your project → **Integrations → Vault → Add new secret**: name `evok_cron_secret`, value = your `CRON_SECRET` from step 3.
+2. Supabase → **SQL Editor**, run once (replace the URL if `APP_URL` is different):
+
+```sql
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule('evok-tick', '* * * * *', $job$
+  select net.http_get(
+    url := 'https://evok-web.vercel.app/api/cron/tick',
+    headers := jsonb_build_object('Authorization', 'Bearer ' || s.decrypted_secret),
+    timeout_milliseconds := 60000
+  )
+  from vault.decrypted_secrets s
+  where s.name = 'evok_cron_secret';
+$job$);
+select cron.schedule('evok-cron-history-cleanup', '17 3 * * *', $job$
+  delete from cron.job_run_details where end_time < now() - interval '7 days';
+$job$);
+```
+
+3. Check it after two minutes (every row should be `200`):
+
+```sql
+select created, status_code from net._http_response order by created desc limit 5;
+```
+
+- **New domain later:** run `select cron.unschedule('evok-tick');`, then step 2 again with the new URL.
+- **New `CRON_SECRET`:** update it in Vercel, redeploy, then edit `evok_cron_secret` in Vault. Nothing else changes.
+- **Alternative:** Google Cloud Scheduler (needs a Google billing account): HTTP GET to `APP_URL/api/cron/tick`, frequency `* * * * *`, header `Authorization: Bearer <CRON_SECRET>`.
 
 ## Step 3 · App URL and secrets
 
@@ -76,7 +102,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 | `APP_URL` | Your Vercel URL, no trailing slash |
 | `ENCRYPTION_KEY` | Output of the command. **Never change it later**: stored mail becomes unreadable |
 | `SESSION_SECRET` | Output of the command |
-| `CRON_SECRET` | Output of the command (also goes in the Cloud Scheduler header) |
+| `CRON_SECRET` | Output of the command (also goes in Supabase Vault as `evok_cron_secret`, step 2e) |
 
 ## Step 4 · AI and feature keys
 
@@ -141,7 +167,7 @@ If a check fails, note which one and what you saw (and the time). Vercel → **L
 
 ## Step 8 · Alerts and backups (before real users)
 
-**Get an email when sync breaks (free, in Google Cloud).** The every-minute tick answers with an error when an account fails or has to wait for the next run, and Cloud Scheduler records that run as failed.
+**Get an email when sync breaks.** The every-minute tick answers with an error when an account fails or has to wait for the next run. While the tick runs from Supabase (D54), check failures with `select created, status_code from net._http_response where status_code <> 200 order by created desc limit 20;` in the SQL Editor. The email alert below works only if the tick runs on Google Cloud Scheduler (needs Google billing).
 
 1. Google Cloud → **Logging → Logs Explorer**. Paste this query and click **Run query**:
 
