@@ -15,6 +15,7 @@ import { GmailClient } from "@/server/google/gmail";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
+import { noNetwork, responseReply, withOpenAI } from "./helpers/openai";
 
 let db: Db;
 vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
@@ -53,10 +54,9 @@ beforeEach(async () => {
   db = await createTestDb();
   clearLabelCache();
   drafter.current = null;
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.OPENAI_API_KEY;
   delete process.env.AI_DAILY_TOKEN_CAP;
   delete process.env.AI_DAILY_AUDIO_SECONDS;
-  delete process.env.DEEPGRAM_API_KEY;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -165,14 +165,11 @@ describe("daily AI cap", () => {
     expect(gmail.getThread).not.toHaveBeenCalled();
   });
 
-  it("the Claude ranker reports the tokens each call used", async () => {
-    process.env.ANTHROPIC_API_KEY = "sk-test";
-    vi.stubGlobal("fetch", (async () =>
-      Response.json({
-        id: "msg_1", type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn", stop_sequence: null,
-        content: [{ type: "text", text: JSON.stringify({ category: "fyi", score: 40, summary: "Hi.", due_date: null, needs_reply: false }) }],
-        usage: { input_tokens: 812, output_tokens: 64 },
-      })) as typeof fetch);
+  it("the OpenAI ranker reports the tokens each call used", async () => {
+    process.env.OPENAI_API_KEY = "sk-test";
+    vi.stubGlobal("fetch", withOpenAI(noNetwork, () =>
+      responseReply({ category: "fyi", score: 40, summary: "Hi.", due_date: null, needs_reply: false }, { usage: { input_tokens: 812, output_tokens: 64 } }),
+    ).fetch);
     const meter = vi.fn();
     const out = await rankerFromEnv()!.rank(
       { userEmail: "a@example.com", from: "b@example.com", to: "a@example.com", cc: null, subject: "Hi", sentAt: new Date(), body: "Hi", messageCount: 1, userRepliedInThread: false },
@@ -183,13 +180,13 @@ describe("daily AI cap", () => {
   });
 
   it("transcription logs audio seconds and stops at AI_DAILY_AUDIO_SECONDS", async () => {
-    process.env.DEEPGRAM_API_KEY = "dg-test-key";
+    process.env.OPENAI_API_KEY = "sk-test";
     process.env.AI_DAILY_AUDIO_SECONDS = "60";
     const { user } = await createUser(db, "a@example.com");
     let calls = 0;
     vi.stubGlobal("fetch", (async () => {
       calls++;
-      return Response.json({ metadata: { duration: 42.2 }, results: { channels: [{ alternatives: [{ transcript: "Yes." }] }] } });
+      return Response.json({ text: "Yes.", usage: { type: "duration", seconds: 42.2 } });
     }) as typeof fetch);
     const audio = async () => {
       const r = new NextRequest(`${BASE}/api/transcribe`, { method: "POST", body: new Uint8Array(500), headers: { "Content-Type": "audio/webm" } });

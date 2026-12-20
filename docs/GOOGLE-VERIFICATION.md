@@ -24,7 +24,7 @@ Until approval, keep users on the **test user list** (100 at most). They see an 
 | 6 | Vercel: `APP_URL=https://yourdomain`, `OPERATOR_NAME`, `SUPPORT_EMAIL` set; `/status` shows no warnings | ⏳ | You |
 | 7 | Google OAuth client: redirect URI `https://yourdomain/api/auth/google/callback` | ⏳ | You |
 | 8 | Branding (Google Auth Platform → Branding): name `Evok`, logo 120×120, homepage, privacy, terms, authorised domain | ⏳ See `docs/LAUNCH.md` step 7 | You |
-| 9 | Each AI provider set to not train on Evok's data: Anthropic (API data is not used for training by default), Voyage AI (check the opt-out in its dashboard), Deepgram (Model Improvement Program off) | ⏳ Confirm in each dashboard | You |
+| 9 | OpenAI set to not train on Evok's data (API data is not used for training by default; check Settings → Data controls has no sharing opt-in) | ⏳ Confirm in the dashboard | You |
 | 10 | A test Gmail account with no private mail, seeded as in section 4 | ⏳ | You |
 | 11 | Demo video recorded and uploaded to YouTube as **Unlisted** | ⏳ Section 4 | You |
 
@@ -70,7 +70,7 @@ Google may ask these in the form or by email. Each answer matches the privacy po
 | What Google user data do you access? | Gmail messages and headers from the last 30 days at sign-up, then new mail as it arrives; Gmail labels; the user's name, email address and profile picture. |
 | How is it used? | Only for the user-facing features in section 3. Never for advertising, never sold, never used to train generalized AI or ML models. |
 | Where is it stored? | A Postgres database (Supabase). Message bodies, summaries, drafts and Google refresh tokens are encrypted with AES-256-GCM, using a key kept outside the database. All traffic uses HTTPS. |
-| Who is it shared with? | Service providers that run features the user asked for: Anthropic (ranking, summaries, reply drafts, search answers), Voyage AI (search index and queries), Deepgram (voice recordings, which are not Gmail data), Vercel (hosting), Supabase (database), Google Cloud Pub/Sub (new-mail notices). None may use the data for their own purposes or for training. |
+| Who is it shared with? | Service providers that run features the user asked for: OpenAI (ranking, summaries, reply drafts, search index and answers, and voice transcription, which is not Gmail data), Vercel (hosting), Supabase (database), Google Cloud Pub/Sub (new-mail notices). None may use the data for their own purposes or for training. Evok asks OpenAI not to store responses. |
 | Do humans read the data? | No, except with the user's explicit permission for support, for security investigations, or when the law requires it. |
 | Push notifications? | They show the sender and summary of an important email. They are encrypted end to end (Web Push), so the browser's push service cannot read them. |
 | Retention | As long as the account exists. Mail deleted in Gmail is removed at the next sync. Disconnecting an account deletes its data; deleting the Evok account deletes everything and revokes Google access at once. Encrypted database backups expire within the provider's backup period. |

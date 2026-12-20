@@ -13,6 +13,7 @@ import { upsertThread } from "@/server/sync/store";
 import type { GmailMessage } from "@/server/google/gmail";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
+import { noNetwork, responseReply, withOpenAI } from "./helpers/openai";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 
 let db: Db;
@@ -103,8 +104,7 @@ describe("draft prompt", () => {
 beforeEach(async () => {
   db = await createTestDb();
   drafter.current = null;
-  delete process.env.DEEPGRAM_API_KEY;
-  delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.OPENAI_API_KEY;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -257,33 +257,34 @@ describe("POST /api/transcribe", () => {
     return r;
   };
 
-  it("401 without a session; 503 without a Deepgram key", async () => {
+  it("401 without a session; 503 without an OpenAI key", async () => {
     const { user } = await createUser(db, "me@example.com");
     expect((await postTranscribe(audio())).status).toBe(401);
     expect((await postTranscribe(await withSession(audio(), user.id))).status).toBe(503);
   });
 
-  it("forwards audio to Deepgram (opted out of training) and returns the text", async () => {
-    process.env.DEEPGRAM_API_KEY = "dg-test-key";
+  it("forwards audio to OpenAI transcription and returns the text", async () => {
+    process.env.OPENAI_API_KEY = "sk-test";
     const { user } = await createUser(db, "me@example.com");
-    const calls: { url: string; init?: RequestInit }[] = [];
-    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
-      calls.push({ url, init });
-      return Response.json({ results: { channels: [{ alternatives: [{ transcript: " Yes, Thursday works. " }] }] } });
-    }) as typeof fetch);
+    const ai = withOpenAI(noNetwork, () => ({ text: " Yes, Thursday works. ", usage: { type: "duration", seconds: 3 } }));
+    vi.stubGlobal("fetch", ai.fetch);
     const res = await postTranscribe(await withSession(audio(), user.id));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ text: "Yes, Thursday works." });
-    const url = new URL(calls[0].url);
-    expect(url.host).toBe("api.deepgram.com");
-    expect(url.searchParams.get("model")).toBe("nova-3");
-    expect(url.searchParams.get("mip_opt_out")).toBe("true");
-    expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe("Token dg-test-key");
-    expect((calls[0].init?.headers as Record<string, string>)["Content-Type"]).toBe("audio/webm");
+    const call = ai.calls[0];
+    expect(call.path).toBe("/v1/audio/transcriptions");
+    expect(call.headers.get("authorization")).toBe("Bearer sk-test");
+    const form = call.body as FormData;
+    expect(form.get("model")).toBe("gpt-transcribe");
+    expect(form.get("response_format")).toBe("json");
+    const file = form.get("file") as File;
+    expect(file.type).toBe("audio/webm");
+    expect(file.name).toBe("speech.webm");
+    expect(file.size).toBeGreaterThan(0);
   });
 
-  it("rejects non-audio, empty and oversized bodies; maps Deepgram errors to 502", async () => {
-    process.env.DEEPGRAM_API_KEY = "dg-test-key";
+  it("rejects non-audio, empty and oversized bodies; maps OpenAI errors to 502", async () => {
+    process.env.OPENAI_API_KEY = "sk-test";
     const { user } = await createUser(db, "me@example.com");
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", (async () => new Response("{}", { status: 400 })) as typeof fetch);
@@ -309,30 +310,26 @@ describe("tone preference", () => {
   });
 });
 
-describe("Claude drafter", () => {
+describe("OpenAI drafter", () => {
   const input = { userName: "Sam", userEmail: "me@example.com", tone: null, points: "yes", thread: [], pastEmails: [] };
-  const reply = (stop: string, text: string) => ({
-    id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: stop, stop_sequence: null,
-    content: stop === "refusal" ? [] : [{ type: "text", text }], usage: { input_tokens: 1, output_tokens: 1 },
-  });
 
-  it("is off without a key; uses Sonnet with fallbacks and no tools", async () => {
+  it("is off without a key; uses the stronger model, plain text, no tools and no storage", async () => {
     expect(realDrafterFromEnv()).toBeNull();
-    process.env.ANTHROPIC_API_KEY = "test-key";
-    const calls: { body: Record<string, unknown>; headers: Headers }[] = [];
-    let next = reply("end_turn", "  Yes, see you then.  ");
-    vi.stubGlobal("fetch", (async (_: string, init: RequestInit) => {
-      calls.push({ body: JSON.parse(String(init.body)), headers: new Headers(init.headers) });
-      return Response.json(next);
-    }) as typeof fetch);
+    process.env.OPENAI_API_KEY = "sk-test";
+    let next: unknown = responseReply("  Yes, see you then.  ");
+    const ai = withOpenAI(noNetwork, () => next);
+    vi.stubGlobal("fetch", ai.fetch);
     const d = realDrafterFromEnv()!;
-    expect(await d.draft(input)).toBe("Yes, see you then.");
-    expect(calls[0].body).toMatchObject({ model: "claude-sonnet-5-5", fallbacks: "default" });
-    expect(calls[0].body.tools).toBeUndefined();
-    expect(calls[0].headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
-    next = reply("refusal", "");
+    const metered: unknown[] = [];
+    expect(await d.draft(input, (u) => void metered.push(u))).toBe("Yes, see you then.");
+    expect(metered).toEqual([{ inputTokens: 10, outputTokens: 10 }]);
+    const body = ai.calls[0].body as Record<string, unknown>;
+    expect(body).toMatchObject({ model: "gpt-6.2-sol", store: false, reasoning: { effort: "low" } });
+    expect(body.tools).toBeUndefined();
+    expect(body.text).toBeUndefined();
+    next = responseReply(null, { refusal: true });
     expect(await d.draft(input)).toBeNull();
-    next = reply("max_tokens", "Yes, see you th");
+    next = responseReply("Yes, see you th", { status: "incomplete" });
     expect(await d.draft(input)).toBeNull();
   });
 });

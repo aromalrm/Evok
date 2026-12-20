@@ -80,9 +80,11 @@ export default function PrivacyPage() {
         <li><strong>Google</strong> (Gmail API, Cloud Pub/Sub): your mail, and notices of new mail.</li>
         <li><strong>Vercel</strong>: hosts the app and runs its server code.</li>
         <li><strong>Supabase</strong>: the database where the data above is stored.</li>
-        <li><strong>Anthropic</strong> (Claude): receives message text to rank and summarise it, draft replies you request, and answer your searches.</li>
-        <li><strong>Voyage AI</strong>: receives message text to build the search index, and your search questions.</li>
-        <li><strong>Deepgram</strong>: receives your voice recording to turn it into text, with its model-improvement programme switched off.</li>
+        <li>
+          <strong>OpenAI</strong>: receives message text to rank and summarise it, build the search index, draft replies you request and
+          answer your searches, and your voice recording to turn it into text. OpenAI does not use this data to train its models, and Evok asks
+          it not to store responses; OpenAI may keep requests for a limited time to detect abuse.
+        </li>
       </ul>
       <p>
         These providers may process data outside {GOVERNING_COUNTRY}, including in the United States. We share data with anyone else only

@@ -68,9 +68,7 @@ The privacy policy promises this. Check each provider's current setting before l
 
 | Provider | What to check |
 |---|---|
-| Anthropic | Commercial API terms: API inputs are not used for training by default. Check that no opt-in to data sharing is on in the Console. |
-| Voyage AI | Dashboard → data usage / opt-out setting. Opt out of data use for training. |
-| Deepgram | Evok already sends `mip_opt_out=true` with each request, so audio is not kept for model improvement. |
+| OpenAI | API data is not used for training by default. In the dashboard (Settings → Data controls), check that no data-sharing opt-in is on. Evok sends `store: false` with each response request. |
 | Supabase / Vercel | They host data and do not train on it. Turn on Supabase's database backups and keep your project in a nearby region. |
 
 ## 6. Verify the domain with Google

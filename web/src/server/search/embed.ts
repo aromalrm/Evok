@@ -1,10 +1,11 @@
 import "server-only";
 import { fetchWithBackoff } from "../google/fetch";
+import { OPENAI_BASE, openaiKey } from "../openai";
 
-export const EMBED_MODEL = "voyage-4";
+/** OpenAI embeddings at 1,024 dimensions, the size the search index was built for (D55). */
+export const EMBED_MODEL = "text-embedding-3-small";
 export const EMBED_DIMENSIONS = 1024;
-const URL = "https://api.voyageai.com/v1/embeddings";
-/** Voyage accepts up to 1,000 texts per request. Our batches stay well under its token limit. */
+/** OpenAI accepts up to 2,048 texts per request. Our batches stay well under its token limit. */
 export const MAX_BATCH = 128;
 
 export type Embedder = {
@@ -13,23 +14,25 @@ export type Embedder = {
   embed(texts: string[], inputType: "document" | "query"): Promise<{ vectors: number[][]; tokens: number }>;
 };
 
-/** The Voyage embedder, or null when VOYAGE_API_KEY is not set (search then uses words only). */
+/** The OpenAI embedder, or null when OPENAI_API_KEY is not set (search then uses words only). */
 export function embedderFromEnv(f: typeof fetch = fetch): Embedder | null {
-  const key = process.env.VOYAGE_API_KEY;
+  const key = openaiKey();
   if (!key) return null;
   return {
     model: EMBED_MODEL,
-    async embed(texts, inputType) {
+    // OpenAI embeds documents and queries the same way, so the input type is not sent.
+    async embed(texts) {
       const vectors: number[][] = [];
       let tokens = 0;
       for (let i = 0; i < texts.length; i += MAX_BATCH) {
         const batch = texts.slice(i, i + MAX_BATCH);
         const res = await fetchWithBackoff(
-          URL,
+          `${OPENAI_BASE}/embeddings`,
           {
             method: "POST",
             headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ input: batch, model: EMBED_MODEL, input_type: inputType, output_dimension: EMBED_DIMENSIONS, truncation: true }),
+            body: JSON.stringify({ input: batch, model: EMBED_MODEL, dimensions: EMBED_DIMENSIONS, encoding_format: "float" }),
+            signal: AbortSignal.timeout(30_000),
           },
           { fetch: f, retries: 2 },
         );

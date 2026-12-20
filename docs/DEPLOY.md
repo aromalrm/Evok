@@ -108,9 +108,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 | Variable | Where | Without it |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | console.anthropic.com → API keys | Mail shows in date order; no drafts or answers |
-| `DEEPGRAM_API_KEY` | console.deepgram.com | Typing still works, no hold-to-talk |
-| `VOYAGE_API_KEY` | dashboard.voyageai.com. **Turn off data use for training first** | Search matches words only |
+| `OPENAI_API_KEY` | platform.openai.com → API keys. One key for ranking, drafts, search and voice (D55) | Mail shows in date order; search matches words only; no drafts or hold-to-talk |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Run once in `web\`: `npx web-push generate-vapid-keys`. Never change them later | No push notifications |
 
 **Budget settings** for under $20/month: set a lower daily cap per user than the defaults, and raise it only after checking real usage in each provider's dashboard.
@@ -120,7 +118,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 | `AI_DAILY_TOKEN_CAP` | `200000` |
 | `AI_DAILY_AUDIO_SECONDS` | `600` |
 
-Also set a monthly spend limit in the Anthropic, Deepgram and Voyage consoles.
+Also set a monthly budget and email alerts in the OpenAI dashboard (Settings → Limits).
 
 ## Step 5 · Run the migrations (once, from your computer)
 

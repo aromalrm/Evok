@@ -86,17 +86,17 @@ export function checkConfig(env: Env): ConfigItem[] {
   items.push(
     item(3, "cron_secret", "Cron secret (CRON_SECRET)", true,
       !has("CRON_SECRET") ? "missing" : v("CRON_SECRET").length >= 16 ? "ok" : "invalid",
-      "Use at least 16 random characters; Cloud Scheduler sends it to /api/cron/tick"),
+      "Use at least 16 random characters; the every-minute job sends it to /api/cron/tick"),
   );
 
   // Step 4: AI and feature keys
   items.push(
-    item(4, "anthropic", "AI ranking, drafts, answers (ANTHROPIC_API_KEY)", false,
-      !has("ANTHROPIC_API_KEY") ? "off" : v("ANTHROPIC_API_KEY").startsWith("sk-ant-") ? "ok" : "invalid",
-      !has("ANTHROPIC_API_KEY") ? "Optional: without it, mail shows in date order and drafting is off" : "Anthropic keys start with sk-ant-"),
+    item(4, "openai", "AI ranking, drafts, search and voice (OPENAI_API_KEY)", false,
+      !has("OPENAI_API_KEY") ? "off" : v("OPENAI_API_KEY").startsWith("sk-") ? "ok" : "invalid",
+      !has("OPENAI_API_KEY")
+        ? "Optional: without it, mail shows in date order, search matches words only, and drafting and hold-to-talk are off"
+        : "OpenAI keys start with sk-"),
   );
-  items.push(item(4, "deepgram", "Hold-to-talk (DEEPGRAM_API_KEY)", false, has("DEEPGRAM_API_KEY") ? "ok" : "off", "Optional: without it, typed replies still work"));
-  items.push(item(4, "voyage", "Meaning-based search (VOYAGE_API_KEY)", false, has("VOYAGE_API_KEY") ? "ok" : "off", "Optional: without it, search matches words only"));
   items.push(
     item(4, "vapid", "Push notifications (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)", false,
       !has("VAPID_PUBLIC_KEY") && !has("VAPID_PRIVATE_KEY") ? "off" : has("VAPID_PUBLIC_KEY") && has("VAPID_PRIVATE_KEY") ? "ok" : "invalid",

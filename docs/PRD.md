@@ -70,7 +70,7 @@ Original draft: one API server (FastAPI) and one background worker (Celery + Red
 | Backend | Next.js Route Handlers on Vercel, Drizzle ORM and migrations |
 | Jobs | Gmail Pub/Sub push to a webhook; Vercel Cron for snooze, watch renewal and safety resync |
 | Data | Supabase Postgres with pgvector |
-| AI | Claude Haiku 5.5 (ranking), Claude Sonnet 5.5 (drafts, search), Deepgram (speech), Voyage AI (embeddings) |
+| AI | OpenAI (D55): GPT-6 Luna (ranking), GPT-6.2 Sol (drafts, search answers), `gpt-transcribe` (speech), `text-embedding-3-small` at 1,024 dimensions (search) |
 | Quality | Vitest, Playwright, Sentry, GitHub Actions |
 | Mobile | No native app: the same web app, mobile-first and installable to the home screen (PWA, D41) |
 
@@ -136,20 +136,20 @@ The sync job must be safe to run twice on the same event.
 ### Ranking
 
 1. Rules run first: newsletter headers and known bulk senders get a low score with no AI call.
-2. Otherwise call `claude-haiku-5-5` and validate the JSON:
+2. Otherwise call `gpt-6-luna` and validate the JSON:
    `{"category": "action | reply | fyi | promo", "score": 0, "summary": "", "due_date": null, "needs_reply": false}`
 3. Adjust the score using sender history: how often the user replies to or dismisses them.
 4. A thread's score is the annotation of its newest message (or the user's override).
 
 ### Drafting
 
-1. Deepgram transcribes the audio.
+1. OpenAI (`gpt-transcribe`) transcribes the audio.
 2. Fetch the thread and up to 5 of the user's sent emails, preferring the same recipient.
-3. `claude-sonnet-5-5` writes the draft. It must not invent facts, dates or commitments.
+3. `gpt-6.2-sol` writes the draft. It must not invent facts, dates or commitments.
 
 ### Search
 
-Combine Postgres full-text and pgvector results, filtered by user. Send the top matches to `claude-sonnet-5-5` and require message IDs as citations.
+Combine Postgres full-text and pgvector results, filtered by user. Send the top matches to `gpt-6.2-sol` and require message IDs as citations.
 
 Keep prompts in versioned files under `web/src/server/prompts`. Build a test set of 50 labelled fake emails and run it whenever a prompt changes.
 
@@ -211,7 +211,7 @@ Create these accounts and keys before M1.
 - [ ] Vercel account, linked to the GitHub repo
 - [ ] Google Cloud project: Gmail API, Pub/Sub, OAuth consent screen, test users
 - [ ] Supabase project with `pgvector` enabled
-- [ ] API keys: Anthropic, Deepgram, Voyage AI
+- [ ] API key: OpenAI (D55)
 
 ## Open questions
 
@@ -278,3 +278,4 @@ Create these accounts and keys before M1.
 | D52 | 2026-12-19 | Inbox restyled in the landing page style: cherry halo background, floating pill header and phone tab bar, white panels for Today, Up next, Later groups, messages and answers, landing headings with a highlighted word. Swipe cards switch from black to white like the landing phone (developer's choice), near-black in dark mode; the onboarding practice card matches. Done is a solid cherry button. No change to gestures, keys, data or API. |
 | D53 | 2026-12-19 | Sign out ends every session on every device. New column `users.session_version` (integer, default 0); the session token carries it and every request checks it still matches. Sign-out adds 1, so all earlier tokens, including a copied or stolen cookie, stop working; signing in again issues a token with the new number. Deleting the account removes the user row, so its tokens stop working. Tokens from before this change count as version 0, so the deploy signs nobody out. Needs migration `0008_session_version`. |
 | D54 | 2026-12-20 | The every-minute tick runs from Supabase (pg_cron + pg_net) instead of Google Cloud Scheduler, because Cloud Scheduler needs an active Google billing account (developer's choice). Job `evok-tick` calls `APP_URL/api/cron/tick` with `CRON_SECRET`, which is read at run time from Supabase Vault (`evok_cron_secret`) and never stored in the job; with no secret in Vault the job does nothing. A daily job keeps 7 days of run history. Cloud Scheduler or Vercel Pro cron remain alternatives (D16). Setup SQL: `docs/DEPLOY.md` step 2e. |
+| D55 | 2026-12-20 | One AI provider: OpenAI replaces Anthropic (ranking, drafts, search answers), Deepgram (speech) and Voyage AI (embeddings), developer's choice. One key, `OPENAI_API_KEY`. Models: `gpt-6-luna` for ranking (runs on every email, fast and low cost), `gpt-6.2-sol` for drafts and search answers, `gpt-transcribe` for hold-to-talk, `text-embedding-3-small` at 1,024 dimensions, so the search index keeps its size (no data-model change). Calls use the HTTP API directly (no SDK), with no tools, strict JSON where the output is structured, and `store: false`. Search compares only vectors from the current embedding model. Dictation apps (Wispr Flow and phone keyboards) type into the reply box with no integration; Granola is meeting notes, not dictation. Privacy policy lists OpenAI as the only AI processor. |

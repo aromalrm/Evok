@@ -1,9 +1,9 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
+import { openaiKey, respond } from "../openai";
 import type { Meter } from "../ranking/ai";
 import { buildSearchMessage, SEARCH_PROMPT_VERSION, SEARCH_SCHEMA, SEARCH_SYSTEM, type SearchSource } from "../prompts/search-v1";
 
-export const SEARCH_MODEL = "claude-sonnet-5-5";
+export const SEARCH_MODEL = "gpt-6.2-sol";
 
 export type Answer = { found: boolean; answer: string };
 
@@ -21,30 +21,32 @@ export function parseAnswer(raw: unknown): Answer | null {
   return { found: o.found, answer: o.answer.trim() };
 }
 
-/** The Claude answerer, or null when ANTHROPIC_API_KEY is not set. */
-export function answererFromEnv(): Answerer | null {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
-  const client = new Anthropic({ maxRetries: 2, timeout: 45_000 });
+/** The OpenAI answerer, or null when OPENAI_API_KEY is not set. */
+export function answererFromEnv(f: typeof fetch = fetch): Answerer | null {
+  const key = openaiKey();
+  if (!key) return null;
   return {
     model: SEARCH_MODEL,
     promptVersion: SEARCH_PROMPT_VERSION,
     async answer(question, sources, meter) {
       // No tools: the model can only return an answer about the emails it is shown.
-      const res = await client.beta.messages.create({
-        model: SEARCH_MODEL,
-        max_tokens: 4096,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: SEARCH_SYSTEM,
-        output_config: { effort: "low", format: { type: "json_schema", schema: SEARCH_SCHEMA } },
-        messages: [{ role: "user", content: buildSearchMessage(question, new Date().toISOString().slice(0, 10), sources) }],
-      });
-      await meter?.({ inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens });
-      if (res.stop_reason !== "end_turn") return null;
-      const text = res.content.find((b) => b.type === "text");
-      if (!text || text.type !== "text") return null;
+      const { text, usage } = await respond(
+        key,
+        {
+          model: SEARCH_MODEL,
+          instructions: SEARCH_SYSTEM,
+          input: buildSearchMessage(question, new Date().toISOString().slice(0, 10), sources),
+          schema: { name: "answer", schema: SEARCH_SCHEMA as unknown as Record<string, unknown> },
+          effort: "low",
+          maxOutputTokens: 4096,
+          timeoutMs: 45_000,
+        },
+        f,
+      );
+      await meter?.(usage);
+      if (!text) return null;
       try {
-        return parseAnswer(JSON.parse(text.text));
+        return parseAnswer(JSON.parse(text));
       } catch {
         return null;
       }

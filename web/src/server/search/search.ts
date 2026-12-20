@@ -111,7 +111,8 @@ export async function searchInbox(
     const rows = await db
       .select({ id: embeddings.messageId, distance })
       .from(embeddings)
-      .where(inArray(embeddings.accountId, accountIds))
+      // Only vectors from the current model are comparable (D55 switched providers).
+      .where(and(inArray(embeddings.accountId, accountIds), eq(embeddings.model, deps.embedder.model)))
       .groupBy(embeddings.messageId)
       .orderBy(distance)
       .limit(CANDIDATES);

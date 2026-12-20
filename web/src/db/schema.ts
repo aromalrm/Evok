@@ -225,7 +225,7 @@ export const rateLimits = pgTable(
 ).enableRLS();
 
 /**
- * Voyage embeddings of message text, for "ask your inbox" (PRD F6). Up to a few chunks per
+ * Embeddings of message text (OpenAI, D55), for "ask your inbox" (PRD F6). Up to a few chunks per
  * message. `account_id` is copied from the message so a search scans only one user's vectors.
  */
 export const embeddings = pgTable(

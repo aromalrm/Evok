@@ -5,9 +5,9 @@ import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
 
 const ERRORS: Record<string, string> = {
-  drafting_not_configured: "Drafting is not set up on the server yet (ANTHROPIC_API_KEY).",
+  drafting_not_configured: "Drafting is not set up on the server yet (OPENAI_API_KEY).",
   draft_declined: "Couldn't write a draft for this one. Try different points, or write it yourself.",
-  server_not_configured: "Voice is not set up on the server yet (DEEPGRAM_API_KEY).",
+  server_not_configured: "Voice is not set up on the server yet (OPENAI_API_KEY).",
   transcription_failed: "Couldn't transcribe that. Try again, or type your points.",
   audio_too_large: "That recording is too long. Try a shorter one.",
   already_sent: "This reply was already sent.",
