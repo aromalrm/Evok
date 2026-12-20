@@ -17,6 +17,8 @@ export type GmailMessage = {
   labelIds?: string[];
   internalDate?: string;
   historyId?: string;
+  /** Gmail's short plain-text preview of the message (HTML entities escaped). */
+  snippet?: string;
   payload?: GmailPart;
 };
 export type GmailThread = { id: string; historyId?: string; messages?: GmailMessage[] };
@@ -91,6 +93,17 @@ export class GmailClient {
 
   getThread(id: string) {
     return this.get<GmailThread>(`/threads/${encodeURIComponent(id)}`, { format: "full" });
+  }
+
+  /**
+   * A thread's headers and previews only, no bodies (D57): far smaller than `format=full`, so the
+   * first screen of cards can be shown within seconds of sign-in.
+   */
+  getThreadHeaders(id: string) {
+    return this.request<GmailThread>("GET", `/threads/${encodeURIComponent(id)}`, {
+      format: "metadata",
+      metadataHeaders: ["From", "To", "Cc", "Subject", "List-Unsubscribe", "List-Id", "Precedence", "Auto-Submitted"],
+    });
   }
 
   /** Changes since `startHistoryId`. Throws GoogleApiError 404 when that id is too old. */

@@ -13,6 +13,7 @@ import type { Ranker } from "./ai";
 import { applyRules, clampScore, senderAdjustment } from "./rules";
 
 export const RULES_VERSION = "rules-v1";
+const RANK_CONCURRENCY = 4;
 
 export type RankStatus = "existing" | "rules" | "ai" | "invalid" | "no_ranker" | "capped" | "missing";
 
@@ -187,12 +188,18 @@ export async function rankPending(
     .orderBy(sql`${threads.lastMessageAt} desc`)
     .limit(limit);
   let ranked = 0;
-  for (const { gmailThreadId } of pending) {
-    const parsed = parseThread(await gmail.getThread(gmailThreadId));
-    if (!parsed) continue;
-    await upsertThread(db, account.id, parsed);
-    const status = await rankThread(db, account.id, userEmail, parsed, ranker, notify);
-    if (status === "ai" || status === "rules" || status === "invalid") ranked++;
-  }
+  let next = 0;
+  // A few at a time (D57): AI calls take seconds each, and the tick has under a minute.
+  const worker = async () => {
+    while (next < pending.length) {
+      const { gmailThreadId } = pending[next++];
+      const parsed = parseThread(await gmail.getThread(gmailThreadId));
+      if (!parsed) continue;
+      await upsertThread(db, account.id, parsed);
+      const status = await rankThread(db, account.id, userEmail, parsed, ranker, notify);
+      if (status === "ai" || status === "rules" || status === "invalid") ranked++;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RANK_CONCURRENCY, pending.length) }, worker));
   return ranked;
 }

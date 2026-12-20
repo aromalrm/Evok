@@ -71,7 +71,7 @@ export async function runTick(
         const gmail = gmailFor(account);
         await syncAccount(db, account, gmail, { onThread: rankHook(db, account.id, account.email, ranker, extra.notify ?? null) });
         // Retry threads whose ranking failed earlier (or arrived before the key was set).
-        ranked += await rankPending(db, account, account.email, gmail, ranker, 10, extra.notify ?? null);
+        ranked += await rankPending(db, account, account.email, gmail, ranker, 20, extra.notify ?? null);
         // Background import of days 8-30, one page a minute, after the quick 7-day import (D56).
         if (!account.deepBackfillCompletedAt && Date.now() < deadline) {
           imported += (await deepBackfillStep(db, account, gmail, { pageSize: 20 })).threadsSynced;
