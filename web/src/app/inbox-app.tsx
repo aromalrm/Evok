@@ -60,6 +60,35 @@ async function importPage(cursor: string | null, accountId: string | null): Prom
   }
 }
 
+/** The newest cards, headers and previews only (D57). */
+async function firstScreen(): Promise<void> {
+  for (let waits = 0; ; waits++) {
+    try {
+      await api("/api/sync/first", { method: "POST" });
+      return;
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === "gmail_rate_limited" && waits < 2)) throw err;
+      await new Promise((r) => setTimeout(r, Math.min(err.retryAfter ?? 10, 30) * 1000));
+    }
+  }
+}
+
+/** The full 7-day import of every account that still needs it (M10, D56), one page at a time. */
+async function importAll(onProgress?: (count: number) => void): Promise<void> {
+  let cursor: string | null = null;
+  let accountId: string | null = null;
+  let count = 0;
+  let more = true;
+  while (more) {
+    const page = await importPage(cursor, accountId);
+    count += page.threadsSynced;
+    cursor = page.nextCursor;
+    accountId = cursor ? (page.accountId ?? null) : null;
+    more = !!cursor || (page.pendingAccounts ?? 0) > 0;
+    onProgress?.(count);
+  }
+}
+
 /**
  * `signedIn` says whether a session cookie came with the request: without one, the landing page
  * renders straight away (on the server too). `footer` is the server-rendered site footer.
@@ -74,22 +103,20 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
       const me = await api<Me>("/api/me");
       const ready = (m: Me): View => (hasOnboarded() ? { kind: "inbox", me: m } : { kind: "tutorial", me: m });
       if (me.account.backfillCompletedAt) return setView(ready(me));
-      // Imports the last 7 days of every account that still needs it (M10, D56), one page at a time.
-      // Days 8-30 follow in the background, so the inbox opens as soon as this is done.
-      let cursor: string | null = null;
-      let accountId: string | null = null;
-      let count = 0;
-      let more = true;
-      setView({ kind: "importing", me, count });
-      while (more) {
-        const page = await importPage(cursor, accountId);
-        count += page.threadsSynced;
-        cursor = page.nextCursor;
-        accountId = cursor ? (page.accountId ?? null) : null;
-        more = !!cursor || (page.pendingAccounts ?? 0) > 0;
-        setView({ kind: "importing", me, count });
+      // D57: show the newest cards within seconds (headers and previews only), then import the
+      // last 7 days in full in the background (bodies, AI ranks; days 8-30 follow in the tick, D56).
+      const opened = { ...me, accounts: me.accounts?.map((a) => ({ ...a, backfillCompletedAt: a.backfillCompletedAt ?? new Date().toISOString() })) };
+      setView({ kind: "importing", me, count: 0 });
+      try {
+        await firstScreen();
+      } catch (err) {
+        // Without the quick first screen, fall back to importing in front of the user.
+        if (err instanceof ApiError && (err.status === 401 || err.code === "google_reauth")) throw err;
+        await importAll((count) => setView({ kind: "importing", me, count }));
+        return setView(ready(opened));
       }
-      setView(ready({ ...me, accounts: me.accounts?.map((a) => ({ ...a, backfillCompletedAt: a.backfillCompletedAt ?? new Date().toISOString() })) }));
+      setView(ready(opened));
+      void importAll().catch((err) => console.warn("background import stopped", errorLabel(err)));
     } catch (err) {
       if (!navigator.onLine) {
         // Offline at startup: show cached cards if we have them.

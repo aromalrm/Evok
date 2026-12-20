@@ -4,7 +4,8 @@ import type { Db } from "@/db";
 import { accounts, messages, threads } from "@/db/schema";
 import { gmailForAccount } from "@/server/accounts";
 import { decrypt } from "@/server/crypto";
-import { backfillPage, BACKFILL_QUERY, deepBackfillStep, DEEP_BACKFILL_QUERY } from "@/server/sync/backfill";
+import { backfillPage, BACKFILL_QUERY, deepBackfillStep, DEEP_BACKFILL_QUERY, firstScreen } from "@/server/sync/backfill";
+import { decodeSnippet } from "@/server/sync/parse";
 import { GoogleAuthExpiredError } from "@/server/google/oauth";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
@@ -145,5 +146,52 @@ describe("rate limits during the import", () => {
     expect(isRateLimit(new GoogleApiError(429, ""))).toBe(true);
     expect(isRateLimit(new GoogleApiError(403, "insufficientPermissions"))).toBe(false);
     expect(isRateLimit(new GoogleApiError(404, "notFound"))).toBe(false);
+  });
+});
+
+describe("first screen: newest cards from headers only (D57)", () => {
+  let db: Db;
+  beforeEach(async () => {
+    db = await createTestDb();
+  });
+  const gmailOf = (account: { id: string; refreshTokenEnc: string }, google: ReturnType<typeof fakeGoogle>) => gmailForAccount(account, google.fetch);
+  const bodyOf = async (id: string) => (await db.select().from(messages).where(eq(messages.gmailMessageId, id)))[0];
+
+  it("stores the newest threads with Gmail's preview; the full import then fills in the bodies", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    const google = fakeGoogle(inbox(5), { pageSize: 10 });
+    expect(await firstScreen(db, account.id, gmailOf(account, google), { limit: 3 })).toEqual({ threadsSynced: 3 });
+    expect(await db.select().from(threads)).toHaveLength(3);
+    let m = await bodyOf("t0-a");
+    expect(decrypt(m.bodyTextEnc!)).toBe("secret body 0");
+    expect(m.bodyHtmlEnc).toBeNull();
+
+    await runToEnd(db, account.id, google);
+    expect(await db.select().from(threads)).toHaveLength(5);
+    m = await bodyOf("t0-a");
+    expect(decrypt(m.bodyHtmlEnc!)).toBe("<b>0</b>");
+  });
+
+  it("skips threads already stored, so a full body is never replaced by a preview", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    const google = fakeGoogle(inbox(2), { pageSize: 10 });
+    await runToEnd(db, account.id, google);
+    const before = google.requests.length;
+    expect(await firstScreen(db, account.id, gmailOf(account, google))).toEqual({ threadsSynced: 0 });
+    expect(google.requests.slice(before).filter((r) => r.url.includes("/threads/"))).toHaveLength(0);
+    expect(decrypt((await bodyOf("t0-a")).bodyHtmlEnc!)).toBe("<b>0</b>");
+  });
+
+  it("a later update without a body never erases a stored body", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    const mail = inbox(1);
+    await runToEnd(db, account.id, fakeGoogle(mail));
+    mail[0].messages[0].payload = { mimeType: "multipart/alternative", headers: mail[0].messages[0].payload!.headers, parts: [] };
+    await runToEnd(db, account.id, fakeGoogle(mail));
+    expect(decrypt((await bodyOf("t0-a")).bodyTextEnc!)).toBe("secret body 0");
+  });
+
+  it("decodes the entities Gmail escapes in previews", () => {
+    expect(decodeSnippet("Tom &amp; Jerry&#39;s &quot;plan&quot; &lt;3")).toBe(`Tom & Jerry's "plan" <3`);
   });
 });

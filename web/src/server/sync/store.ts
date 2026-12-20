@@ -6,8 +6,14 @@ import { encryptOptional } from "../crypto";
 import { searchText, toTsvector } from "../search/text";
 import type { ParsedThread } from "./parse";
 
-/** Inserts or updates a thread and its messages. Safe to run any number of times. */
-export async function upsertThread(db: Db, accountId: string, t: ParsedThread): Promise<string> {
+/**
+ * Inserts or updates a thread and its messages. Safe to run any number of times. A message stored
+ * from a headers-only fetch (D57, preview as body) gets its real body and search text when the
+ * full message arrives; an update with no body never erases one.
+ */
+const hasBody = sql.raw("(excluded.body_text_enc is not null or excluded.body_html_enc is not null)");
+
+export async function upsertThread(db: Db, accountId: string, t: ParsedThread, opts: { headersOnly?: boolean } = {}): Promise<string> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(threads)
@@ -29,7 +35,7 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread): 
       })
       .returning({ id: threads.id });
 
-    await tx
+    const insert = tx
       .insert(messages)
       .values(
         t.messages.map((m) => ({
@@ -46,10 +52,19 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread): 
           isSentByUser: m.isSentByUser,
           searchTsv: toTsvector(searchText({ ...m, subject: m.subject ?? t.subject })),
         })),
-      )
-      .onConflictDoUpdate({
+      );
+    // A headers-only fetch never touches a message already stored (it may hold the full body).
+    if (opts.headersOnly) await insert.onConflictDoNothing({ target: [messages.accountId, messages.gmailMessageId] });
+    else
+      await insert.onConflictDoUpdate({
         target: [messages.accountId, messages.gmailMessageId],
-        set: { labels: sql`excluded.labels`, threadId: sql`excluded.thread_id` },
+        set: {
+          labels: sql`excluded.labels`,
+          threadId: sql`excluded.thread_id`,
+          bodyTextEnc: sql`case when ${hasBody} then excluded.body_text_enc else ${messages.bodyTextEnc} end`,
+          bodyHtmlEnc: sql`case when ${hasBody} then excluded.body_html_enc else ${messages.bodyHtmlEnc} end`,
+          searchTsv: sql`case when ${hasBody} then excluded.search_tsv else ${messages.searchTsv} end`,
+        },
       });
 
     return row.id;

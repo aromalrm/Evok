@@ -25,6 +25,7 @@ vi.mock("@/server/google/oauth", async (orig) => ({
 const { GET: feed } = await import("@/app/api/feed/route");
 const { GET: me } = await import("@/app/api/me/route");
 const { POST: backfill } = await import("@/app/api/sync/backfill/route");
+const { POST: first } = await import("@/app/api/sync/first/route");
 const { GET: start } = await import("@/app/api/auth/google/start/route");
 const { GET: callback } = await import("@/app/api/auth/google/callback/route");
 const { POST: logout } = await import("@/app/api/auth/logout/route");
@@ -175,6 +176,29 @@ describe("signed-in endpoints", () => {
     const res = await feed(await authed("/api/feed", user.id));
     const body = await res.json();
     expect(body.items.map((i: { subject: string }) => i.subject).sort()).toEqual(["Invoice due", "Lunch?"]);
+  });
+
+  it("POST /api/sync/first shows the newest cards from headers only, before the full import", async () => {
+    const { user } = await createUser(db, "me@example.com");
+    const google = fakeGoogle(mail, { pageSize: 10 });
+    vi.stubGlobal("fetch", google.fetch);
+
+    const res = await first(await authed("/api/sync/first", user.id, { method: "POST" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ threadsSynced: 2 });
+    const gets = google.requests.filter((r) => /\/threads\/[^/?]+\?/.test(r.url));
+    expect(gets.length).toBe(2);
+    expect(gets.every((r) => new URL(r.url).searchParams.get("format") === "metadata")).toBe(true);
+    const body = await (await feed(await authed("/api/feed", user.id))).json();
+    expect(body.items).toHaveLength(2);
+    // The import is not marked done: the app runs the full import in the background next.
+    const [acc] = await db.select().from(accounts);
+    expect(acc.backfillCompletedAt).toBeNull();
+  });
+
+  it("POST /api/sync/first needs a session", async () => {
+    const res = await first(new NextRequest(`${BASE}/api/sync/first`, { method: "POST" }));
+    expect(res.status).toBe(401);
   });
 
   it("POST /api/sync/backfill rejects a bad body", async () => {

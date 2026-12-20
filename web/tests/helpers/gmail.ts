@@ -39,6 +39,11 @@ export function fakeMessage(opts: {
   };
 }
 
+function textOf(m: GmailMessage): string {
+  const part = m.payload?.parts?.find((p) => p.mimeType === "text/plain");
+  return part?.body?.data ? Buffer.from(part.body.data, "base64url").toString("utf8").replace(/&/g, "&amp;").replace(/'/g, "&#39;") : "";
+}
+
 /**
  * A fake Gmail + Google token endpoint behind `fetch`. Records every request so tests can
  * assert that nothing but reads happened (no send, archive or delete).
@@ -132,8 +137,9 @@ export function fakeGoogle(
       const older = (url.searchParams.get("q") ?? "").includes("older_than:");
       const listed = older ? (opts.older ?? []) : [...threads, ...(opts.vanished ?? []).map((id) => ({ id }))];
       const start = Number(url.searchParams.get("pageToken") ?? 0);
-      const slice = listed.slice(start, start + pageSize);
-      const next = start + pageSize < listed.length ? String(start + pageSize) : undefined;
+      const size = Math.min(pageSize, Number(url.searchParams.get("maxResults")) || pageSize);
+      const slice = listed.slice(start, start + size);
+      const next = start + size < listed.length ? String(start + size) : undefined;
       return json({ threads: slice.map((t) => ({ id: t.id })), nextPageToken: next });
     }
     const msg = /^\/messages\/(.+)$/.exec(path);
@@ -144,7 +150,19 @@ export function fakeGoogle(
     const m = /^\/threads\/(.+)$/.exec(path);
     if (m) {
       const t = [...threads, ...(opts.older ?? [])].find((x) => x.id === decodeURIComponent(m[1]));
-      return t ? json(t) : json({ error: { status: "NOT_FOUND" } }, 404);
+      if (!t) return json({ error: { status: "NOT_FOUND" } }, 404);
+      if (url.searchParams.get("format") === "metadata") {
+        // Headers and Gmail's preview only, like the real API: no body parts.
+        return json({
+          ...t,
+          messages: (t.messages ?? []).map((msg) => ({
+            ...msg,
+            snippet: textOf(msg).slice(0, 100),
+            payload: { mimeType: msg.payload?.mimeType, headers: msg.payload?.headers },
+          })),
+        });
+      }
+      return json(t);
     }
     return json({ error: "unexpected" }, 500);
   }) as typeof fetch;
