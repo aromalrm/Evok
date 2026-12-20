@@ -32,6 +32,11 @@ export default function PrivacyPage() {
         Evok&apos;s use and transfer to any other app of information received from Google APIs will adhere to the{" "}
         <a href={GOOGLE_POLICY}>Google API Services User Data Policy</a>, including the Limited Use requirements.
       </p>
+      <p>
+        Evok does not use data received from Google Workspace APIs, including Gmail, to develop, improve or train generalized or
+        non-personalized AI or machine-learning models, and does not let its service providers do so. Your corrections to the ranking only
+        tune your own ranking.
+      </p>
       <h3>What Evok asks Google for</h3>
       <ul>
         <li>
