@@ -11,7 +11,7 @@ export const GET = handle(async (request: Request) => {
   if (!user) throw new HttpError(401, "unauthenticated");
   const all = await listAccounts(db, user.id);
   if (all.length === 0) throw new HttpError(404, "account_not_found");
-  // Ready once every connected account has its 30-day import.
+  // Ready once every connected account has its quick 7-day import (days 8-30 follow in the tick, D56).
   const pending = all.some((a) => !a.backfillCompletedAt);
   const latest = all.reduce((t, a) => Math.max(t, a.backfillCompletedAt?.getTime() ?? 0), 0);
   return Response.json(

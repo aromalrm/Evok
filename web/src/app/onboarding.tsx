@@ -152,7 +152,7 @@ const cardBg = (hot: boolean) => ({
 export function Importing({ count, name }: { count: number; name?: string | null }) {
   const steps = [
     { label: "Gmail connected", sub: "Read access only. Nothing sends without your tap.", state: "done" },
-    { label: "Reading the last 30 days", sub: count > 0 ? `${count.toLocaleString()} conversations so far` : "Fetching your threads", state: "active" },
+    { label: "Reading the last 7 days", sub: count > 0 ? `${count.toLocaleString()} conversations so far` : "Fetching your threads", state: "active" },
     { label: "Ranking by what needs you", sub: "A score and a one-line summary on every thread", state: "next" },
   ] as const;
   return (

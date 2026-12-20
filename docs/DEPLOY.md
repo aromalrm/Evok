@@ -17,7 +17,7 @@ You already have: **Vercel linked to GitHub** (Root Directory `web`).
 
 ## Step 1 · Supabase (database)
 
-1. Go to supabase.com → **New project**. Pick the region closest to your Vercel region. Save the database password somewhere safe.
+1. Go to supabase.com → **New project**. Pick the region closest to your Vercel region: the app pins its functions to Mumbai (`"regions": ["bom1"]` in `web/vercel.json`), so pick **South Asia (Mumbai)**, or change that line to match your database. Save the database password somewhere safe.
 2. **Connect** (top bar) → **Connection string**:
    - **Transaction pooler** (port 6543) → this is `DATABASE_URL`.
    - **Session pooler** (port 5432) → this is `MIGRATION_DATABASE_URL`.

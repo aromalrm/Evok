@@ -114,12 +114,12 @@ export async function syncAccount(
   return { threadsUpdated: updated, threadsDeleted: deleted, fullResync: false, historyId: next };
 }
 
-/** historyId too old (PRD sync step 4): restart from now and re-run the 30-day import. */
+/** historyId too old (PRD sync step 4): restart from now and re-run the import (7 days, then 8-30 in the background). */
 async function fullResync(db: Db, accountId: string, gmail: GmailClient): Promise<SyncResult> {
   const profile = await gmail.getProfile();
   await db
     .update(accounts)
-    .set({ historyId: profile.historyId, backfillCompletedAt: null })
+    .set({ historyId: profile.historyId, backfillCompletedAt: null, deepBackfillCursor: null, deepBackfillCompletedAt: null })
     .where(eq(accounts.id, accountId));
   return { threadsUpdated: 0, threadsDeleted: 0, fullResync: true, historyId: profile.historyId };
 }
