@@ -278,7 +278,7 @@ function PhoneStack() {
 // --- how it works --------------------------------------------------------------------------
 
 const STEPS = [
-  { title: "Connect Gmail", body: "Sign in with Google. Evok imports 30 days and ranks every thread.", icon: <path d="M4 7l8 6 8-6M4 7v10h16V7M4 7h16" /> },
+  { title: "Connect Gmail", body: "Sign in with Google. Evok imports your last week in seconds, then the rest of the month quietly.", icon: <path d="M4 7l8 6 8-6M4 7v10h16V7M4 7h16" /> },
   { title: "Swipe", body: "Right is done, left is later. Every swipe has undo.", icon: <path d="M5 12h14M13 6l6 6-6 6" /> },
   { title: "Reply by voice", body: "Say your points. Evok drafts it in your tone.", icon: <path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v3" /> },
   { title: "Ask your inbox", body: "“When is my flight?” Answers cite the email.", icon: <path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM20 20l-4-4" /> },

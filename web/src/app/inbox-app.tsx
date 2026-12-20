@@ -55,7 +55,8 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
       const me = await api<Me>("/api/me");
       const ready = (m: Me): View => (hasOnboarded() ? { kind: "inbox", me: m } : { kind: "tutorial", me: m });
       if (me.account.backfillCompletedAt) return setView(ready(me));
-      // Imports every account that still needs its 30 days (M10), one page at a time.
+      // Imports the last 7 days of every account that still needs it (M10, D56), one page at a time.
+      // Days 8-30 follow in the background, so the inbox opens as soon as this is done.
       let cursor: string | null = null;
       let accountId: string | null = null;
       let count = 0;

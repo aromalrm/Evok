@@ -4,7 +4,8 @@ import type { Db } from "@/db";
 import { accounts, messages, threads } from "@/db/schema";
 import { gmailForAccount } from "@/server/accounts";
 import { decrypt } from "@/server/crypto";
-import { backfillPage, BACKFILL_QUERY } from "@/server/sync/backfill";
+import { backfillPage, BACKFILL_QUERY, deepBackfillStep, DEEP_BACKFILL_QUERY } from "@/server/sync/backfill";
+import { GoogleAuthExpiredError } from "@/server/google/oauth";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
@@ -31,7 +32,7 @@ async function runToEnd(db: Db, accountId: string, google: ReturnType<typeof fak
   }
 }
 
-describe("30-day backfill", () => {
+describe("import after sign-in: 7 days first, then days 8-30 in the background (D56)", () => {
   let db: Db;
   beforeEach(async () => {
     db = await createTestDb();
@@ -91,5 +92,46 @@ describe("30-day backfill", () => {
     await runToEnd(db, b.account.id, fakeGoogle(inbox(2)));
     expect(await db.select().from(threads).where(eq(threads.accountId, a.account.id))).toHaveLength(2);
     expect(await db.select().from(threads).where(eq(threads.accountId, b.account.id))).toHaveLength(2);
+  });
+
+  it("the quick import asks Gmail for the last 7 days only", () => {
+    expect(BACKFILL_QUERY).toBe("in:inbox newer_than:7d");
+    expect(DEEP_BACKFILL_QUERY).toBe("in:inbox newer_than:30d older_than:7d");
+  });
+
+  it("skips a thread that fails to load instead of failing the page", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    const google = fakeGoogle(inbox(2), { pageSize: 5, vanished: ["gone"] });
+    const gmail = gmailForAccount(account, google.fetch);
+    const r = await backfillPage(db, account.id, gmail, null);
+    expect(r).toMatchObject({ threadsSynced: 2, failed: 1, done: true });
+    expect(await db.select().from(threads)).toHaveLength(2);
+  });
+
+  it("still stops when the Google login has expired", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    const expired = (async () => Response.json({ error: "invalid_grant" }, { status: 400 })) as typeof fetch;
+    await expect(backfillPage(db, account.id, gmailForAccount(account, expired), null)).rejects.toBeInstanceOf(GoogleAuthExpiredError);
+  });
+
+  it("the background import resumes from its cursor, then marks itself complete", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    const google = fakeGoogle([], { pageSize: 2, older: inbox(3) });
+    const gmail = gmailForAccount(account, google.fetch);
+    const load = async () => (await db.select().from(accounts).where(eq(accounts.id, account.id)))[0];
+
+    expect(await deepBackfillStep(db, await load(), gmail)).toMatchObject({ threadsSynced: 2, done: false });
+    let acc = await load();
+    expect(acc.deepBackfillCursor).toBe("2");
+    expect(acc.deepBackfillCompletedAt).toBeNull();
+
+    expect(await deepBackfillStep(db, acc, gmail)).toMatchObject({ threadsSynced: 1, done: true });
+    acc = await load();
+    expect(acc.deepBackfillCursor).toBeNull();
+    expect(acc.deepBackfillCompletedAt).not.toBeNull();
+    expect(await db.select().from(threads)).toHaveLength(3);
+
+    const lists = google.requests.filter((r) => r.url.includes("/threads?"));
+    expect(lists.every((r) => new URL(r.url).searchParams.get("q") === DEEP_BACKFILL_QUERY)).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import type { GmailClient } from "../google/gmail";
 import type { Ranker } from "../ranking/ai";
 import type { Notifier } from "../notify";
 import { rankHook, rankPending } from "../ranking/rank";
+import { deepBackfillStep } from "./backfill";
 import type { Embedder } from "../search/embed";
 import { indexPending } from "../search/indexer";
 import { syncAccount } from "./incremental";
@@ -49,6 +50,7 @@ export async function runTick(
   let needsReauth = 0;
   let ranked = 0;
   let indexed = 0;
+  let imported = 0;
   const list = await db.select().from(accounts).where(isNotNull(accounts.backfillCompletedAt)).orderBy(accounts.createdAt);
 
   // Each account is synced, ranked and indexed on its own, a few at a time, so one slow inbox
@@ -70,6 +72,10 @@ export async function runTick(
         await syncAccount(db, account, gmail, { onThread: rankHook(db, account.id, account.email, ranker, extra.notify ?? null) });
         // Retry threads whose ranking failed earlier (or arrived before the key was set).
         ranked += await rankPending(db, account, account.email, gmail, ranker, 10, extra.notify ?? null);
+        // Background import of days 8-30, one page a minute, after the quick 7-day import (D56).
+        if (!account.deepBackfillCompletedAt && Date.now() < deadline) {
+          imported += (await deepBackfillStep(db, account, gmail, { pageSize: 20 })).threadsSynced;
+        }
         synced++;
       } catch (err) {
         if (err instanceof GoogleAuthExpiredError) needsReauth++;
@@ -78,7 +84,7 @@ export async function runTick(
           console.error("poll sync failed", (err as Error)?.name);
         }
       }
-      // Search index: embed messages not yet indexed (new mail, and the 30-day import after sign-in).
+      // Search index: embed messages not yet indexed (new mail, and the import after sign-in).
       try {
         indexed += (await indexPending(db, account, extra.embedder ?? null)).indexed;
       } catch (err) {
@@ -88,7 +94,7 @@ export async function runTick(
   };
   await Promise.all(Array.from({ length: Math.min(budget.concurrency, order.length) }, worker));
   if (failed > 0 || skipped > 0) console.error("evok_alert tick", JSON.stringify({ failed, skipped, accounts: order.length }));
-  return { snoozes, watches, accounts: { synced, failed, needsReauth }, skipped, ranked, indexed };
+  return { snoozes, watches, accounts: { synced, failed, needsReauth }, skipped, ranked, indexed, imported };
 }
 
 /** The list starting at position `by` (mod its length), wrapping round. */
