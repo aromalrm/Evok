@@ -280,3 +280,23 @@ describe("POST /api/auth/logout (D53: sign out everywhere)", () => {
     expect((await meWith(second)).status).toBe(200);
   });
 });
+
+describe("error labels (shown in the app to diagnose failures)", () => {
+  it("names the error class and code, never the message", async () => {
+    const { errorRef } = await import("@/server/http");
+    const { GoogleApiError } = await import("@/server/google/fetch");
+    expect(errorRef(new GoogleApiError(403, "insufficientPermissions"))).toBe("gmail_403_insufficientPermissions");
+    expect(errorRef(Object.assign(new Error("Subject: secret"), { name: "PostgresError", code: "57014" }))).toBe("PostgresError_57014");
+    const t = new Error("Subject: secret");
+    t.name = "TimeoutError";
+    expect(errorRef(t)).toBe("TimeoutError");
+    expect(errorRef(null)).toBe("unknown");
+  });
+
+  it("the client quotes the status and label", async () => {
+    const { ApiError, errorLabel } = await import("@/lib/api");
+    expect(errorLabel(new ApiError(504, "error", null, "FUNCTION_INVOCATION_TIMEOUT"))).toBe("Error 504 · FUNCTION_INVOCATION_TIMEOUT");
+    expect(errorLabel(new ApiError(500, "internal_error"))).toBe("Error 500 · internal_error");
+    expect(errorLabel(new TypeError("Failed to fetch"))).toBe("Network error");
+  });
+});
