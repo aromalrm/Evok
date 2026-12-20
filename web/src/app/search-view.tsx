@@ -8,7 +8,7 @@ export type SearchSourceItem = { ref: string; threadId: string; messageId: strin
 type Result = { found: boolean; answer: string; sources: SearchSourceItem[] };
 
 const ERRORS: Record<string, string> = {
-  search_not_configured: "Search is not set up on the server yet (ANTHROPIC_API_KEY).",
+  search_not_configured: "Search is not set up on the server yet (OPENAI_API_KEY).",
   search_declined: "Couldn't answer that one. Try asking it another way.",
   question_too_long: "That question is too long. Keep it under 500 characters.",
 };

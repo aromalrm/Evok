@@ -17,7 +17,7 @@ describe("checkConfig", () => {
   it("is ready with the required settings and leaves optional features off", () => {
     const items = checkConfig({ ...GOOD, VERCEL: "1" });
     expect(configReady(items)).toBe(true);
-    expect(status(GOOD)).toMatchObject({ anthropic: "off", voyage: "off", pubsub: "off", vapid: "off", limits: "off" });
+    expect(status(GOOD)).toMatchObject({ openai: "off", pubsub: "off", vapid: "off", limits: "off" });
   });
 
   it("reports missing required settings and is not ready", () => {
@@ -36,7 +36,7 @@ describe("checkConfig", () => {
         ENCRYPTION_KEY: "too-short",
         SESSION_SECRET: "short",
         CRON_SECRET: "short",
-        ANTHROPIC_API_KEY: "sk-wrong",
+        OPENAI_API_KEY: "pk-wrong",
         VAPID_PUBLIC_KEY: "only-one",
         AI_DAILY_TOKEN_CAP: "lots",
         GMAIL_PUBSUB_TOPIC: "gmail-push",
@@ -48,7 +48,7 @@ describe("checkConfig", () => {
       encryption_key: "invalid",
       session_secret: "invalid",
       cron_secret: "invalid",
-      anthropic: "invalid",
+      openai: "invalid",
       vapid: "invalid",
       limits: "invalid",
       pubsub: "invalid",
@@ -65,9 +65,7 @@ describe("checkConfig", () => {
       ...GOOD,
       GMAIL_PUBSUB_TOPIC: "projects/evok-prod/topics/gmail-push",
       PUBSUB_SERVICE_ACCOUNT: "evok-pubsub-push@evok-prod.iam.gserviceaccount.com",
-      ANTHROPIC_API_KEY: "sk-ant-abc",
-      DEEPGRAM_API_KEY: "dg",
-      VOYAGE_API_KEY: "pa-x",
+      OPENAI_API_KEY: "sk-proj-abc",
       VAPID_PUBLIC_KEY: "pub",
       VAPID_PRIVATE_KEY: "priv",
       AI_DAILY_TOKEN_CAP: "200000",
@@ -79,8 +77,8 @@ describe("checkConfig", () => {
   });
 
   it("never echoes a value in its output", () => {
-    const secret = "sk-ant-SUPERSECRETVALUE";
-    const out = JSON.stringify(checkConfig({ ...GOOD, ANTHROPIC_API_KEY: secret, SESSION_SECRET: "x" }));
+    const secret = "sk-proj-SUPERSECRETVALUE";
+    const out = JSON.stringify(checkConfig({ ...GOOD, OPENAI_API_KEY: secret, SESSION_SECRET: "x" }));
     for (const value of [secret, GOOD.ENCRYPTION_KEY, GOOD.GOOGLE_CLIENT_SECRET, GOOD.DATABASE_URL, GOOD.CRON_SECRET]) {
       expect(out).not.toContain(value);
     }

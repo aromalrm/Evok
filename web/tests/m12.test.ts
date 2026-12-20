@@ -36,7 +36,9 @@ describe("privacy policy and terms (M12)", () => {
     expect(t).toContain("gmail.modify");
     expect(t).toContain("Asha Rao");
     expect(html).toContain('href="mailto:support@evok.example"');
-    for (const provider of ["Anthropic", "Voyage AI", "Deepgram", "Supabase", "Vercel"]) expect(t).toContain(provider);
+    for (const provider of ["OpenAI", "Supabase", "Vercel"]) expect(t).toContain(provider);
+    // D55: OpenAI replaced these; the policy must not name processors Evok no longer uses.
+    for (const old of ["Anthropic", "Voyage", "Deepgram"]) expect(t).not.toContain(old);
     expect(t).toMatch(/never use it to train AI models/);
     // Google Workspace API rule: no training of generalized AI/ML models on Workspace data.
     expect(t).toContain("does not use data received from Google Workspace APIs, including Gmail, to develop, improve or train generalized or non-personalized AI or machine-learning models");
