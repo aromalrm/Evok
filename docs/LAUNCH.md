@@ -103,38 +103,17 @@ Do not add scopes Evok does not use. Google rejects apps that ask for more than 
 
 ## 8. Write the scope justification
 
-Google asks why each sensitive or restricted scope is needed. You can paste this and adjust it:
-
-> Evok is an email triage app for Gmail. It reads the user's inbox to rank each thread by importance and to show one card at a time with a short AI summary and suggested replies. `gmail.modify` is needed for these features:
-> - Reading messages and threads to rank and summarize them.
-> - Archiving a thread (removing the INBOX label) when the user marks it done, and moving it back to the inbox when they undo.
-> - Creating and applying a "Later" label when the user snoozes a thread, and removing it when the thread returns.
-> - Sending replies the user has reviewed, written or dictated, from the user's own address.
-> - Sending an unsubscribe email when the sender only supports mailto unsubscribe and the user asks for it.
->
-> `gmail.readonly` is not enough because Evok changes labels and sends replies at the user's request. `gmail.send` and `gmail.compose` alone are not enough because Evok also has to read mail and change labels. Evok never deletes mail permanently. Its use of data follows the Google API Services User Data Policy, including the Limited Use requirements, as stated in the privacy policy.
+Copy it from `docs/GOOGLE-VERIFICATION.md` section 3. Sections 1 and 4 there have the readiness checklist and the data-handling answers.
 
 ## 9. Record the demo video
 
-Google wants a video that shows the whole sign-in flow and how each scope is used. Upload it to YouTube as **Unlisted** and paste the link in the verification form.
-
-Use a test Gmail account that holds no private mail. Script, about 3–4 minutes:
-
-1. Open `https://yourdomain` and show the landing page and the privacy link.
-2. Click **Continue with Google**. On Google's consent screen, show the browser address bar with the OAuth `client_id` visible, and show that the app name is Evok and the scopes are listed. Allow.
-3. Show the first import, then the stack of ranked cards. Open a thread to show it was read (reading scope).
-4. Swipe a card away to mark it done, then press **Undo**. Show in Gmail that the thread left the inbox and came back (modify scope). Snooze another card and show the "Later" label in Gmail.
-5. Open the reply composer, pick a suggested reply, edit it, and send. Show the sent reply in Gmail (send scope).
-6. In the low-priority list, unsubscribe from one sender.
-7. Open **Settings**: show the Privacy policy and Terms links, then **Delete account** (you can cancel at the last step), and show that disconnecting revokes access.
-
-Speak or caption each step in English.
+Follow the setup and shot list in `docs/GOOGLE-VERIFICATION.md` section 5. Upload to YouTube as **Unlisted**.
 
 ## 10. Move to production and submit
 
 1. Google Auth Platform → **Audience** → **Publish app** (moves it from Testing to In production).
 2. Google opens verification. Fill in the form with the justification (step 8) and the video link (step 9), then submit.
-3. Google writes to the developer contact email. Answer quickly; each reply resets their queue.
+3. Google writes to the developer contact email. Answer quickly; each reply resets their queue. Reply templates: `docs/GOOGLE-VERIFICATION.md` section 6.
 
 Until verification is approved, users who are not test users will see an "unverified app" warning, and there is a limit of 100 new users. Keep the beta on test users until then.
 

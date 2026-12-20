@@ -38,6 +38,8 @@ describe("privacy policy and terms (M12)", () => {
     expect(html).toContain('href="mailto:support@evok.example"');
     for (const provider of ["Anthropic", "Voyage AI", "Deepgram", "Supabase", "Vercel"]) expect(t).toContain(provider);
     expect(t).toMatch(/never use it to train AI models/);
+    // Google Workspace API rule: no training of generalized AI/ML models on Workspace data.
+    expect(t).toContain("does not use data received from Google Workspace APIs, including Gmail, to develop, improve or train generalized or non-personalized AI or machine-learning models");
   });
 
   it("still reads sensibly before the details are set", () => {

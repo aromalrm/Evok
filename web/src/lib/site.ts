@@ -2,7 +2,7 @@
 // Set OPERATOR_NAME and SUPPORT_EMAIL on Vercel; /status flags them when missing.
 
 /** When the current privacy policy and terms took effect. Change it whenever either changes. */
-export const LEGAL_EFFECTIVE_DATE = "18 December 2026";
+export const LEGAL_EFFECTIVE_DATE = "20 December 2026";
 export const GOVERNING_COUNTRY = "India";
 
 export type SiteDetails = {
