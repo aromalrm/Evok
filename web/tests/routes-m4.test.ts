@@ -11,6 +11,7 @@ import { upsertThread } from "@/server/sync/store";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
+import { responseReply, withOpenAI } from "./helpers/openai";
 
 let db: Db;
 vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
@@ -30,39 +31,13 @@ async function req(path: string, userId: string | null, init: RequestInit = {}) 
 }
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
-/** A fake Anthropic Messages API in front of the fake Google one. */
-function withClaude(google: ReturnType<typeof fakeGoogle>, reply: (body: Record<string, unknown>) => unknown) {
-  const calls: Record<string, unknown>[] = [];
-  const f = (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    if (url.host === "api.anthropic.com") {
-      const body = JSON.parse(String(init?.body));
-      calls.push(body);
-      return new Response(JSON.stringify(reply(body)), { status: 200, headers: { "Content-Type": "application/json" } });
-    }
-    return google.fetch(input, init);
-  }) as typeof fetch;
-  return { fetch: f, calls };
-}
-
-const claudeReply = (json: unknown, stop = "end_turn") => ({
-  id: "msg_1",
-  type: "message",
-  role: "assistant",
-  model: "claude-haiku-5-5",
-  stop_reason: stop,
-  stop_sequence: null,
-  content: stop === "refusal" ? [] : [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: JSON.stringify(json) }],
-  usage: { input_tokens: 10, output_tokens: 10 },
-});
-
 const ranked = { category: "action", score: 88, summary: "Sign the contract by Friday.", due_date: "2026-12-04", needs_reply: false };
 
 beforeEach(async () => {
   db = await createTestDb();
   clearLabelCache();
   process.env.CRON_SECRET = "cron-secret-for-tests-123";
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.OPENAI_API_KEY;
   delete process.env.GMAIL_PUBSUB_TOPIC;
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -77,37 +52,49 @@ async function seedThreads(email: string, n: number) {
   return { user, account, ids, google, mail };
 }
 
-describe("Claude ranker", () => {
-  it("is off without ANTHROPIC_API_KEY", () => {
+describe("OpenAI ranker", () => {
+  it("is off without OPENAI_API_KEY", () => {
     expect(rankerFromEnv()).toBeNull();
   });
 
-  it("calls Haiku with no tools and a JSON schema, and validates the reply", async () => {
-    process.env.ANTHROPIC_API_KEY = "test-key";
-    const claude = withClaude(fakeGoogle([]), () => claudeReply(ranked));
-    vi.stubGlobal("fetch", claude.fetch);
+  it("calls the fast model with no tools, strict JSON and no storage, and validates the reply", async () => {
+    process.env.OPENAI_API_KEY = "sk-test";
+    const ai = withOpenAI(fakeGoogle([]).fetch, () => responseReply(ranked));
+    vi.stubGlobal("fetch", ai.fetch);
     const ranker = rankerFromEnv()!;
     const out = await ranker.rank({
       userEmail: "me@example.com", from: "a@example.com", to: "me@example.com", cc: null, subject: "Contract",
       sentAt: new Date("2026-12-01T10:00:00Z"), body: "Please sign.", messageCount: 1, userRepliedInThread: false,
     });
     expect(out).toEqual({ category: "action", score: 88, summary: "Sign the contract by Friday.", dueDate: "2026-12-04", needsReply: false });
-    const body = claude.calls[0];
-    expect(body.model).toBe("claude-haiku-5-5");
+    const call = ai.calls[0];
+    const body = call.body as Record<string, unknown>;
+    expect(call.path).toBe("/v1/responses");
+    expect(call.headers.get("authorization")).toBe("Bearer sk-test");
+    expect(body.model).toBe("gpt-6-luna");
     expect(body.tools).toBeUndefined();
-    expect(body).not.toHaveProperty("temperature");
-    expect(body.output_config).toMatchObject({ effort: "low", format: { type: "json_schema" } });
-    expect(JSON.stringify(body.messages)).toContain("<email>");
+    expect(body.store).toBe(false);
+    expect(body.reasoning).toEqual({ effort: "low" });
+    expect(body.text).toMatchObject({ format: { type: "json_schema", name: "rank", strict: true } });
+    expect(String(body.input)).toContain("<email>");
   });
 
-  it("returns null on a refusal or invalid JSON", async () => {
-    process.env.ANTHROPIC_API_KEY = "test-key";
-    let reply = claudeReply(null, "refusal");
-    vi.stubGlobal("fetch", withClaude(fakeGoogle([]), () => reply).fetch);
+  it("returns null on a refusal, a cut-off reply or invalid JSON; throws on an HTTP error", async () => {
+    process.env.OPENAI_API_KEY = "sk-test";
+    let reply: unknown = responseReply(null, { refusal: true });
+    vi.stubGlobal("fetch", withOpenAI(fakeGoogle([]).fetch, () => reply).fetch);
     const input = { userEmail: "me@example.com", from: null, to: null, cc: null, subject: null, sentAt: new Date(), body: "", messageCount: 1, userRepliedInThread: false };
     expect(await rankerFromEnv()!.rank(input)).toBeNull();
-    reply = claudeReply({ category: "nope" });
+    reply = responseReply(ranked, { status: "incomplete" });
     expect(await rankerFromEnv()!.rank(input)).toBeNull();
+    reply = responseReply({ category: "nope" });
+    expect(await rankerFromEnv()!.rank(input)).toBeNull();
+    reply = responseReply("not json");
+    expect(await rankerFromEnv()!.rank(input)).toBeNull();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", withOpenAI(fakeGoogle([]).fetch, () => ({ error: { message: "bad key" } }), 401).fetch);
+    await expect(rankerFromEnv()!.rank(input)).rejects.toThrow("openai request failed: 401");
+    spy.mockRestore();
   });
 });
 
@@ -189,14 +176,14 @@ describe("POST /api/actions/bulk", () => {
 
 describe("ranking through the routes", () => {
   it("the backfill ranks imported threads when a key is set", async () => {
-    process.env.ANTHROPIC_API_KEY = "test-key";
+    process.env.OPENAI_API_KEY = "sk-test";
     const { user } = await createUser(db, "me@example.com");
     const google = fakeGoogle([{ id: "b1", messages: [fakeMessage({ id: "b1m", threadId: "b1" })] }]);
-    const claude = withClaude(google, () => claudeReply(ranked));
-    vi.stubGlobal("fetch", claude.fetch);
+    const ai = withOpenAI(google.fetch, (c) => (c.path === "/v1/responses" ? responseReply(ranked) : undefined));
+    vi.stubGlobal("fetch", ai.fetch);
     const res = await postBackfill(await req("/api/sync/backfill", user.id, { method: "POST", body: "{}" }));
     expect(res.status).toBe(200);
-    expect(claude.calls).toHaveLength(1);
+    expect(ai.calls.filter((c) => c.path === "/v1/responses")).toHaveLength(1);
     const feed = await (await getFeed(await req("/api/feed", user.id))).json();
     expect(feed.items[0].rank).toMatchObject({ score: 88, category: "action", summary: "Sign the contract by Friday.", dueDate: "2026-12-04" });
   });
@@ -209,9 +196,9 @@ describe("ranking through the routes", () => {
     expect((await (await getFeed(await req("/api/feed", user.id))).json()).items[0].rank).toBeNull();
     await db.update(accounts).set({ historyId: "1000" }).where(eq(accounts.id, account.id));
 
-    process.env.ANTHROPIC_API_KEY = "test-key";
-    const claude = withClaude(google, () => claudeReply(ranked));
-    vi.stubGlobal("fetch", claude.fetch);
+    process.env.OPENAI_API_KEY = "sk-test";
+    const ai = withOpenAI(google.fetch, (c) => (c.path === "/v1/responses" ? responseReply(ranked) : undefined));
+    vi.stubGlobal("fetch", ai.fetch);
     const res = await tick(new Request(`${BASE}/api/cron/tick`, { headers: { authorization: "Bearer cron-secret-for-tests-123" } }));
     expect(res.status).toBe(200);
     expect((await res.json()).ranked).toBe(1);

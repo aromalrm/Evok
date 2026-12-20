@@ -41,13 +41,13 @@ describe("GET /api/health", () => {
 
   it("includes the setup checklist without exposing any value", async () => {
     ping.mockResolvedValue();
-    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-should-never-appear");
+    vi.stubEnv("OPENAI_API_KEY", "sk-proj-should-never-appear");
     vi.stubEnv("SESSION_SECRET", "a-session-secret-that-must-stay-private-123");
     try {
       const text = await (await GET()).text();
       const body = JSON.parse(text);
-      expect(body.config.find((c: { id: string }) => c.id === "anthropic").status).toBe("ok");
-      expect(text).not.toContain("sk-ant-should-never-appear");
+      expect(body.config.find((c: { id: string }) => c.id === "openai").status).toBe("ok");
+      expect(text).not.toContain("sk-proj-should-never-appear");
       expect(text).not.toContain("a-session-secret-that-must-stay-private-123");
     } finally {
       vi.unstubAllEnvs();

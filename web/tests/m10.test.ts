@@ -75,7 +75,7 @@ beforeEach(async () => {
   oauth.exchangeCode.mockReset();
   oauth.verifyIdToken.mockReset();
   drafter.current = null;
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.OPENAI_API_KEY;
 });
 afterEach(() => vi.unstubAllGlobals());
 

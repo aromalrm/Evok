@@ -18,7 +18,7 @@ const dec = (enc: string | null) => {
 
 /**
  * Indexes messages for search (PRD F6): fills `search_tsv` for messages stored before M7 and
- * embeds message text with Voyage. Safe to run any number of times: a message is marked
+ * embeds message text with OpenAI (D55). Safe to run any number of times: a message is marked
  * `indexed_at` only after its vectors are stored. Without an embedder only `search_tsv` is filled.
  */
 export async function indexPending(

@@ -1,9 +1,10 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import type { Usage } from "../limits";
+import { openaiKey, respond } from "../openai";
 import { buildRankMessage, PROMPT_VERSION, RANK_SCHEMA, RANK_SYSTEM, type RankPromptInput } from "../prompts/rank-v1";
 
-export const RANK_MODEL = "claude-haiku-5-5";
+/** Ranking runs on every new email, so it uses OpenAI's fast, low-cost tier (PRD D55). */
+export const RANK_MODEL = "gpt-6-luna";
 
 export type RankOutput = {
   category: "action" | "reply" | "fyi" | "promo";
@@ -52,28 +53,31 @@ export function parseRankOutput(raw: unknown): RankOutput | null {
   };
 }
 
-/** The Claude ranker, or null when ANTHROPIC_API_KEY is not set (threads then stay unranked). */
-export function rankerFromEnv(): Ranker | null {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
-  const client = new Anthropic({ maxRetries: 2, timeout: 30_000 });
+/** The OpenAI ranker, or null when OPENAI_API_KEY is not set (threads then stay unranked). */
+export function rankerFromEnv(f: typeof fetch = fetch): Ranker | null {
+  const key = openaiKey();
+  if (!key) return null;
   return {
     model: RANK_MODEL,
     promptVersion: PROMPT_VERSION,
     async rank(input, meter) {
-      // No tools: the model can only return a ranking (PRD security rules).
-      const res = await client.messages.create({
-        model: RANK_MODEL,
-        max_tokens: 2048,
-        system: RANK_SYSTEM,
-        output_config: { effort: "low", format: { type: "json_schema", schema: RANK_SCHEMA } },
-        messages: [{ role: "user", content: buildRankMessage(input) }],
-      });
-      await meter?.({ inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens });
-      if (res.stop_reason !== "end_turn") return null;
-      const text = res.content.find((b) => b.type === "text");
-      if (!text || text.type !== "text") return null;
+      const { text, usage } = await respond(
+        key,
+        {
+          model: RANK_MODEL,
+          instructions: RANK_SYSTEM,
+          input: buildRankMessage(input),
+          schema: { name: "rank", schema: RANK_SCHEMA as unknown as Record<string, unknown> },
+          effort: "low",
+          maxOutputTokens: 2048,
+          timeoutMs: 30_000,
+        },
+        f,
+      );
+      await meter?.(usage);
+      if (!text) return null;
       try {
-        return parseRankOutput(JSON.parse(text.text));
+        return parseRankOutput(JSON.parse(text));
       } catch {
         return null;
       }
