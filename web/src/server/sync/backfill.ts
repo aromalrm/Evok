@@ -1,7 +1,7 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts } from "@/db/schema";
+import { accounts, threads } from "@/db/schema";
 import type { GmailClient } from "../google/gmail";
 import { GoogleAuthExpiredError } from "../google/oauth";
 import { GoogleApiError, RATE_LIMIT_REASONS } from "../google/fetch";
@@ -106,4 +106,48 @@ export async function deepBackfillStep(
     .set(done ? { deepBackfillCursor: null, deepBackfillCompletedAt: opts.now ?? new Date() } : { deepBackfillCursor: page.nextPageToken! })
     .where(eq(accounts.id, account.id));
   return { threadsSynced: synced, done, failed };
+}
+
+/** How many of the newest inbox threads the first screen shows (D57). */
+export const FIRST_SCREEN = 25;
+
+/**
+ * The first step after sign-in (D57): the newest inbox threads, headers and Gmail's preview only,
+ * so the inbox can open within seconds. Threads already stored are skipped (they may hold full
+ * bodies). The full 7-day import that follows fills in bodies and AI ranks; `onThread` (rules
+ * only, no AI wait) gives newsletters and the like their score straight away.
+ */
+export async function firstScreen(
+  db: Db,
+  accountId: string,
+  gmail: GmailClient,
+  opts: { limit?: number; onThread?: (t: ParsedThread) => Promise<void> } = {},
+): Promise<{ threadsSynced: number }> {
+  const page = await gmail.listThreads({ q: BACKFILL_QUERY, maxResults: opts.limit ?? FIRST_SCREEN });
+  const ids = (page.threads ?? []).map((t) => t.id);
+  if (ids.length === 0) return { threadsSynced: 0 };
+  const stored = await db
+    .select({ id: threads.gmailThreadId })
+    .from(threads)
+    .where(and(eq(threads.accountId, accountId), inArray(threads.gmailThreadId, ids)));
+  const known = new Set(stored.map((r) => r.id));
+  const synced = await mapLimit(
+    ids.filter((id) => !known.has(id)),
+    IMPORT_CONCURRENCY,
+    async (id) => {
+      try {
+        const parsed = parseThread(await gmail.getThreadHeaders(id), { snippetAsBody: true });
+        if (!parsed) return 0;
+        await upsertThread(db, accountId, parsed, { headersOnly: true });
+        await opts.onThread?.(parsed);
+        return 1;
+      } catch (err) {
+        // The full import that follows retries every thread, so one failure here costs nothing.
+        if (err instanceof GoogleAuthExpiredError) throw err;
+        console.error("first screen thread failed", (err as Error)?.name);
+        return 0;
+      }
+    },
+  );
+  return { threadsSynced: synced.reduce<number>((x, y) => x + y, 0) };
 }

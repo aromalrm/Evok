@@ -68,9 +68,25 @@ export function extractBodies(root: GmailPart | undefined): { text: string | nul
   return { text: cap(text), html: cap(html) };
 }
 
-export function parseMessage(m: GmailMessage): ParsedMessage {
+/** Gmail's snippet escapes a few HTML entities; undo them so it reads as plain text. */
+export function decodeSnippet(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n) > 0x10ffff ? 0xfffd : Number(n)))
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * `snippetAsBody`: for a headers-only fetch (D57), keep Gmail's preview as the text body until the
+ * full message is imported, which replaces it.
+ */
+export function parseMessage(m: GmailMessage, opts: { snippetAsBody?: boolean } = {}): ParsedMessage {
   const labels = m.labelIds ?? [];
-  const { text, html } = extractBodies(m.payload);
+  const bodies = extractBodies(m.payload);
+  const text = bodies.text ?? (opts.snippetAsBody && m.snippet ? decodeSnippet(m.snippet) : null);
+  const html = bodies.html;
   const internal = Number(m.internalDate);
   return {
     gmailMessageId: m.id,
@@ -93,8 +109,8 @@ export function parseMessage(m: GmailMessage): ParsedMessage {
 }
 
 /** Returns null for threads that hold only drafts. */
-export function parseThread(t: GmailThread): ParsedThread | null {
-  const messages = (t.messages ?? []).filter((m) => !(m.labelIds ?? []).includes("DRAFT")).map(parseMessage);
+export function parseThread(t: GmailThread, opts: { snippetAsBody?: boolean } = {}): ParsedThread | null {
+  const messages = (t.messages ?? []).filter((m) => !(m.labelIds ?? []).includes("DRAFT")).map((m) => parseMessage(m, opts));
   if (messages.length === 0) return null;
   messages.sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
   const inInbox = messages.some((m) => m.labels.includes("INBOX"));
