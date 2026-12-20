@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, clearLocalData, Triage, type Me } from "./triage";
+import { errorLabel } from "@/lib/api";
 import { hasOnboarded, Importing, Tutorial, Welcome, Wordmark } from "./onboarding";
 
 type View =
@@ -38,7 +39,7 @@ function toView(err: unknown): View {
   }
   if (err instanceof ApiError && (err.code === "database_not_configured" || err.code === "server_not_configured"))
     return { kind: "error", message: "The server is not fully configured yet." };
-  return { kind: "error", message: "Something went wrong. Please try again." };
+  return { kind: "error", message: `Something went wrong. Please try again. (${errorLabel(err)})` };
 }
 
 /**

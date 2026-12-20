@@ -4,6 +4,7 @@ import { getDb, type Db } from "@/db";
 import { getSession, type Session } from "./session";
 import { ConfigError } from "./env";
 import { GoogleAuthExpiredError } from "./google/oauth";
+import { GoogleApiError } from "./google/fetch";
 
 export class HttpError extends Error {
   constructor(
@@ -48,7 +49,21 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
         return jsonError(503, "server_not_configured");
       }
       console.error("unhandled route error", (err as Error)?.name, (err as Error)?.message?.slice(0, 200));
-      return jsonError(500, "internal_error");
+      return Response.json({ error: "internal_error", ref: errorRef(err) }, { status: 500, headers: { "Cache-Control": "no-store" } });
     }
   };
+}
+
+/**
+ * A short, safe label for an unexpected error, shown in the app so a failure can be diagnosed
+ * without server logs: the error's class and, where there is one, a status or code from Gmail or
+ * Postgres. Never the message, which could hold mail data. Letters, digits and _ only, 40 chars.
+ */
+export function errorRef(err: unknown): string {
+  const clean = (s: unknown) => String(s ?? "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40);
+  if (err instanceof GoogleApiError) return clean(`gmail_${err.status}_${err.reason}`);
+  const e = err as { name?: unknown; code?: unknown } | null;
+  const name = clean(e?.name) || "unknown";
+  const code = typeof e?.code === "string" && /^[0-9A-Z]{5}$/.test(e.code) ? `_${e.code}` : ""; // Postgres SQLSTATE
+  return clean(name + code);
 }

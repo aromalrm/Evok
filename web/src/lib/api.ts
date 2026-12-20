@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public code: string,
     /** Seconds to wait, from Retry-After (429 responses). */
     public retryAfter: number | null = null,
+    /** A safe label for an unexpected server error (see errorRef), or Vercel's error code. */
+    public ref: string | null = null,
   ) {
     super(code);
   }
@@ -22,9 +24,18 @@ export function limitMessage(err: unknown): string | null {
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { cache: "no-store", ...init });
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const body = (await res.json().catch(() => ({}))) as { error?: string; ref?: string };
     const retry = Number(res.headers.get("retry-after"));
-    throw new ApiError(res.status, body.error ?? "error", Number.isFinite(retry) && retry > 0 ? retry : null);
+    // A function that ran out of time or crashed gets Vercel's own error page, named in this header.
+    const ref = body.ref ?? res.headers.get("x-vercel-error");
+    throw new ApiError(res.status, body.error ?? "error", Number.isFinite(retry) && retry > 0 ? retry : null, ref ? ref.replace(/[^A-Za-z0-9_]/g, "").slice(0, 40) : null);
   }
   return (await res.json()) as T;
+}
+
+/** "Error 504 · FUNCTION_INVOCATION_TIMEOUT": what to quote when reporting a failure. */
+export function errorLabel(err: unknown): string {
+  if (err instanceof ApiError) return `Error ${err.status} · ${err.ref ?? err.code}`;
+  if (err instanceof TypeError) return "Network error";
+  return `Error · ${String((err as Error)?.name ?? "unknown").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40)}`;
 }
