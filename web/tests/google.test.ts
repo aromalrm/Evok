@@ -79,3 +79,24 @@ describe("Google OAuth", () => {
     await expect(verifyIdToken(await sign({ email: "a@b.c", email_verified: false }), jwks)).rejects.toThrow();
   });
 });
+
+describe("Gmail rate limits", () => {
+  const rateLimited = () =>
+    Response.json({ error: { code: 403, errors: [{ reason: "rateLimitExceeded" }] } }, { status: 403 });
+  it("retries a rate-limit 403, then succeeds", async () => {
+    let n = 0;
+    const f = (async () => (++n < 3 ? rateLimited() : Response.json({ ok: true }))) as typeof fetch;
+    const res = await fetchWithBackoff("https://x", {}, { fetch: f, sleep: async () => {} });
+    expect(res.status).toBe(200);
+    expect(n).toBe(3);
+  });
+  it("does not retry other 403s", async () => {
+    let n = 0;
+    const f = (async () => {
+      n++;
+      return Response.json({ error: { errors: [{ reason: "insufficientPermissions" }] } }, { status: 403 });
+    }) as typeof fetch;
+    expect((await fetchWithBackoff("https://x", {}, { fetch: f, sleep: async () => {} })).status).toBe(403);
+    expect(n).toBe(1);
+  });
+});

@@ -135,3 +135,15 @@ describe("import after sign-in: 7 days first, then days 8-30 in the background (
     expect(lists.every((r) => new URL(r.url).searchParams.get("q") === DEEP_BACKFILL_QUERY)).toBe(true);
   });
 });
+
+describe("rate limits during the import", () => {
+  it("treats Gmail's rate-limit errors as retryable, not as a bad thread", async () => {
+    const { isRateLimit } = await import("@/server/sync/backfill");
+    const { GoogleApiError } = await import("@/server/google/fetch");
+    expect(isRateLimit(new GoogleApiError(403, "rateLimitExceeded"))).toBe(true);
+    expect(isRateLimit(new GoogleApiError(403, "userRateLimitExceeded"))).toBe(true);
+    expect(isRateLimit(new GoogleApiError(429, ""))).toBe(true);
+    expect(isRateLimit(new GoogleApiError(403, "insufficientPermissions"))).toBe(false);
+    expect(isRateLimit(new GoogleApiError(404, "notFound"))).toBe(false);
+  });
+});
