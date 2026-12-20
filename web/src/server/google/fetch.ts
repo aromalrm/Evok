@@ -12,7 +12,20 @@ export class GoogleApiError extends Error {
   }
 }
 
-/** fetch with exponential backoff on 429 and 5xx (PRD: sync step 5). */
+/** Gmail reports its per-user rate limits as 403 with these reasons; they clear in seconds. */
+export const RATE_LIMIT_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
+
+async function isRateLimited403(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false;
+  try {
+    const body = (await res.clone().json()) as { error?: { errors?: { reason?: string }[] } };
+    return RATE_LIMIT_REASONS.has(body.error?.errors?.[0]?.reason ?? "");
+  } catch {
+    return false;
+  }
+}
+
+/** fetch with exponential backoff on 429, 5xx and Gmail's rate-limit 403s (PRD: sync step 5). */
 export async function fetchWithBackoff(
   url: string,
   init: RequestInit,
@@ -28,7 +41,7 @@ export async function fetchWithBackoff(
     } catch (err) {
       if (attempt >= retries) throw err;
     }
-    if (res && res.status !== 429 && res.status < 500) return res;
+    if (res && res.status !== 429 && res.status < 500 && !(await isRateLimited403(res))) return res;
     if (res && attempt >= retries) return res;
     const delay = Math.min(500 * 2 ** attempt, 8000) + Math.floor(Math.random() * 250);
     await sleep(delay);

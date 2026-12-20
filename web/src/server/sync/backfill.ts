@@ -4,6 +4,7 @@ import type { Db } from "@/db";
 import { accounts } from "@/db/schema";
 import type { GmailClient } from "../google/gmail";
 import { GoogleAuthExpiredError } from "../google/oauth";
+import { GoogleApiError, RATE_LIMIT_REASONS } from "../google/fetch";
 import { parseThread, type ParsedThread } from "./parse";
 import { upsertThread } from "./store";
 
@@ -26,6 +27,16 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return out;
 }
 
+/**
+ * Threads fetched at once. A full thread costs 10 of Gmail's 250 quota units a second per user,
+ * and 5 at a time ran past it (403 rateLimitExceeded).
+ */
+const IMPORT_CONCURRENCY = 3;
+
+export function isRateLimit(err: unknown): boolean {
+  return err instanceof GoogleApiError && (err.status === 429 || (err.status === 403 && RATE_LIMIT_REASONS.has(err.reason)));
+}
+
 type PageOpts = { pageSize?: number; concurrency?: number; onThread?: (t: ParsedThread) => Promise<void> };
 
 /**
@@ -34,7 +45,7 @@ type PageOpts = { pageSize?: number; concurrency?: number; onThread?: (t: Parsed
  */
 async function importThreads(db: Db, accountId: string, gmail: GmailClient, ids: string[], opts: PageOpts) {
   let failed = 0;
-  const synced = await mapLimit(ids, opts.concurrency ?? 5, async (id) => {
+  const synced = await mapLimit(ids, opts.concurrency ?? IMPORT_CONCURRENCY, async (id) => {
     try {
       const parsed = parseThread(await gmail.getThread(id));
       if (!parsed) return 0;
@@ -43,6 +54,8 @@ async function importThreads(db: Db, accountId: string, gmail: GmailClient, ids:
       return 1;
     } catch (err) {
       if (err instanceof GoogleAuthExpiredError) throw err;
+      // Still rate-limited after retries: stop the page so it is retried, rather than skip mail.
+      if (isRateLimit(err)) throw err;
       failed++;
       console.error("import thread failed", (err as Error)?.name);
       return 0;

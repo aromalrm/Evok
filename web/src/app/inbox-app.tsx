@@ -42,6 +42,24 @@ function toView(err: unknown): View {
   return { kind: "error", message: `Something went wrong. Please try again. (${errorLabel(err)})` };
 }
 
+type ImportPage = { nextCursor: string | null; threadsSynced: number; done: boolean; accountId?: string | null; pendingAccounts?: number };
+
+/** One page of the import. When Gmail asks us to slow down, waits and retries the same page (6 times at most). */
+async function importPage(cursor: string | null, accountId: string | null): Promise<ImportPage> {
+  for (let waits = 0; ; waits++) {
+    try {
+      return await api<ImportPage>("/api/sync/backfill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cursor, accountId }),
+      });
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === "gmail_rate_limited" && waits < 6)) throw err;
+      await new Promise((r) => setTimeout(r, Math.min(err.retryAfter ?? 10, 30) * 1000));
+    }
+  }
+}
+
 /**
  * `signedIn` says whether a session cookie came with the request: without one, the landing page
  * renders straight away (on the server too). `footer` is the server-rendered site footer.
@@ -64,10 +82,7 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
       let more = true;
       setView({ kind: "importing", me, count });
       while (more) {
-        const page: { nextCursor: string | null; threadsSynced: number; done: boolean; accountId?: string | null; pendingAccounts?: number } = await api(
-          "/api/sync/backfill",
-          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cursor, accountId }) },
-        );
+        const page = await importPage(cursor, accountId);
         count += page.threadsSynced;
         cursor = page.nextCursor;
         accountId = cursor ? (page.accountId ?? null) : null;
