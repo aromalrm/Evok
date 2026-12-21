@@ -110,6 +110,17 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 |---|---|---|
 | `OPENAI_API_KEY` | platform.openai.com → API keys. One key for ranking, drafts, search and voice (D55) | Mail shows in date order; search matches words only; no drafts or hold-to-talk |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Run once in `web\`: `npx web-push generate-vapid-keys`. Never change them later | No push notifications |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys: the project URL and a secret key (`sb_secret_…`). Also create the private bucket below | No profile photos (D60) |
+
+**Profile photo bucket** (once): in Supabase → SQL Editor, run:
+
+```sql
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', false, 200000, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+```
+
+The bucket is private and has no access policies: only the server, with the secret key, can read or write it.
 
 **Budget settings** for under $20/month: set a lower daily cap per user than the defaults, and raise it only after checking real usage in each provider's dashboard.
 

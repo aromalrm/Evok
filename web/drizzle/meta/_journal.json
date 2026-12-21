@@ -71,6 +71,13 @@
       "when": 1797775730463,
       "tag": "0009_deep_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797876124800,
+      "tag": "0010_avatar",
+      "breakpoints": true
     }
   ]
 }

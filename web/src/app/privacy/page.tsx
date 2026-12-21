@@ -57,7 +57,7 @@ export default function PrivacyPage() {
 
       <h2>What we store</h2>
       <ul>
-        <li><strong>Account:</strong> your name, email address, each connected Gmail address, your settings (reply tone, notification level) and your Google refresh token (encrypted).</li>
+        <li><strong>Account:</strong> your name, email address, each connected Gmail address, your settings (reply tone, notification level), your profile photo if you upload one, and your Google refresh token (encrypted).</li>
         <li><strong>Email you received or sent</strong> in the last 30 days when you join, then new mail as it arrives: sender, recipients, subject, dates and Gmail labels; the message bodies are encrypted (AES-256-GCM).</li>
         <li><strong>What Evok works out:</strong> a priority score, category, due date and an encrypted one-line summary per thread; your corrections to the ranking; counts of how often you reply to or dismiss each sender.</li>
         <li><strong>Search index:</strong> a word index and numeric &ldquo;embeddings&rdquo; computed from message text, used only to answer your own searches.</li>
@@ -79,7 +79,7 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Google</strong> (Gmail API, Cloud Pub/Sub): your mail, and notices of new mail.</li>
         <li><strong>Vercel</strong>: hosts the app and runs its server code.</li>
-        <li><strong>Supabase</strong>: the database where the data above is stored.</li>
+        <li><strong>Supabase</strong>: the database where the data above is stored, and file storage for your profile photo.</li>
         <li>
           <strong>OpenAI</strong>: receives message text to rank and summarise it, build the search index, draft replies you request and
           answer your searches, and your voice recording to turn it into text. OpenAI does not use this data to train its models, and Evok asks
@@ -96,7 +96,7 @@ export default function PrivacyPage() {
       <ul>
         <li>As long as your account exists. Email you delete in Gmail is removed from Evok at the next sync.</li>
         <li><strong>Disconnect an account</strong> (Settings) and its mail, rankings, drafts and search index are deleted.</li>
-        <li><strong>Delete your account</strong> (Settings) and everything above is deleted from our database at once and Evok&apos;s Google access is revoked. Copies in our database provider&apos;s encrypted backups expire within the provider&apos;s backup period.</li>
+        <li><strong>Delete your account</strong> (Settings) and everything above, your profile photo included, is deleted at once and Evok&apos;s Google access is revoked. Copies in our database provider&apos;s encrypted backups expire within the provider&apos;s backup period.</li>
         <li>You can also remove Evok&apos;s access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
       </ul>
 

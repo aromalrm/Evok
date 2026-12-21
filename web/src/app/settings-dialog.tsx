@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
-import { api, limitMessage } from "@/lib/api";
+import { api, ApiError, limitMessage } from "@/lib/api";
+import { squarePhoto } from "@/lib/avatar";
 import { disablePush, enablePush, pushActive, pushSupported } from "@/lib/push";
 import { InstallApp, useInstallMode } from "./install-app";
 import { ThemeSwitch } from "./theme-switch";
@@ -23,6 +24,8 @@ export function SettingsDialog({
   threshold,
   pushKey,
   accounts,
+  avatar,
+  onAvatar,
   onTone,
   onThreshold,
   onDeleteAccount,
@@ -32,6 +35,9 @@ export function SettingsDialog({
   threshold: number | null;
   pushKey: string | null;
   accounts: AccountInfo[];
+  /** The profile photo and the letter shown without one; null when the server can't store photos. */
+  avatar: { url: string | null; initial: string } | null;
+  onAvatar: (url: string | null) => void;
   onTone: (t: string | null) => void;
   onThreshold: (t: number | null) => void;
   onDeleteAccount: () => void;
@@ -112,15 +118,53 @@ export function SettingsDialog({
 
   const on = threshold !== null && here === true;
 
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+
+  const uploadPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoNote(null);
+    try {
+      const blob = await squarePhoto(file);
+      const res = await api<{ avatarUrl: string | null }>("/api/me/avatar", { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
+      onAvatar(res.avatarUrl);
+      setPhotoNote("Photo saved.");
+    } catch (err) {
+      setPhotoNote(
+        limitMessage(err) ??
+          (err instanceof ApiError || err instanceof TypeError ? "Couldn't upload that photo. Try again." : "That file isn't a photo Evok can read. Try a JPEG or PNG."),
+      );
+    } finally {
+      setPhotoBusy(false);
+      if (photoInput.current) photoInput.current.value = "";
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    setPhotoNote(null);
+    try {
+      await api("/api/me/avatar", { method: "DELETE" });
+      onAvatar(null);
+      setPhotoNote("Photo removed.");
+    } catch (err) {
+      setPhotoNote(limitMessage(err) ?? "Couldn't remove the photo. Try again.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const disconnect = async (a: AccountInfo) => {
     if (!window.confirm(`Disconnect ${a.email}? Its mail leaves Evok and Google access is revoked. Gmail itself is not changed.`)) return;
     setBusy(true);
-    setError(null);
+    setPhotoNote(null);
     try {
       await api(`/api/accounts/${a.id}`, { method: "DELETE" });
       window.location.reload();
     } catch (err) {
-      setError(limitMessage(err) ?? "Couldn't disconnect that account. Try again.");
+      setPhotoNote(limitMessage(err) ?? "Couldn't disconnect that account. Try again.");
       setBusy(false);
     }
   };
@@ -137,6 +181,42 @@ export function SettingsDialog({
         </div>
 
         <InstallApp />
+
+        {avatar && (
+          <section className="mt-5">
+            <h3 className="text-sm font-medium">Profile photo</h3>
+            <div className="mt-2 flex items-center gap-4">
+              <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full bg-cherry text-2xl font-bold text-white">
+                {avatar.url ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a private, per-user image behind the session
+                  <img src={avatar.url} alt="Your profile photo" className="h-full w-full object-cover" />
+                ) : (
+                  avatar.initial
+                )}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <input ref={photoInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void uploadPhoto(e.target.files?.[0])} />
+                <button
+                  onClick={() => photoInput.current?.click()}
+                  disabled={photoBusy}
+                  className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:brightness-110 disabled:opacity-50 dark:bg-zinc-100 dark:text-ink"
+                >
+                  {photoBusy ? "Saving…" : avatar.url ? "Change photo" : "Upload photo"}
+                </button>
+                {avatar.url && (
+                  <button
+                    onClick={() => void removePhoto()}
+                    disabled={photoBusy}
+                    className="rounded-full px-4 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 hover:text-cherry disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+            <p role="status" className="mt-2 text-xs text-zinc-500">{photoNote ?? "Shown in the round circle at the top. Only you see it."}</p>
+          </section>
+        )}
 
         <section className="mt-5">
           <h3 className="text-sm font-medium">Gmail accounts</h3>
