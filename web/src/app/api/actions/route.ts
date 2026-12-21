@@ -3,7 +3,7 @@ import { gmailForAccount } from "@/server/accounts";
 import { rateLimit } from "@/server/limits";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 
-/** Body: { clientActionId, threadId, type: "done" | "later" | "undo", snoozeUntil? }. Idempotent. */
+/** Body: { clientActionId, threadId, type: "done" | "later" | "undo", snoozeUntil? } (later without snoozeUntil stays in Later, D59). Idempotent. */
 export const POST = handle(async (request: Request) => {
   const session = await requireSession(request);
   let body: unknown;

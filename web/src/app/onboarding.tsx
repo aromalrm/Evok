@@ -254,7 +254,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
           <Lead>
             {step === "done"
               ? "Done archives the thread in Gmail. Changed your mind? Undo for a few seconds after."
-              : "Later snoozes it. It comes back to the top of your stack at the time you pick."}
+              : "Later puts it in your Later list. It stays there until you move it back."}
           </Lead>
           <PracticeCard direction={step === "done" ? "right" : "left"} onComplete={() => setStep(step === "done" ? "later" : "tone")} />
         </div>

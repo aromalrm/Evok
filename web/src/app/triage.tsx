@@ -11,7 +11,7 @@ import {
   UNDO_WINDOW_MS,
   type QueuedAction,
 } from "@/lib/action-queue";
-import { formatSnooze, snoozeOptions } from "@/lib/snooze";
+import { formatSnooze } from "@/lib/snooze";
 import { mergeFeed } from "@/lib/merge-feed";
 import { groupLater } from "@/lib/later-groups";
 import { api, ApiError, limitMessage } from "@/lib/api";
@@ -87,7 +87,6 @@ export function Triage({
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [later, setLater] = useState<FeedItem[] | null>(null);
-  const [picker, setPicker] = useState<FeedItem | null>(null);
   const [openThread, setOpenThread] = useState<FeedItem | null>(null);
   const [replyTo, setReplyTo] = useState<FeedItem | null>(null);
   const [threadVersion, setThreadVersion] = useState(0);
@@ -275,18 +274,18 @@ export function Triage({
     [queue, showToast],
   );
 
+  /** Moves a thread to Later straight away, with no date: it stays there until moved back (D59). */
   const snooze = useCallback(
-    (item: FeedItem, until: Date) => {
+    (item: FeedItem) => {
       if (!queue) return;
-      const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later", snoozeUntil: until.toISOString() });
+      const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
       removeFromInbox(item.id);
       setCleared((c) => c + 1);
-      const snoozed = { ...item, snoozeUntil: until.toISOString() };
+      const snoozed = { ...item, snoozeUntil: null };
       localLater.set(item.id, snoozed);
       setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
-      setPicker(null);
       setOpenThread(null);
-      showToast({ text: `Snoozed until ${formatSnooze(until)} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      showToast({ text: `Moved to Later · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
     },
     [queue, showToast, localLater],
   );
@@ -374,16 +373,15 @@ export function Triage({
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") {
-        setPicker(null);
         setOpenThread(null);
         return;
       }
       if (e.key === "z" || e.key === "u") return void undo();
-      if (picker || replyTo || tab !== "inbox") return;
+      if (replyTo || tab !== "inbox") return;
       const current = openThread ?? top;
       if (!current) return;
       if (e.key === "ArrowRight" || e.key === "e") markDone(current);
-      else if (e.key === "ArrowLeft" || e.key === "l") setPicker(current);
+      else if (e.key === "ArrowLeft" || e.key === "l") snooze(current);
       else if ((e.key === "Enter" || e.key === "o") && !openThread) setOpenThread(current);
       else if (e.key === "r") setReplyTo(current);
       else return;
@@ -391,7 +389,7 @@ export function Triage({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [top, openThread, picker, replyTo, tab, markDone, undo]);
+  }, [top, openThread, replyTo, tab, markDone, snooze, undo]);
 
   // Opens a thread from a search source or a notification: the feed's card if it is in the inbox.
   const openById = useCallback(
@@ -557,7 +555,7 @@ export function Triage({
                     onError={onError}
                   />
                 ) : (
-                  <CardStack items={items} onDone={markDone} onLater={setPicker} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} />
+                  <CardStack items={items} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} />
                 )}
               </>
             )
@@ -601,7 +599,7 @@ export function Triage({
           inInbox={tab === "inbox" && !!items?.some((i) => i.id === openThread.id)}
           onClose={() => setOpenThread(null)}
           onDone={() => markDone(openThread)}
-          onLater={() => setPicker(openThread)}
+          onLater={() => snooze(openThread)}
           onRank={(score) => void correctRank(openThread, score)}
           onReply={() => setReplyTo(openThread)}
           onError={onError}
@@ -658,7 +656,6 @@ export function Triage({
           }}
         />
       )}
-      {picker && <LaterPicker item={picker} onPick={(d) => snooze(picker, d)} onClose={() => setPicker(null)} />}
       {toast && (
         <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-6"}`}>
           <div key={toast.id} className="flex animate-rise items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">
@@ -1041,65 +1038,6 @@ function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean
   );
 }
 
-// --- later picker -----------------------------------------------------------------
-
-function LaterPicker({ item, onPick, onClose }: { item: FeedItem; onPick: (d: Date) => void; onClose: () => void }) {
-  const [now] = useState(() => new Date());
-  const options = useMemo(() => snoozeOptions(now), [now]);
-  const [custom, setCustom] = useState("");
-  const customDate = custom ? new Date(custom) : null;
-  const customValid = customDate && !Number.isNaN(customDate.getTime()) && customDate.getTime() > now.getTime();
-
-  return (
-    <Sheet onClose={onClose} label="Snooze until">
-      <p className="mb-3 truncate text-sm text-zinc-500">Later · {item.subject ?? "(no subject)"}</p>
-      <h2 className="mb-6 text-4xl font-semibold leading-[1.05] tracking-[-0.045em]">
-        Bring it back <Highlight>when</Highlight>?
-      </h2>
-      <div className="grid gap-2">
-        {options.map((o) => (
-          <button
-            key={o.id}
-            onClick={() => onPick(o.at)}
-            className="group flex items-center justify-between rounded-2xl border border-zinc-200/80 bg-white px-4 py-3.5 text-left transition hover:border-ink dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-400"
-          >
-            <span className="font-medium">{o.label}</span>
-            <span className="text-sm font-semibold text-zinc-500">{formatSnooze(o.at, now)}</span>
-          </button>
-        ))}
-      </div>
-      <div className="mt-4 flex gap-2">
-        <input
-          type="datetime-local"
-          value={custom}
-          onChange={(e) => setCustom(e.target.value)}
-          aria-label="Custom snooze time"
-          className="flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm outline-none focus:border-ink dark:border-zinc-800 dark:bg-zinc-950"
-        />
-        <button
-          disabled={!customValid}
-          onClick={() => customDate && onPick(customDate)}
-          className="btn-ink"
-        >
-          Snooze
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
-function Sheet({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
-  return (
-    <div role="dialog" aria-modal aria-label={label} className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
-      <div className="pb-safe-6 relative w-full max-w-md animate-rise rounded-t-[2.25rem] border border-zinc-200/80 bg-zinc-50 p-6 shadow-float sm:rounded-[2.25rem] sm:pb-8 dark:border-zinc-800 dark:bg-zinc-900">
-        <span aria-hidden className="mx-auto mb-5 block h-1 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
-        {children}
-      </div>
-    </div>
-  );
-}
-
 // --- later list -------------------------------------------------------------------
 
 function LaterList({
@@ -1120,7 +1058,7 @@ function LaterList({
         <p className="text-5xl font-semibold leading-[1.04] tracking-[-0.045em]">
           Nothing <Highlight>waiting</Highlight>
         </p>
-        <p className="mt-2 max-w-sm text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">Swipe left on a card and it comes back here, then to the top of your stack at the time you pick.</p>
+        <p className="mt-2 max-w-sm text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">Swipe left on a card and it waits here until you move it back to your inbox.</p>
       </Centered>
     );
   return (
