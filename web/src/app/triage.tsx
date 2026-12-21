@@ -24,7 +24,9 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 
 export type Me = {
-  user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null };
+  user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
+  /** True when the server can store profile photos (D60). */
+  photoUpload?: boolean;
   account: { backfillCompletedAt: string | null };
   /** Every connected Gmail account (M10). */
   accounts?: AccountInfo[];
@@ -108,6 +110,7 @@ export function Triage({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [threshold, setThreshold] = useState<number | null>(me.user.notifyThreshold ?? null);
   const [tone, setTone] = useState<string | null>(me.user.tonePreference ?? null);
+  const [avatar, setAvatar] = useState<string | null>(me.user.avatarUrl ?? null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [cleared, setCleared] = useState(0);
@@ -482,9 +485,14 @@ export function Triage({
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label="Account menu"
                 aria-expanded={menuOpen}
-                className="grid h-10 w-10 place-items-center rounded-full bg-cherry font-bold text-white ring-offset-2 ring-offset-white hover:ring-2 hover:ring-cherry/50 dark:ring-offset-zinc-950"
+                className="grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-cherry font-bold text-white ring-offset-2 ring-offset-white hover:ring-2 hover:ring-cherry/50 dark:ring-offset-zinc-950"
               >
-                {initials}
+                {avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a private, per-user image behind the session
+                  <img src={avatar} alt="" className="h-full w-full object-cover" onError={() => setAvatar(null)} />
+                ) : (
+                  initials
+                )}
               </button>
               {menuOpen && (
                 <>
@@ -636,6 +644,8 @@ export function Triage({
           threshold={threshold}
           pushKey={me.push?.publicKey ?? null}
           accounts={me.accounts ?? []}
+          avatar={me.photoUpload ? { url: avatar, initial: initials } : null}
+          onAvatar={setAvatar}
           onTone={setTone}
           onThreshold={setThreshold}
           onDeleteAccount={() => {

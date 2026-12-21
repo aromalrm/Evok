@@ -30,6 +30,8 @@ export const users = pgTable("users", {
   notifyThreshold: integer("notify_threshold"),
   /** Goes up by one on sign-out: every session token carries the version it was issued for (D53). */
   sessionVersion: integer("session_version").notNull().default(0),
+  /** When the profile photo was last uploaded; null = none. The photo itself is in Supabase Storage (D60). */
+  avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 

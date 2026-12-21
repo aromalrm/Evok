@@ -3,6 +3,7 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, users, type Account } from "@/db/schema";
 import { forgetAccessToken } from "./accounts";
+import { deleteAvatar, storageConfig } from "./avatar";
 import { decrypt } from "./crypto";
 import type { GmailClient } from "./google/gmail";
 import { revokeToken } from "./google/oauth";
@@ -78,6 +79,15 @@ export async function deleteAccount(
   let googleRevoked = true;
   for (const account of owned) {
     if (!(await releaseGoogle(account, gmailFor, f))) googleRevoked = false;
+  }
+  // The profile photo lives outside the database, so it does not cascade (D60). Best effort too.
+  const cfg = storageConfig();
+  if (cfg) {
+    try {
+      await deleteAvatar(cfg, userId, f);
+    } catch (err) {
+      console.error("photo delete failed during deletion", (err as Error)?.name);
+    }
   }
   const removed = await db.delete(users).where(eq(users.id, userId)).returning({ id: users.id });
   if (removed.length === 0) throw new HttpError(404, "account_not_found");

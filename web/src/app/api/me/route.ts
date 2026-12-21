@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { users } from "@/db/schema";
 import { listAccounts } from "@/server/accounts";
+import { avatarUrl, storageConfig } from "@/server/avatar";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { vapidPublicKey } from "@/server/notify";
 
@@ -16,7 +17,9 @@ export const GET = handle(async (request: Request) => {
   const latest = all.reduce((t, a) => Math.max(t, a.backfillCompletedAt?.getTime() ?? 0), 0);
   return Response.json(
     {
-      user: { email: user.email, name: user.name, tonePreference: user.tonePreference, notifyThreshold: user.notifyThreshold },
+      user: { email: user.email, name: user.name, tonePreference: user.tonePreference, notifyThreshold: user.notifyThreshold, avatarUrl: avatarUrl(user.avatarUpdatedAt) },
+      // False when the server has no storage key: the app then hides photo upload (D60).
+      photoUpload: storageConfig() !== null,
       account: { backfillCompletedAt: pending ? null : new Date(latest).toISOString() },
       accounts: all.map((a) => ({ id: a.id, email: a.email, backfillCompletedAt: a.backfillCompletedAt?.toISOString() ?? null })),
       // Null when the server has no VAPID keys: the app then hides the notifications switch.

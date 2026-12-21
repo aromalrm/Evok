@@ -43,6 +43,16 @@ Checked and fine:
 - `npm audit --omit=dev`: 0 vulnerabilities. No real secrets in the git history (only fake test keys).
 - Not checkable from the coding session: GitHub code-scanning alerts (no API access) and Dependabot alerts (turned off on the repository; Dependabot version updates still run). CodeQL passes on every pushed commit.
 
+## Review, profile photo (D60), 21 December 2026
+
+No issues found. Checked:
+- All three `/api/me/avatar` methods need a session and use only the session's user id for the object name (a UUID, checked again before it goes into the Storage URL), so no one can read, replace or delete another user's photo.
+- The bucket is private with no access policies; the secret key stays on the server (no `NEXT_PUBLIC_` name) and is never logged.
+- Uploads: the type comes from the file's first bytes (JPEG, PNG or WebP only, so no SVG or HTML), the size is capped at 200 KB while reading (chunked uploads included), and uploads are rate-limited to 10 a minute.
+- Served with the sniffed image type, `nosniff`, `Content-Security-Policy: default-src 'none'` and `Cache-Control: private`.
+- Storage errors surface only as `StorageError`; account deletion removes the photo, and a Storage outage does not stop the deletion.
+- Cross-site writes are blocked by the `SameSite=Lax` session cookie, as for every other route.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
