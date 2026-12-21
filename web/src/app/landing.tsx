@@ -350,7 +350,7 @@ function Sorted() {
             already sorted.
           </h2>
           <p className="mt-5 max-w-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Every thread gets a score, a category and a one-line summary before you open it. Snoozed mail comes back on time. Newsletters wait at the end.
+            Every thread gets a score, a category and a one-line summary before you open it. Later keeps what can wait in one list. Newsletters wait at the end.
           </p>
         </div>
         <div aria-hidden className="relative -mr-20 sm:-mr-28">

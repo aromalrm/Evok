@@ -82,10 +82,11 @@ export async function applyAction(
     if (existing.status === "applied") return result(thread.state, thread.snoozeUntil);
   }
 
-  if (input.type === "later") {
+  // Later without a date (D59) stays in Later until the user moves it; with a date it comes back then.
+  if (input.type === "later" && input.snoozeUntil !== undefined) {
     const max = now.getTime() + MAX_SNOOZE_DAYS * 86_400_000;
-    const at = input.snoozeUntil?.getTime();
-    if (at === undefined || Number.isNaN(at) || at <= now.getTime() || at > max) {
+    const at = input.snoozeUntil.getTime();
+    if (Number.isNaN(at) || at <= now.getTime() || at > max) {
       throw new HttpError(400, "invalid_snooze_until");
     }
   }
@@ -112,7 +113,7 @@ export async function applyAction(
         removeLabelIds: ["INBOX"],
       });
       state = "later";
-      snoozeUntil = input.snoozeUntil!;
+      snoozeUntil = input.snoozeUntil ?? null;
     } else {
       const remove = thread.state === "later" ? [await laterLabelId(gmail, account.id)] : [];
       await gmail.modifyThread(thread.gmailThreadId, { addLabelIds: ["INBOX"], removeLabelIds: remove });
@@ -145,7 +146,7 @@ export function parseActionInput(body: unknown): ActionInput {
   if (typeof b.threadId !== "string" || !UUID_RE.test(b.threadId)) throw new HttpError(400, "invalid_thread_id");
   if (b.type !== "done" && b.type !== "later" && b.type !== "undo") throw new HttpError(400, "invalid_type");
   let snoozeUntil: Date | undefined;
-  if (b.type === "later") {
+  if (b.type === "later" && b.snoozeUntil != null) {
     if (typeof b.snoozeUntil !== "string") throw new HttpError(400, "invalid_snooze_until");
     snoozeUntil = new Date(b.snoozeUntil);
   }

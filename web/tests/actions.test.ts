@@ -101,6 +101,19 @@ describe("Later", () => {
   });
 });
 
+describe("Later without a date (D59)", () => {
+  it("moves the thread to Later with no return time, and it stays there", async () => {
+    const { user, threadId } = await setup();
+    const r = await applyAction(db, user.id, { clientActionId: "action-0020", threadId, type: "later" }, gmailFor, NOW);
+    expect(r.thread).toMatchObject({ state: "later", snoozeUntil: null });
+    expect(labelsInGmail()).not.toContain("INBOX");
+    const { restoreDueSnoozes } = await import("@/server/sync/snooze");
+    await restoreDueSnoozes(db, gmailFor, new Date("2027-12-01T00:00:00Z"));
+    const [t] = await db.select().from(threads).where(eq(threads.id, threadId));
+    expect(t.state).toBe("later");
+  });
+});
+
 describe("Undo", () => {
   it("brings a snoozed thread back: INBOX added, Later removed, snooze cleared", async () => {
     const { user, threadId } = await setup();
@@ -154,6 +167,10 @@ describe("safety and failures", () => {
 
 describe("parseActionInput", () => {
   const ok = { clientActionId: "abcdef0123", threadId: "11111111-1111-4111-8111-111111111111" };
+  it("accepts Later without a date (D59)", () => {
+    expect(parseActionInput({ ...ok, type: "later" })).toMatchObject({ type: "later", snoozeUntil: undefined });
+    expect(parseActionInput({ ...ok, type: "later", snoozeUntil: null })).toMatchObject({ type: "later", snoozeUntil: undefined });
+  });
   it("accepts valid input", () => {
     expect(parseActionInput({ ...ok, type: "later", snoozeUntil: TOMORROW.toISOString() })).toMatchObject({ type: "later" });
   });
@@ -161,7 +178,7 @@ describe("parseActionInput", () => {
     [{ ...ok, type: "archive" }],
     [{ ...ok, clientActionId: "short", type: "done" }],
     [{ ...ok, threadId: "nope", type: "done" }],
-    [{ ...ok, type: "later" }],
+    [{ ...ok, type: "later", snoozeUntil: 5 }],
     [null],
   ])("rejects %j", (body) => {
     expect(() => parseActionInput(body)).toThrow(HttpError);
