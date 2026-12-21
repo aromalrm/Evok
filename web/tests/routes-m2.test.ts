@@ -84,6 +84,17 @@ describe("POST /api/actions", () => {
     expect(feed.items).toEqual([]);
   });
 
+  it("later with no date → in /api/later with no return time (D59)", async () => {
+    const { user, threadId } = await setup();
+    const res = await postAction(await post(user.id, { clientActionId: "client-0020", threadId, type: "later" }));
+    expect(res.status).toBe(200);
+    const later = await (await getLater(await req("/api/later", user.id))).json();
+    expect(later.items).toHaveLength(1);
+    expect(later.items[0].snoozeUntil).toBeNull();
+    const feed = await (await getFeed(await req("/api/feed", user.id))).json();
+    expect(feed.items).toEqual([]);
+  });
+
   it("later → appears in /api/later with its snooze time; undo brings it back", async () => {
     const { user, threadId } = await setup();
     await postAction(await post(user.id, { clientActionId: "client-0002", threadId, type: "later", snoozeUntil: TOMORROW }));
