@@ -295,6 +295,30 @@ describe("POST /api/transcribe", () => {
     expect(spy).toHaveBeenCalledWith("transcription failed", 400);
     spy.mockRestore();
   });
+
+  it("stops reading an oversized upload that has no Content-Length (chunked)", async () => {
+    process.env.OPENAI_API_KEY = "sk-test";
+    const { user } = await createUser(db, "me@example.com");
+    const called = vi.fn(async () => Response.json({ text: "never" }));
+    vi.stubGlobal("fetch", called as unknown as typeof fetch);
+    let sent = 0;
+    const chunk = new Uint8Array(1024 * 1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        sent++;
+        if (sent > 50) c.close(); // 50 MB if read in full
+        else c.enqueue(chunk);
+      },
+    });
+    const req = await withSession(
+      new NextRequest(`${BASE}/api/transcribe`, { method: "POST", body: stream, headers: { "Content-Type": "audio/webm" }, duplex: "half" } as ConstructorParameters<typeof NextRequest>[1]),
+      user.id,
+    );
+    expect(req.headers.get("content-length")).toBeNull();
+    expect((await postTranscribe(req)).status).toBe(413);
+    expect(sent).toBeLessThan(10);
+    expect(called).not.toHaveBeenCalled();
+  });
 });
 
 describe("tone preference", () => {

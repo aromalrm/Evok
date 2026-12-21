@@ -27,6 +27,22 @@ Whole-codebase review of `web/` (every API route, auth, sync, AI, unsubscribe, p
 - **Offline cache:** the service worker never caches API responses; local mail cache is cleared on sign-out.
 - **Dependencies:** `npm audit --omit=dev` finds 0 issues.
 
+## Recheck, 21 December 2026
+
+Covered every change since the first review: session sign-out (D53), the OpenAI switch (D55), the two-step import (D56), the fast first screen (D57), Gmail rate-limit retries and the error labels.
+
+| # | Severity | Issue | Fix | Test |
+|---|---|---|---|---|
+| 4 | Low | **Voice upload size check trusted `Content-Length`.** A chunked upload has none, so `POST /api/transcribe` read the whole body into memory before checking its size (Vercel's 4.5 MB request cap limited the damage). | The route reads the body in chunks and stops with 413 as soon as it passes 4 MB. | `tests/drafts.test.ts` |
+
+Checked and fine:
+- Every API route needs a session, except `/api/health` (public by design, reports only which settings exist), logout (reads the session itself), the cron routes (`CRON_SECRET`) and the Gmail webhook (verifies Google's signed token).
+- `POST /api/sync/first` takes no input, is rate-limited and only reads the signed-in user's own accounts; previews are stored encrypted like bodies, and a headers-only fetch never overwrites a stored message.
+- Error labels shown in the app carry only an error class and a Gmail status or Postgres code, filtered to letters, digits and `_`; never a message, so no mail text reaches the page. React escapes them.
+- OpenAI calls send no tools and `store: false`; ranking output is strict JSON, checked again on our side; drafts are only sent when the user taps Send.
+- `npm audit --omit=dev`: 0 vulnerabilities. No real secrets in the git history (only fake test keys).
+- Not checkable from the coding session: GitHub code-scanning alerts (no API access) and Dependabot alerts (turned off on the repository; Dependabot version updates still run). CodeQL passes on every pushed commit.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
