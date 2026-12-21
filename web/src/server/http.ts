@@ -69,3 +69,31 @@ export function errorRef(err: unknown): string {
   const code = typeof e?.code === "string" && /^[0-9A-Z]{5}$/.test(e.code) ? `_${e.code}` : ""; // Postgres SQLSTATE
   return clean(name + code);
 }
+
+/**
+ * Reads the body but stops at `max` bytes. Content-Length alone is not enough: a chunked upload
+ * has none, and would otherwise be read whole into memory before its size is checked.
+ */
+export async function readCapped(request: Request, max: number, tooLarge: string): Promise<Uint8Array> {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw new HttpError(413, tooLarge);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}

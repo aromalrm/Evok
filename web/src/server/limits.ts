@@ -19,6 +19,7 @@ export const RATE_LIMITS = {
   search: { limit: 10, windowSeconds: 60 },
   push: { limit: 20, windowSeconds: 60 },
   unsubscribe: { limit: 60, windowSeconds: 60 },
+  avatar: { limit: 10, windowSeconds: 60 },
 } as const;
 
 export type RateBucket = keyof typeof RATE_LIMITS;

@@ -163,7 +163,7 @@ describe("signed-in endpoints", () => {
     const { user } = await createUser(db, "me@example.com");
     const res = await me(await authed("/api/me", user.id));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ user: { email: "me@example.com", name: "me", tonePreference: null, notifyThreshold: null }, account: { backfillCompletedAt: null }, accounts: [{ id: expect.any(String), email: "me@example.com", backfillCompletedAt: null }], push: { publicKey: null } });
+    expect(await res.json()).toEqual({ user: { email: "me@example.com", name: "me", tonePreference: null, notifyThreshold: null, avatarUrl: null }, photoUpload: false, account: { backfillCompletedAt: null }, accounts: [{ id: expect.any(String), email: "me@example.com", backfillCompletedAt: null }], push: { publicKey: null } });
   });
 
   it("POST /api/sync/backfill imports mail; GET /api/feed lists it", async () => {
