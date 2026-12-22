@@ -34,6 +34,14 @@ const mail = () => [
       fakeMessage({ id: "m3", threadId: "b2", from: "me@example.com", to: "Ada <ada@example.com>", subject: "Re: Starred plan", text: "My answer", labels: ["SENT"], at: day(9) }),
     ],
   },
+  {
+    id: "f6",
+    messages: [
+      fakeMessage({ id: "m7", threadId: "f6", from: "me@example.com", to: "Lin <lin@example.com>", subject: "Quote", text: "Can you quote?", labels: ["SENT"], at: new Date(Date.UTC(2026, 11, 4, 9)) }),
+      fakeMessage({ id: "m8", threadId: "f6", from: "Lin <lin@example.com>", to: "me@example.com", subject: "Re: Quote", text: "Here it is", labels: ["INBOX"], at: new Date(Date.UTC(2026, 11, 4, 11)) }),
+      fakeMessage({ id: "m9", threadId: "f6", from: "me@example.com", to: "Lin <lin@example.com>", subject: "Re: Quote", text: "half-written reply", labels: ["DRAFT"], at: new Date(Date.UTC(2026, 11, 4, 12)) }),
+    ],
+  },
   { id: "c3", messages: [fakeMessage({ id: "m4", threadId: "c3", subject: "Win a prize", text: "spam", labels: ["SPAM"], at: day(7) })] },
   { id: "d4", messages: [fakeMessage({ id: "m5", threadId: "d4", from: "me@example.com", to: "bob@example.com", subject: "Unsent idea", text: "draft body", labels: ["DRAFT"], at: day(6) })] },
   {
@@ -64,10 +72,10 @@ describe("GET /api/mailbox", () => {
 
   it("All Mail leaves out spam and trash; each folder lists its own threads", async () => {
     const { user } = await createUser(db, "me@example.com");
-    expect((await ids(await box(user.id, "all"))).sort()).toEqual(["a1", "b2", "d4"]);
+    expect((await ids(await box(user.id, "all"))).sort()).toEqual(["a1", "b2", "d4", "f6"]);
     expect(await ids(await box(user.id, "starred"))).toEqual(["b2"]);
-    expect(await ids(await box(user.id, "sent"))).toEqual(["b2"]);
-    expect(await ids(await box(user.id, "drafts"))).toEqual(["d4"]);
+    expect((await ids(await box(user.id, "sent"))).sort()).toEqual(["b2", "f6"]);
+    expect((await ids(await box(user.id, "drafts"))).sort()).toEqual(["d4", "f6"]);
     expect(await ids(await box(user.id, "spam"))).toEqual(["c3"]);
     expect(await ids(await box(user.id, "trash"))).toEqual(["e5"]);
   });
@@ -87,12 +95,18 @@ describe("GET /api/mailbox", () => {
       starred: true,
     });
     // Sent shows who it went to.
-    const sent = (await (await box(user.id, "drafts")).json()) as { items: { from: unknown }[] };
-    expect(sent.items[0].from).toEqual({ name: null, email: "bob@example.com" });
+    const sent = (await (await box(user.id, "drafts")).json()) as { items: { id: string; from: unknown }[] };
+    expect(sent.items.find((i) => i.id === "d4")?.from).toEqual({ name: null, email: "bob@example.com" });
     expect(google.requests.filter((r) => r.url.includes("/threads/")).every((r) => r.url.includes("format=metadata"))).toBe(true);
     expect(await db.select().from(threads)).toEqual([]);
     expect(await db.select().from(messages)).toEqual([]);
     expect(google.requests.every((r) => r.method === "GET" || r.url.includes("/token"))).toBe(true);
+  });
+
+  it("in Sent, a thread shows whom the user wrote to, even after a reply came back", async () => {
+    const { user } = await createUser(db, "me@example.com");
+    const body = (await (await box(user.id, "sent")).json()) as { items: { id: string; from: { email: string | null } }[] };
+    expect(body.items.find((i) => i.id === "f6")?.from.email).toBe("lin@example.com");
   });
 
   it("pages with Gmail's cursor", async () => {
@@ -103,7 +117,7 @@ describe("GET /api/mailbox", () => {
     expect(first.items).toHaveLength(2);
     expect(first.nextCursor).toBeTruthy();
     const second = (await (await box(user.id, "all", `&cursor=${first.nextCursor}`)).json()) as { items: { id: string }[]; nextCursor: string | null };
-    expect(second.items.map((i) => i.id)).toEqual(["d4"]);
+    expect(second.items.map((i) => i.id).sort()).toEqual(["d4", "f6"]);
     expect(second.nextCursor).toBeNull();
   });
 
@@ -129,6 +143,16 @@ describe("GET /api/mailbox/thread", () => {
     const trash = (await (await getMailThread(await req("/api/mailbox/thread?id=e5", user.id))).json()) as { messages: { html: string }[] };
     expect(trash.messages[0].html).toContain("<b>news</b>");
     expect(trash.messages[0].html).not.toMatch(/script|onclick/);
+  });
+
+  it("leaves unsent drafts out of a conversation, except in Drafts", async () => {
+    const { user } = await createUser(db, "me@example.com");
+    const texts = async (extra: string) =>
+      ((await (await getMailThread(await req(`/api/mailbox/thread?id=f6${extra}`, user.id))).json()) as { messages: { text: string }[] }).messages.map((m) => m.text);
+    expect(await texts("")).toEqual(["Can you quote?", "Here it is"]);
+    expect(await texts("&box=sent")).toEqual(["Can you quote?", "Here it is"]);
+    expect(await texts("&box=drafts")).toEqual(["Can you quote?", "Here it is", "half-written reply"]);
+    expect((await getMailThread(await req("/api/mailbox/thread?id=f6&box=nope", user.id))).status).toBe(400);
   });
 
   it("refuses ids that are not Gmail ids, and unknown threads", async () => {
@@ -196,5 +220,8 @@ describe("POST /api/compose", () => {
   it("parseRecipients accepts names and drops duplicates", () => {
     expect(parseRecipients('"Ada L" <Ada@Example.com>, ada@example.com;\nbob@x.io', "to")).toEqual(["ada@example.com", "bob@x.io"]);
     expect(parseRecipients("", "to")).toEqual([]);
+    // A comma inside a quoted name is part of the name, as Gmail copies contacts.
+    expect(parseRecipients('"Lee, Marcus" <marcus@example.com>, "O\'Neil; Ann" <ann@example.com>', "to")).toEqual(["marcus@example.com", "ann@example.com"]);
+    expect(() => parseRecipients('"Lee, Marcus <marcus@example.com>', "to")).toThrow();
   });
 });

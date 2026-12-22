@@ -121,6 +121,16 @@ export function Triage({
   const [cleared, setCleared] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [threadCache] = useState(() => new Map<string, ThreadDetail>());
+  // The first screen stores previews only (D57); once the full import is in, fetch threads again.
+  const [cacheEpoch, setCacheEpoch] = useState(0);
+  useEffect(() => {
+    const onImported = () => {
+      threadCache.clear();
+      setCacheEpoch((e) => e + 1);
+    };
+    window.addEventListener("evok:imported", onImported);
+    return () => window.removeEventListener("evok:imported", onImported);
+  }, [threadCache]);
   // Threads snoozed on this device whose action may not have reached the server yet.
   const [localLater] = useState(() => new Map<string, FeedItem>());
   const loadingMore = useRef(false);
@@ -485,6 +495,15 @@ export function Triage({
               <Icon className="h-4 w-4"><path d="M12 5v14M5 12h14" /></Icon>
               Compose
             </button>
+            {tab === "inbox" && lowCount > 0 && !batchMode && (
+              <button
+                onClick={clearLowPriority}
+                title="Mark every low-priority thread as done (you can undo)"
+                className="rounded-full border border-zinc-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 active:text-ink sm:hidden dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
+              >
+                Clear {lowCount} low
+              </button>
+            )}
             {pendingCount > 0 && (
               <span title="Actions waiting to reach Gmail" className="hidden items-center gap-1.5 sm:flex">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cherry" />
@@ -574,7 +593,7 @@ export function Triage({
                     onError={onError}
                   />
                 ) : (
-                  <CardStack items={items} cache={threadCache} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} onError={onError} />
+                  <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} onError={onError} />
                 )}
               </>
             )
@@ -816,6 +835,7 @@ function coverOf(item: FeedItem): string {
 function CardStack({
   items,
   cache,
+  epoch,
   onDone,
   onLater,
   onOpen,
@@ -825,6 +845,7 @@ function CardStack({
 }: {
   items: FeedItem[];
   cache: Map<string, ThreadDetail>;
+  epoch: number;
   onDone: (i: FeedItem) => void;
   onLater: (i: FeedItem) => void;
   onOpen: (i: FeedItem) => void;
@@ -842,7 +863,7 @@ function CardStack({
           .reverse()
           .map(({ item, depth }) =>
             depth === 0 ? (
-              <SwipeCard key={item.id} item={item} cache={cache} onDone={onDone} onLater={onLater} onOpen={onOpen} onError={onError} />
+              <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onError={onError} />
             ) : (
               <div
                 key={item.id}
@@ -919,6 +940,7 @@ function RoundAction({
 function SwipeCard({
   item,
   cache,
+  epoch,
   onDone,
   onLater,
   onOpen,
@@ -926,6 +948,7 @@ function SwipeCard({
 }: {
   item: FeedItem;
   cache: Map<string, ThreadDetail>;
+  epoch: number;
   onDone: (i: FeedItem) => void;
   onLater: (i: FeedItem) => void;
   onOpen: (i: FeedItem) => void;
@@ -943,13 +966,18 @@ function SwipeCard({
   // The full email, below the cover: scroll down inside the card to read it (D62).
   const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
   const [failed, setFailed] = useState(false);
+  // Which cache epoch `thread` belongs to; a newer epoch means the full email may have arrived.
+  const loaded = useRef(thread ? epoch : -1);
   useEffect(() => {
-    if (thread) return;
+    if (loaded.current === epoch) return;
     let cancelled = false;
     api<ThreadDetail>(`/api/threads/${item.id}`)
       .then((t) => {
         cache.set(item.id, t);
-        if (!cancelled) setThread(t);
+        if (cancelled) return;
+        loaded.current = epoch;
+        setFailed(false);
+        setThread(t);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -959,10 +987,11 @@ function SwipeCard({
     return () => {
       cancelled = true;
     };
-  }, [item.id, cache, thread, onError]);
+  }, [item.id, cache, epoch, onError]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.pointerType === "mouse" && emailTop.current?.contains(e.target as Node)) return;
     start.current = { x: e.clientX, y: e.clientY };
     moved.current = false;
   };
@@ -1107,7 +1136,7 @@ function SwipeCard({
         </div>
 
         {/* The exact email, as sent */}
-        <div ref={emailTop} className="relative bg-white pb-28 text-ink dark:bg-zinc-950 dark:text-zinc-100">
+        <div ref={emailTop} className="relative select-text bg-white pb-28 text-ink dark:bg-zinc-950 dark:text-zinc-100">
           <div className="px-4 sm:px-0">
             {thread ? (
               <MessageList messages={thread.messages} />

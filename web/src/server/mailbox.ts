@@ -68,7 +68,8 @@ const mine = (m: GmailMessage) => (m.labelIds ?? []).some((l) => l === "SENT" ||
 /** Who a row is about: the latest other sender, or whom the user wrote to (Sent, Drafts). */
 function person(box: Mailbox, list: GmailMessage[]): string | null {
   const last = list[list.length - 1];
-  if (box === "sent" || box === "drafts") return header(last.payload, "To");
+  // Whom the user wrote to: their own latest message, not a reply someone sent back to them.
+  if (box === "sent" || box === "drafts") return header((list.filter(mine).pop() ?? last).payload, "To");
   const other = list.filter((m) => !mine(m)).pop();
   return other ? header(other.payload, "From") : header(last.payload, "To");
 }
@@ -119,9 +120,12 @@ export type MailboxThread = { id: string; subject: string | null; messages: Thre
 const MAX_TEXT = 200_000;
 
 /** A whole thread from Gmail, exactly as sent: every message's full body, HTML sanitised. */
-export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string): Promise<MailboxThread> {
+export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string, box: Mailbox = "all"): Promise<MailboxThread> {
   const t = await gmail.getThread(parseGmailId(gmailThreadId));
-  const all = (t.messages ?? []).slice().sort((a, b) => dateOf(a) - dateOf(b));
+  const sorted = (t.messages ?? []).slice().sort((a, b) => dateOf(a) - dateOf(b));
+  // An unsent draft is not part of the conversation; only Drafts shows it (as the folder list does).
+  const sent = box === "drafts" ? sorted : sorted.filter((m) => !(m.labelIds ?? []).includes("DRAFT"));
+  const all = sent.length ? sent : sorted;
   if (all.length === 0) throw new HttpError(404, "thread_not_found");
   return {
     id: t.id,

@@ -20,7 +20,8 @@ export function parseRecipients(value: unknown, field: string): string[] {
   if (value === undefined || value === null || value === "") return [];
   if (typeof value !== "string" || value.length > 4000) throw new HttpError(400, `invalid_${field}`);
   const out: string[] = [];
-  for (const part of value.split(/[,;\n]/)) {
+  // Split on , ; or a line break, but not inside "quoted names" or <addresses>.
+  for (const part of value.match(/(?:"[^"]*"|<[^>]*>|[^,;\n"<])+/g) ?? []) {
     const raw = part.trim();
     if (!raw) continue;
     const email = (/<([^<>]+)>\s*$/.exec(raw)?.[1] ?? raw).trim().toLowerCase();
