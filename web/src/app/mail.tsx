@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { useKeyboardInset } from "@/lib/keyboard";
 import type { ThreadMessage } from "@/server/threads";
@@ -99,7 +99,10 @@ export function MailView({
   const [accountId, setAccountId] = useState<string | null>(accounts[0]?.id ?? null);
   const key = `${accountId}:${folder}`;
   const [page, setPage] = useState<{ key: string; items: MailItem[]; cursor: string | null } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  // An error belongs to the folder it happened in, so switching folders clears it.
+  const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const failed = error?.key === key ? error.message : null;
+  const setFailed = (message: string | null) => setError(message ? { key, message } : null);
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<MailItem | null>(null);
 
@@ -109,11 +112,15 @@ export function MailView({
   useEffect(() => {
     let cancelled = false;
     api<{ items: MailItem[]; nextCursor: string | null }>(url(null))
-      .then((r) => !cancelled && setPage({ key, items: r.items, cursor: r.nextCursor }))
+      .then((r) => {
+        if (cancelled) return;
+        setError(null);
+        setPage({ key, items: r.items, cursor: r.nextCursor });
+      })
       .catch((err) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) onAuthError(err);
-        else setFailed(limitMessage(err) ?? "Couldn't load this folder from Gmail. Check your connection and try again.");
+        else setError({ key, message: limitMessage(err) ?? "Couldn't load this folder from Gmail. Check your connection and try again." });
       });
     return () => {
       cancelled = true;
@@ -126,6 +133,7 @@ export function MailView({
     setMore(true);
     try {
       const r = await api<{ items: MailItem[]; nextCursor: string | null }>(url(page.cursor));
+      setFailed(null);
       setPage((p) => (p && p.key === key ? { key, items: [...p.items, ...r.items.filter((i) => !p.items.some((x) => x.id === i.id))], cursor: r.nextCursor } : p));
     } catch (err) {
       setFailed(limitMessage(err) ?? "Couldn't load more. Try again.");
@@ -134,6 +142,7 @@ export function MailView({
     }
   };
 
+  const closeThread = useCallback(() => setOpen(null), []);
   const items = page?.key === key ? page.items : null;
   const f = folderOf(folder);
   const showTo = folder === "sent" || folder === "drafts";
@@ -151,10 +160,7 @@ export function MailView({
           <select
             aria-label="Gmail account"
             value={accountId ?? ""}
-            onChange={(e) => {
-              setFailed(null);
-              setAccountId(e.target.value);
-            }}
+            onChange={(e) => setAccountId(e.target.value)}
             className="max-w-[45%] truncate rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium dark:border-zinc-800 dark:bg-zinc-950"
           >
             {accounts.map((a) => (
@@ -216,32 +222,51 @@ export function MailView({
         </button>
       )}
 
-      {open && <MailThreadView item={open} accountId={accountId} onClose={() => setOpen(null)} onAuthError={onAuthError} />}
+      {open && <MailThreadView item={open} box={folder} accountId={accountId} onClose={closeThread} onAuthError={onAuthError} />}
     </section>
   );
 }
 
 /** A folder thread, opened: the whole email as sent, read live from Gmail. */
-function MailThreadView({ item, accountId, onClose, onAuthError }: { item: MailItem; accountId: string | null; onClose: () => void; onAuthError: (e: unknown) => void }) {
+function MailThreadView({
+  item,
+  box,
+  accountId,
+  onClose,
+  onAuthError,
+}: {
+  item: MailItem;
+  box: FolderId;
+  accountId: string | null;
+  onClose: () => void;
+  onAuthError: (e: unknown) => void;
+}) {
   const [thread, setThread] = useState<{ subject: string | null; messages: ThreadMessage[] } | null>(null);
   const [failed, setFailed] = useState(false);
+  // Read through refs so a parent re-render never refetches the email from Gmail.
+  const handlers = useRef({ onClose, onAuthError });
+  useEffect(() => {
+    handlers.current = { onClose, onAuthError };
+  }, [onClose, onAuthError]);
 
   useEffect(() => {
     let cancelled = false;
-    api<{ subject: string | null; messages: ThreadMessage[] }>(`/api/mailbox/thread?id=${encodeURIComponent(item.id)}${accountId ? `&account=${accountId}` : ""}`)
+    api<{ subject: string | null; messages: ThreadMessage[] }>(
+      `/api/mailbox/thread?id=${encodeURIComponent(item.id)}&box=${box}${accountId ? `&account=${accountId}` : ""}`,
+    )
       .then((t) => !cancelled && setThread(t))
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) onAuthError(err);
+        if (err instanceof ApiError && err.status === 401) handlers.current.onAuthError(err);
         else setFailed(true);
       });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && handlers.current.onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
       window.removeEventListener("keydown", onKey);
     };
-  }, [item.id, accountId, onAuthError, onClose]);
+  }, [item.id, box, accountId]);
 
   return <FullEmail subject={thread?.subject ?? item.subject} messages={thread?.messages ?? null} failed={failed} onClose={onClose} />;
 }
@@ -326,7 +351,9 @@ export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; o
                 ? "That's more than 20 recipients."
                 : code === "empty_message"
                   ? "Add a subject or a message."
-                  : "Couldn't send. Nothing was sent; try again."),
+                  : err instanceof ApiError && err.status >= 400 && err.status < 500
+                    ? "Couldn't send. Nothing was sent; try again."
+                    : "We couldn't confirm it was sent. Check Sent before trying again, so it isn't sent twice."),
       );
       setSending(false);
     }
