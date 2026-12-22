@@ -76,6 +76,18 @@ No issues found. Checked:
 - In the card the frame is `pointer-events: none`, so links there can't be tapped by accident; they work in the opened email as before (new tab, sandboxed).
 - Swipes call the same Done and Later actions as before, with the same Undo; nothing new is sent to Gmail.
 
+## Review, card swipe and glass tab bar (D65, D66), 22 December 2026
+
+Four review passes before merging; every bug they found is fixed. No server, data or permission changes: all of it is on-screen swipe handling.
+
+- **One action per swipe.** A key press or second swipe during the fly-out could mark a thread twice, and Undo then undid only one. Done and Later now act once per thread (Undo and Move to inbox clear that). If an action is declined, the card comes back instead of staying off-screen. If the card closes mid-fly-out, the swipe is still carried out.
+- **No accidental swipes.** A pinch (two fingers) never swipes, and neither does a pinch-zoomed page, which pans instead. A drag that rests before lifting is not a flick. Flick speed is measured over the last 80 ms, not two samples. Selecting email text with a mouse never swipes.
+- **The finger and the page stay together.** Positions in the email frame are mapped through the frame's live position, with no rotation, and times all come from the page's own clock.
+- **Readable wide emails.** They shrink to the width, and pinch-zoom works and pans.
+- **Desktop.** A mouse can't swipe the opened email, so Later and Done (with their ← → keys) show in its top bar wherever a mouse or trackpad is present. Phones swipe only (D66).
+- **Speed.** The email list and frame no longer rebuild on every swipe move.
+- **Tests and checks.** New unit tests cover the swipe rules. Browser touch checks covered card and opened-email swipes, flicks, held-still drags, pinch, mouse selection, double swipes, and which buttons show on phone and desktop.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

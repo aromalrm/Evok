@@ -22,9 +22,9 @@ import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
-import { FOLDERS, FolderMenu, FullEmail, Icon, MailView, NewEmail, type FolderId } from "./mail";
+import { FolderMenu, FullEmail, Icon, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { haptic, SWIPE_DISTANCE } from "@/lib/swipe";
+import { flickTracker, haptic, SWIPE_DISTANCE, swipeDirection, zoomedIn } from "@/lib/swipe";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -281,22 +281,33 @@ export function Triage({
 
   const removeFromInbox = (id: string) => setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev);
 
+  // A swipe lands after its fly-out (about 180ms); a key press or second swipe in that time must not
+  // act on the same thread again. Undo and Move to inbox clear the mark.
+  const acted = useRef(new Map<string, number>());
+  const firstAction = (id: string) => {
+    const now = Date.now();
+    if (now - (acted.current.get(id) ?? 0) < 600) return false;
+    acted.current.set(id, now);
+    return true;
+  };
+
   const markDone = useCallback(
-    (item: FeedItem, label = "Done") => {
-      if (!queue) return;
+    (item: FeedItem, label = "Done"): boolean => {
+      if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
       removeFromInbox(item.id);
       setCleared((c) => c + 1);
       setOpenThread(null);
       showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      return true;
     },
     [queue, showToast],
   );
 
   /** Moves a thread to Later straight away, with no date: it stays there until moved back (D59). */
   const snooze = useCallback(
-    (item: FeedItem) => {
-      if (!queue) return;
+    (item: FeedItem): boolean => {
+      if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
       removeFromInbox(item.id);
       setCleared((c) => c + 1);
@@ -305,6 +316,7 @@ export function Triage({
       setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
       setOpenThread(null);
       showToast({ text: `Moved to Later · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      return true;
     },
     [queue, showToast, localLater],
   );
@@ -312,6 +324,7 @@ export function Triage({
   const moveToInbox = useCallback(
     (item: FeedItem) => {
       if (!queue) return;
+      acted.current.delete(item.id);
       queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
       localLater.delete(item.id);
       setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
@@ -336,6 +349,7 @@ export function Triage({
 
   const undo = useCallback(() => {
     if (!toast || !queue) return;
+    for (const item of toast.items) acted.current.delete(item.id);
     // Not sent yet: just drop it. Already sent: send an undo for each thread.
     if (!queue.cancel(toast.clientActionId)) {
       for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
@@ -544,7 +558,7 @@ export function Triage({
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-3 pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-1 sm:px-6 sm:pb-12 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1 sm:px-6 sm:pb-12 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           {tab === "inbox" && items && items.length > 0 && (
             <div className="sticky top-28 animate-rise rounded-[2rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
@@ -699,7 +713,7 @@ export function Triage({
         />
       )}
       {toastMessage && !toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-6"}`}>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
           <div className="animate-rise rounded-full bg-ink px-5 py-3 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">{toastMessage}</div>
         </div>
       )}
@@ -732,7 +746,7 @@ export function Triage({
         />
       )}
       {toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:bottom-6"}`}>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
           <div key={toast.id} className="flex animate-rise items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cherry" />
             <span className="max-w-[16rem] truncate">{toast.text}</span>
@@ -811,7 +825,7 @@ function Avatar({ name }: { name: string }) {
 
 const SWIPE_THRESHOLD = SWIPE_DISTANCE;
 /** Phones: the whole screen between the Evok bar and the tab bar (D62). */
-const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-8.75rem)] min-h-[26rem] sm:h-[40rem]";
+const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9.5rem)] min-h-[26rem] sm:h-[40rem]";
 
 /** Up to two initials: "Priya Natarajan" → "PN", "stripe" → "S". */
 function initials(name: string): string {
@@ -845,8 +859,8 @@ function CardStack({
   items: FeedItem[];
   cache: Map<string, ThreadDetail>;
   epoch: number;
-  onDone: (i: FeedItem) => void;
-  onLater: (i: FeedItem) => void;
+  onDone: (i: FeedItem) => boolean | void;
+  onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
@@ -889,8 +903,8 @@ function SwipeCard({
   item: FeedItem;
   cache: Map<string, ThreadDetail>;
   epoch: number;
-  onDone: (i: FeedItem) => void;
-  onLater: (i: FeedItem) => void;
+  onDone: (i: FeedItem) => boolean | void;
+  onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
@@ -898,7 +912,25 @@ function SwipeCard({
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  // Pointers that are down (id → last event time), to spot a second finger; stale ones expire.
+  const down = useRef(new Map<number, number>());
+  // The latest offset, read on release: the `dx` state may lag a quick flick by a render.
+  const offset = useRef(0);
+  // Recent drag speed, so a quick flick counts as a swipe even when it's short.
+  const [flick] = useState(flickTracker);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<(() => boolean | void) | null>(null);
+  // If the card goes mid-fly-out (a tab change, Undo of an earlier card), still do what was swiped.
+  useEffect(
+    () => () => {
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+      const go = pending.current;
+      pending.current = null;
+      go?.();
+    },
+    [],
+  );
   const moved = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const emailTop = useRef<HTMLDivElement>(null);
@@ -930,13 +962,29 @@ function SwipeCard({
   }, [item.id, cache, epoch, onError]);
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (leaving) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.pointerType === "mouse" && emailTop.current?.contains(e.target as Node)) return;
-    start.current = { x: e.clientX, y: e.clientY };
+    // With a mouse, a drag on plain email text selects it; the cover, an HTML email (which can't be
+    // selected on the card) and the arrow keys still work.
+    const target = e.target as Element;
+    if (e.pointerType === "mouse" && emailTop.current?.contains(target) && !target.closest?.("[data-email-frame]")) return;
+    // A second finger (a pinch) ends the drag instead of joining it; a pinch-zoomed page pans.
+    for (const [id, t] of down.current) if (e.timeStamp - t > 1200) down.current.delete(id);
+    down.current.set(e.pointerId, e.timeStamp);
+    if (down.current.size > 1 || zoomedIn()) {
+      start.current = null;
+      setDragging(false);
+      setDx(0);
+      return;
+    }
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    offset.current = 0;
+    flick.start(e.clientX, e.timeStamp);
     moved.current = false;
   };
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!start.current) return;
+    if (down.current.has(e.pointerId)) down.current.set(e.pointerId, e.timeStamp);
+    if (leaving || !start.current || e.pointerId !== start.current.id) return;
     const d = e.clientX - start.current.x;
     const v = e.clientY - start.current.y;
     if (!dragging) {
@@ -950,21 +998,31 @@ function SwipeCard({
       (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     }
     moved.current = true;
+    flick.move(e.clientX, e.timeStamp);
+    offset.current = d;
     setDx(d);
   };
-  const onPointerUp = () => {
-    if (!start.current) return;
+  const onPointerUp = (e: React.PointerEvent) => {
+    down.current.delete(e.pointerId);
+    if (leaving || !start.current || e.pointerId !== start.current.id) return;
     start.current = null;
     setDragging(false);
-    if (Math.abs(dx) > SWIPE_THRESHOLD) haptic();
-    if (dx > SWIPE_THRESHOLD) {
-      setLeaving(true);
-      setDx(window.innerWidth);
-      setTimeout(() => onDone(item), 180);
-      return;
-    }
-    if (dx < -SWIPE_THRESHOLD) onLater(item);
-    setDx(0);
+    // Far enough, or a quick flick that was still moving when the finger lifted.
+    const dir = swipeDirection(offset.current, flick.speed(e.timeStamp));
+    if (dir === 0) return setDx(0);
+    haptic();
+    setLeaving(true);
+    setDx(dir * window.innerWidth);
+    const go = () => (dir === 1 ? onDone(item) : onLater(item));
+    pending.current = go;
+    leaveTimer.current = setTimeout(() => {
+      pending.current = null;
+      // Declined (already acted on): bring the card back rather than leave it off-screen.
+      if (go() === false) {
+        setLeaving(false);
+        setDx(0);
+      }
+    }, 180);
   };
 
   const readEmail = () => emailTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -980,6 +1038,8 @@ function SwipeCard({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
+        down.current.clear();
+        if (leaving) return;
         start.current = null;
         setDragging(false);
         setDx(0);
@@ -1007,9 +1067,9 @@ function SwipeCard({
         Later
       </div>
 
-      <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full overflow-y-auto overscroll-contain [scrollbar-width:none]">
+      <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
-        <div className="relative flex h-full min-h-[22rem] flex-col" style={{ backgroundImage: coverOf(item) }}>
+        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
           <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] text-white/[0.06]">
             {initials(name)}
@@ -1076,8 +1136,8 @@ function SwipeCard({
         </div>
 
         {/* The exact email, as sent */}
-        <div ref={emailTop} className="relative select-text bg-white pb-6 text-ink dark:bg-zinc-950 dark:text-zinc-100">
-          <div className="px-4 sm:px-0">
+        <div ref={emailTop} className={`relative bg-white pb-6 text-ink dark:bg-zinc-950 dark:text-zinc-100 ${dragging ? "select-none" : "select-text"}`}>
+          <div>
             {thread ? (
               <MessageList messages={thread.messages} still />
             ) : failed ? (
@@ -1234,8 +1294,8 @@ function ThreadView({
   cache: Map<string, ThreadDetail>;
   inInbox: boolean;
   onClose: () => void;
-  onDone: () => void;
-  onLater: () => void;
+  onDone: () => boolean | void;
+  onLater: () => boolean | void;
   onRank: (score: number | null) => void;
   onReply: () => void;
   onError: (e: unknown) => void;
@@ -1270,6 +1330,7 @@ function ThreadView({
       onSwipeRight={inInbox ? onDone : undefined}
       onSwipeLeft={inInbox ? onLater : undefined}
       actions={
+        <>
         <button onClick={onReply} aria-label="Reply" title="Reply (R)" className="flex items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold text-sky-600 hover:bg-zinc-100 dark:text-sky-400 dark:hover:bg-zinc-900">
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M10 8 5 13l5 5" />
@@ -1277,6 +1338,19 @@ function ThreadView({
           </svg>
           Reply
         </button>
+        {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
+            swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
+        {inInbox && (
+          <>
+            <button onClick={onLater} title="Later (←)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 [@media(any-pointer:fine)]:inline-flex">
+              Later <span className="kbd">←</span>
+            </button>
+            <button onClick={onDone} title="Done (→)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-cherry hover:bg-cherry/10 [@media(any-pointer:fine)]:inline-flex">
+              Done <span className="kbd">→</span>
+            </button>
+          </>
+        )}
+        </>
       }
     >
       {/* The exact email above, no summary (D61); only the priority fix stays, out of the way. */}
@@ -1334,7 +1408,7 @@ function TabBar({
       id: "inbox",
       label: "Inbox",
       badge: inboxCount ? `${inboxCount > 99 ? "99" : inboxCount}${more || inboxCount > 99 ? "+" : ""}` : undefined,
-      icon: <path d="M3.5 13.5 6 5.5h12l2.5 8M3.5 13.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5v-4.5M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5" />,
+      icon: <path d="M4 13.5V7.5a3.5 3.5 0 0 1 3.5-3.5h9A3.5 3.5 0 0 1 20 7.5v6M4 13.5v3a3.5 3.5 0 0 0 3.5 3.5h9a3.5 3.5 0 0 0 3.5-3.5v-3M4 13.5h3.6c.5 0 .9.3 1.1.7a3.6 3.6 0 0 0 6.6 0c.2-.4.6-.7 1.1-.7H20" />,
     },
     {
       id: "later",
@@ -1342,23 +1416,28 @@ function TabBar({
       badge: laterCount ? String(laterCount > 99 ? "99+" : laterCount) : undefined,
       icon: (
         <>
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M12 7.5V12l3 2" />
+          <circle cx="12" cy="13" r="7.5" />
+          <path d="M12 9.5V13l2.4 1.6M4.5 5.5 7 3.5M19.5 5.5 17 3.5" />
         </>
       ),
     },
     {
       id: "mail",
       label: "Mail",
-      icon: FOLDERS[0].icon,
+      icon: (
+        <>
+          <rect x="3.5" y="9" width="17" height="11" rx="3.2" />
+          <path d="M6 5.8h12M8.5 2.8h7M9.5 13.5h5" />
+        </>
+      ),
     },
     {
       id: "search",
       label: "Search",
       icon: (
         <>
-          <circle cx="11" cy="11" r="6.5" />
-          <path d="m20 20-4.2-4.2" />
+          <circle cx="10.8" cy="10.8" r="6.8" />
+          <path d="m16 16 4.2 4.2" />
         </>
       ),
     },
@@ -1369,16 +1448,18 @@ function TabBar({
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-label={label === "New" ? "New email" : undefined}
-      className={`flex flex-col items-center justify-center gap-1 text-[11px] transition-colors ${
-        active ? "font-bold text-ink dark:text-white" : "font-medium text-zinc-400 active:text-ink dark:text-zinc-500 dark:active:text-white"
+      className={`relative flex flex-col items-center justify-center gap-1 rounded-[1.6rem] text-[11px] tracking-[0.01em] transition-all duration-200 active:scale-95 ${
+        active
+          ? "bg-zinc-900/[0.07] font-semibold text-ink dark:bg-white/[0.12] dark:text-white"
+          : "font-medium text-zinc-500 dark:text-zinc-400"
       }`}
     >
       <span className="relative">
-        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={active ? 2.3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-[1.6rem] w-[1.6rem]" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {icon}
         </svg>
         {badge && (
-          <span className="absolute -right-3 -top-1.5 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center font-mono text-[10px] font-bold leading-[1.15rem] text-white tabular-nums">
+          <span className="absolute -right-3 -top-1.5 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center text-[10px] font-bold leading-[1.15rem] text-white tabular-nums shadow-[0_2px_8px_rgb(210_4_45/0.45)] ring-2 ring-white dark:ring-zinc-900">
             {badge}
           </span>
         )}
@@ -1386,12 +1467,24 @@ function TabBar({
       {label}
     </button>
   );
-  // Flat, like a native app's tab bar (D62): icon over label, the current tab in bold ink.
+  // A floating frosted-glass bar (D65): the current tab sits on a soft pill.
   return (
-    <nav aria-label="Views" className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/80 bg-white/95 backdrop-blur-xl sm:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
-      <div className="mx-auto grid h-16 max-w-md grid-cols-5">
+    <nav
+      aria-label="Views"
+      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] z-20 mx-auto max-w-md rounded-[2.1rem] border border-white/70 bg-white/65 p-1.5 shadow-[0_18px_40px_-14px_rgb(10_10_11/0.35),inset_0_1px_0_rgb(255_255_255/0.6)] backdrop-blur-2xl backdrop-saturate-150 sm:hidden dark:border-white/10 dark:bg-zinc-900/60 dark:shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),inset_0_1px_0_rgb(255_255_255/0.08)]"
+    >
+      <div className="grid h-[3.9rem] grid-cols-5 gap-1">
         {tabs.map((t) => item(t.id, t.label, t.icon, tab === t.id, () => onTab(t.id), t.badge))}
-        {item("new", "New", <path d="M5 19h4L19.5 8.5a2.1 2.1 0 0 0-3-3L6 16zM14.5 7.5l3 3" />, false, onCompose)}
+        {item(
+          "new",
+          "New",
+          <>
+            <path d="M12 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5V12" />
+            <path d="m17.2 3.8 3 3-7.4 7.4-3.6.6.6-3.6z" />
+          </>,
+          false,
+          onCompose,
+        )}
       </div>
     </nav>
   );
