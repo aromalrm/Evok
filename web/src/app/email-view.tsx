@@ -12,7 +12,7 @@ import type { ThreadMessage } from "@/server/threads";
 /** `swipe`: drags inside an HTML email are passed up, so the opened email can be swiped anywhere (D64). */
 export function MessageList({ messages, still = false, swipe }: { messages: ThreadMessage[]; still?: boolean; swipe?: SwipeInput }) {
   return (
-    <div className="space-y-3">
+    <div className={still ? "" : "space-y-3"}>
       {messages.map((m) => (
         <MessageBlock key={m.id} m={m} still={still} swipe={swipe} />
       ))}
@@ -23,7 +23,13 @@ export function MessageList({ messages, still = false, swipe }: { messages: Thre
 function MessageBlock({ m, still, swipe }: { m: ThreadMessage; still: boolean; swipe?: SwipeInput }) {
   const name = m.isSentByUser ? "You" : (m.from.name ?? m.from.email ?? "Unknown sender");
   return (
-    <article className="-mx-4 overflow-hidden border-y border-zinc-200/80 bg-white sm:mx-0 sm:rounded-[1.75rem] sm:border dark:border-zinc-800 dark:bg-zinc-950">
+    <article
+      className={
+        still
+          ? "overflow-hidden border-t border-zinc-200/80 bg-white first:border-t-0 dark:border-zinc-800 dark:bg-zinc-950"
+          : "-mx-4 overflow-hidden border-y border-zinc-200/80 bg-white sm:mx-0 sm:rounded-[1.75rem] sm:border dark:border-zinc-800 dark:bg-zinc-950"
+      }
+    >
       <header className="flex items-start gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
         <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white">
           {name.trim().charAt(0).toUpperCase() || "?"}
@@ -70,7 +76,7 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:">
 <base target="_blank">
-<style>html,body{margin:0}body{padding:4px 16px 20px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;background:#fff;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#d2042d}${canSwipe ? "html{touch-action:pan-y pinch-zoom}" : ""}</style>
+<style>html,body{margin:0}body{padding:4px 16px 20px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;background:#fff;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#d2042d}${still ? "html,body{overflow:hidden}" : ""}${canSwipe ? "html{touch-action:pan-y pinch-zoom}" : ""}</style>
 </head><body>${html}</body></html>`;
 
   useEffect(() => {
