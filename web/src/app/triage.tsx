@@ -875,8 +875,8 @@ function CardStack({
               </div>
             ),
           )}
-        {/* The actions float over the card, so the card can fill the screen (D62). */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex items-center justify-center gap-4 sm:gap-5">
+        {/* Phones: swipe only, no buttons, like a dating app's profile (D63). Desktop keeps them. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 hidden items-center justify-center gap-5 sm:flex">
           <RoundAction label="Undo" hint="Z" size="h-11 w-11" disabled={!onUndo} onClick={() => onUndo?.()} className="text-amber-500">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M9 14 4 9l5-5" />
@@ -1099,7 +1099,7 @@ function SwipeCard({
           </button>
 
           {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-24 pt-24">
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-6 pt-24 sm:pb-24">
             <RankBadges item={item} onDark />
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
@@ -1136,10 +1136,10 @@ function SwipeCard({
         </div>
 
         {/* The exact email, as sent */}
-        <div ref={emailTop} className="relative select-text bg-white pb-28 text-ink dark:bg-zinc-950 dark:text-zinc-100">
+        <div ref={emailTop} className="relative select-text bg-white pb-6 text-ink sm:pb-28 dark:bg-zinc-950 dark:text-zinc-100">
           <div className="px-4 sm:px-0">
             {thread ? (
-              <MessageList messages={thread.messages} />
+              <MessageList messages={thread.messages} still />
             ) : failed ? (
               <p className="px-4 py-10 text-center text-sm text-zinc-500">Couldn&apos;t load the full email. Check your connection.</p>
             ) : (
