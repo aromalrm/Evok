@@ -53,6 +53,15 @@ No issues found. Checked:
 - Storage errors surface only as `StorageError`; account deletion removes the photo, and a Storage outage does not stop the deletion.
 - Cross-site writes are blocked by the `SameSite=Lax` session cookie, as for every other route.
 
+## Review, folders and compose (D61, D62), 22 December 2026
+
+No issues found. Checked:
+- `GET /api/mailbox`, `GET /api/mailbox/thread` and `POST /api/compose` need a session; `account` must be one of the user's own (else 404).
+- Only known folder names are accepted (an allowlist, `Object.hasOwn`, so `__proto__` is refused); Gmail thread ids must be hex and page cursors letters and digits, so nothing else reaches a Gmail URL.
+- Folder mail is shown, never stored or logged; its HTML goes through the same sanitiser and the same sandboxed, script-free frame with remote images blocked.
+- Compose: each recipient is checked as one address, at most 20, and every header value has line breaks removed, so no Bcc or other header can be injected; sent once with no retry; rate-limited with replies (10 a minute). Nothing is sent without the user's tap.
+- Folder reads are rate-limited (60 a minute) and Gmail rate limits pass through as 429.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

@@ -17,10 +17,13 @@ export async function squarePhoto(file: File): Promise<Blob> {
     ctx.imageSmoothingQuality = "high";
     // Centre crop to a square, then scale to SIZE.
     ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
-    const blob = (await toBlob(canvas, "image/webp", 0.85)) ?? (await toBlob(canvas, "image/jpeg", 0.85));
-    if (!blob) throw new Error("not_image");
-    // Some browsers ignore WebP and return PNG; that is still small at this size.
-    return blob;
+    // Browsers that can't encode WebP (Safari) quietly return a PNG, which can be 5-10x larger
+    // and pass the 200 KB limit for a detailed photo: use JPEG there instead.
+    const webp = await toBlob(canvas, "image/webp", 0.85);
+    if (webp?.type === "image/webp") return webp;
+    const jpeg = await toBlob(canvas, "image/jpeg", 0.85);
+    if (!jpeg) throw new Error("not_image");
+    return jpeg;
   } finally {
     bitmap.close();
   }

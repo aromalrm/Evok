@@ -83,11 +83,13 @@ export class GmailClient {
     return this.get<{ emailAddress: string; historyId: string }>("/profile");
   }
 
-  listThreads(params: { q?: string; pageToken?: string; maxResults?: number }) {
+  listThreads(params: { q?: string; pageToken?: string; maxResults?: number; labelId?: string; includeSpamTrash?: boolean }) {
     return this.get<{ threads?: { id: string }[]; nextPageToken?: string }>("/threads", {
       q: params.q,
       pageToken: params.pageToken,
       maxResults: params.maxResults?.toString(),
+      labelIds: params.labelId,
+      includeSpamTrash: params.includeSpamTrash === undefined ? undefined : String(params.includeSpamTrash),
     });
   }
 
