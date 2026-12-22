@@ -62,6 +62,13 @@ No issues found. Checked:
 - Compose: each recipient is checked as one address, at most 20, and every header value has line breaks removed, so no Bcc or other header can be injected; sent once with no retry; rate-limited with replies (10 a minute). Nothing is sent without the user's tap.
 - Folder reads are rate-limited (60 a minute) and Gmail rate limits pass through as 429.
 
+## Review, fixes to folders and compose, 22 December 2026
+
+Fixes from the code review of D61/D62; no new issues. Checked:
+- `GET /api/mailbox/thread` takes a new `box` value; it goes through the same folder allowlist (else 400) and only chooses whether drafts are shown.
+- The recipient splitter (commas inside quoted names) is one linear pattern over at most 4000 characters, and every address it returns is still checked one by one, so no header can be added.
+- The `evok:imported` page event only clears the in-memory thread cache and refetches the user's own threads; nothing is sent or changed.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

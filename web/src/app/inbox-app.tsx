@@ -116,7 +116,10 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
         return setView(ready(opened));
       }
       setView(ready(opened));
-      void importAll().catch((err) => console.warn("background import stopped", errorLabel(err)));
+      void importAll()
+        // Cards opened from the first screen hold previews only; this tells the inbox to refetch them.
+        .then(() => window.dispatchEvent(new Event("evok:imported")))
+        .catch((err) => console.warn("background import stopped", errorLabel(err)));
     } catch (err) {
       if (!navigator.onLine) {
         // Offline at startup: show cached cards if we have them.
