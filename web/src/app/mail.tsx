@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { useKeyboardInset } from "@/lib/keyboard";
 import type { ThreadMessage } from "@/server/threads";
+import { useSwipe } from "@/lib/swipe";
 import { MessageList } from "./email-view";
 
 /** Gmail's folders, read live (D61). Same ids as the server's MAILBOXES. */
@@ -277,35 +278,61 @@ export function FullEmail({
   messages,
   failed,
   onClose,
-  footer,
+  actions,
+  onSwipeRight,
+  onSwipeLeft,
   children,
 }: {
   subject: string | null;
   messages: ThreadMessage[] | null;
   failed: boolean;
   onClose: () => void;
-  footer?: React.ReactNode;
+  /** Buttons at the right of the top bar (Reply). */
+  actions?: React.ReactNode;
+  /** Swipe right / left anywhere on the email (D64): Done and Later in the inbox. */
+  onSwipeRight?: () => void;
+  onSwipeLeft?: () => void;
   children?: React.ReactNode;
 }) {
+  const swipe = useSwipe({ onRight: onSwipeRight, onLeft: onSwipeLeft });
+  const swipes = Boolean(onSwipeRight || onSwipeLeft);
+  const progress = Math.min(Math.abs(swipe.dx) / 110, 1);
   return (
-    <div role="dialog" aria-modal aria-label="Email" className="fixed inset-0 z-30 flex animate-rise flex-col bg-zinc-50 dark:bg-black">
-      <header className="pt-safe px-3 sm:px-6">
-        <div className="mx-auto mt-3 flex max-w-3xl items-center gap-3 rounded-full border border-zinc-200/80 bg-white/80 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75">
-          <button onClick={onClose} className="btn-ghost border-transparent px-3.5 py-1.5 dark:border-transparent" aria-label="Back">
+    <div role="dialog" aria-modal aria-label="Email" className="fixed inset-0 z-30 flex animate-rise flex-col overflow-hidden bg-zinc-50 dark:bg-black">
+      <header className="pt-safe border-b border-zinc-200/80 bg-white/90 px-2 backdrop-blur-xl sm:border-0 sm:bg-transparent sm:px-6 dark:border-zinc-800 dark:bg-zinc-950/90 sm:dark:bg-transparent">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:p-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
+          <button onClick={onClose} className="flex items-center gap-1.5 px-3 py-2 text-[15px] font-semibold" aria-label="Back">
             ← <span className="hidden sm:inline">Back</span> <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
           </button>
+          {actions && <div className="flex items-center gap-1">{actions}</div>}
         </div>
       </header>
-      <div className="flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto max-w-3xl px-4 pb-10 pt-5 sm:pt-8">
+      {swipes && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-24 z-10 flex justify-between px-6">
+          <span className="rounded-xl border-4 border-cherry px-3 py-0.5 text-3xl font-black uppercase text-cherry" style={{ opacity: swipe.dx > 0 ? progress : 0, transform: "rotate(-12deg)" }}>
+            Done
+          </span>
+          <span className="rounded-xl border-4 border-ink px-3 py-0.5 text-3xl font-black uppercase text-ink dark:border-white dark:text-white" style={{ opacity: swipe.dx < 0 ? progress : 0, transform: "rotate(12deg)" }}>
+            Later
+          </span>
+        </div>
+      )}
+      <div
+        className={`flex-1 overflow-y-auto overscroll-contain ${swipes ? "touch-pan-y" : ""}`}
+        style={swipes ? swipe.style : undefined}
+        onPointerDown={swipes ? (e) => e.isPrimary && swipe.input.down(e.clientX, e.clientY) : undefined}
+        onPointerMove={swipes ? (e) => swipe.input.move(e.clientX, e.clientY) : undefined}
+        onPointerUp={swipes ? () => swipe.input.up() : undefined}
+        onPointerCancel={swipes ? () => swipe.input.cancel() : undefined}
+      >
+        <div className="mx-auto max-w-3xl px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] pt-5 sm:pt-8">
           <h1 className="mb-4 text-[1.75rem] font-semibold leading-[1.1] tracking-[-0.04em] sm:text-[2.5rem]">{subject || "(no subject)"}</h1>
           {messages === null && !failed && <div className="-mx-4 h-64 animate-pulse bg-white sm:mx-0 sm:rounded-[1.75rem] dark:bg-zinc-950" />}
           {messages === null && failed && <p className="p-8 text-center text-zinc-500">Could not load this email. Check your connection.</p>}
-          {messages && <MessageList messages={messages} />}
+          {messages && <MessageList messages={messages} swipe={swipes ? swipe.input : undefined} />}
           {children}
         </div>
       </div>
-      {footer}
     </div>
   );
 }

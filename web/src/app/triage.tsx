@@ -24,6 +24,7 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FOLDERS, FolderMenu, FullEmail, Icon, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
+import { haptic, SWIPE_DISTANCE } from "@/lib/swipe";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -593,7 +594,7 @@ export function Triage({
                     onError={onError}
                   />
                 ) : (
-                  <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} onError={onError} />
+                  <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onError={onError} />
                 )}
               </>
             )
@@ -808,7 +809,7 @@ function Avatar({ name }: { name: string }) {
 
 // --- card stack -------------------------------------------------------------------
 
-const SWIPE_THRESHOLD = 110;
+const SWIPE_THRESHOLD = SWIPE_DISTANCE;
 /** Phones: the whole screen between the Evok bar and the tab bar (D62). */
 const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-8.75rem)] min-h-[26rem] sm:h-[40rem]";
 
@@ -839,8 +840,6 @@ function CardStack({
   onDone,
   onLater,
   onOpen,
-  onReply,
-  onUndo,
   onError,
 }: {
   items: FeedItem[];
@@ -849,9 +848,6 @@ function CardStack({
   onDone: (i: FeedItem) => void;
   onLater: (i: FeedItem) => void;
   onOpen: (i: FeedItem) => void;
-  onReply: (i: FeedItem) => void;
-  /** Null when there is nothing to undo. */
-  onUndo: (() => void) | null;
   onError: (e: unknown) => void;
 }) {
   const visible = items.slice(0, 3);
@@ -875,65 +871,9 @@ function CardStack({
               </div>
             ),
           )}
-        {/* Phones: swipe only, no buttons, like a dating app's profile (D63). Desktop keeps them. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 hidden items-center justify-center gap-5 sm:flex">
-          <RoundAction label="Undo" hint="Z" size="h-11 w-11" disabled={!onUndo} onClick={() => onUndo?.()} className="text-amber-500">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M9 14 4 9l5-5" />
-              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-            </svg>
-          </RoundAction>
-          <RoundAction label="Later" hint="←" size="h-[3.75rem] w-[3.75rem]" onClick={() => onLater(items[0])} className="text-ink dark:text-white">
-            <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-              <circle cx="12" cy="12" r="8.5" />
-              <path d="M12 7.5V12l3 2" />
-            </svg>
-          </RoundAction>
-          <RoundAction label="Done" hint="→" size="h-[3.75rem] w-[3.75rem]" onClick={() => onDone(items[0])} className="text-cherry">
-            <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="m5 12.5 4.5 4.5L19 7.5" />
-            </svg>
-          </RoundAction>
-          <RoundAction label="Reply" hint="R" size="h-11 w-11" onClick={() => onReply(items[0])} className="text-sky-500">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M10 8 5 13l5 5" />
-              <path d="M5 13h9a5 5 0 0 0 5-5V6" />
-            </svg>
-          </RoundAction>
-        </div>
       </div>
       <ShortcutLegend className="mt-6" />
     </div>
-  );
-}
-
-function RoundAction({
-  label,
-  hint,
-  size,
-  className,
-  onClick,
-  disabled = false,
-  children,
-}: {
-  label: string;
-  hint: string;
-  size: string;
-  className: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={`${label} (${hint})`}
-      className={`btn-round pointer-events-auto shadow-lg ring-1 ring-zinc-200/80 disabled:opacity-35 disabled:hover:scale-100 dark:ring-zinc-800 ${size} ${className}`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -1099,7 +1039,7 @@ function SwipeCard({
           </button>
 
           {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-6 pt-24 sm:pb-24">
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-6 pt-24">
             <RankBadges item={item} onDark />
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
@@ -1136,7 +1076,7 @@ function SwipeCard({
         </div>
 
         {/* The exact email, as sent */}
-        <div ref={emailTop} className="relative select-text bg-white pb-6 text-ink sm:pb-28 dark:bg-zinc-950 dark:text-zinc-100">
+        <div ref={emailTop} className="relative select-text bg-white pb-6 text-ink dark:bg-zinc-950 dark:text-zinc-100">
           <div className="px-4 sm:px-0">
             {thread ? (
               <MessageList messages={thread.messages} still />
@@ -1326,24 +1266,17 @@ function ThreadView({
       messages={thread?.messages ?? null}
       failed={failed}
       onClose={onClose}
-      footer={
-        <footer className="pb-safe-3 px-3 sm:px-6 sm:pb-4">
-          <div className="mx-auto mb-3 flex max-w-3xl gap-2 rounded-full border border-zinc-200/80 bg-white/85 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.25)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/80">
-            <button onClick={onReply} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
-              Reply <span className="kbd hidden sm:inline-flex">R</span>
-            </button>
-            {inInbox && (
-              <>
-                <button onClick={onLater} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
-                  Later <span className="kbd hidden sm:inline-flex">←</span>
-                </button>
-                <button onClick={onDone} className="btn-cherry h-12 flex-1">
-                  Done <span className="opacity-70">→</span>
-                </button>
-              </>
-            )}
-          </div>
-        </footer>
+      // Swipe the opened email like the card (D64): right Done, left Later. Reply sits in the top bar.
+      onSwipeRight={inInbox ? onDone : undefined}
+      onSwipeLeft={inInbox ? onLater : undefined}
+      actions={
+        <button onClick={onReply} aria-label="Reply" title="Reply (R)" className="flex items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold text-sky-600 hover:bg-zinc-100 dark:text-sky-400 dark:hover:bg-zinc-900">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M10 8 5 13l5 5" />
+            <path d="M5 13h9a5 5 0 0 0 5-5V6" />
+          </svg>
+          Reply
+        </button>
       }
     >
       {/* The exact email above, no summary (D61); only the priority fix stays, out of the way. */}
@@ -1377,14 +1310,6 @@ const PRIORITY_CHOICES = [
 
 // --- phone chrome -------------------------------------------------------------------
 
-/** A short vibration when a swipe lands, where the phone supports it (Android Chrome). */
-function haptic() {
-  try {
-    navigator.vibrate?.(12);
-  } catch {
-    // Not supported: ignore.
-  }
-}
 
 type Tab = "inbox" | "later" | "mail" | "search";
 
