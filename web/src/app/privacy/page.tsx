@@ -66,6 +66,10 @@ export default function PrivacyPage() {
         <li><strong>Usage counters:</strong> how many AI requests and seconds of audio you used each day, to enforce limits. These contain no email content.</li>
       </ul>
       <p>
+        When you open a Gmail folder in Evok (All Mail, Sent, Drafts and the others), Evok reads it from Gmail to show it to you and does not
+        store it. Emails you write in Evok are sent through Gmail only when you tap Send, and Evok does not keep a copy.
+      </p>
+      <p>
         On your device, Evok keeps a copy of your current cards and any actions waiting to sync, so it works offline. Signing out clears it.
       </p>
       <p>We do not use advertising or analytics trackers. The only cookie is the one that keeps you signed in.</p>

@@ -36,17 +36,18 @@ export function replyHeaders(original: GmailMessage, fallbackSubject: string | n
 }
 
 /** A new plain-text UTF-8 message (not a reply), base64url-encoded for messages.send. */
-export function buildMessage(from: string, to: string, subject: string, body: string): string {
-  return buildReply(from, { to, subject, inReplyTo: null, references: null }, body);
+export function buildMessage(from: string, to: string, subject: string, body: string, cc?: string): string {
+  return buildReply(from, { to, subject, inReplyTo: null, references: null }, body, cc);
 }
 
 /** A plain-text UTF-8 reply, base64url-encoded for Gmail's messages.send. */
-export function buildReply(from: string, h: ReplyHeaders, body: string): string {
+export function buildReply(from: string, h: ReplyHeaders, body: string, cc?: string): string {
   const to = clean(h.to);
   if (!parseAddress(to).email?.includes("@")) throw new Error("reply has no recipient");
   const lines = [
     `From: ${clean(from)}`,
     `To: ${to}`,
+    ...(cc && clean(cc) ? [`Cc: ${clean(cc)}`] : []),
     `Subject: ${encodeWord(clean(h.subject))}`,
     ...(h.inReplyTo ? [`In-Reply-To: ${h.inReplyTo}`] : []),
     ...(h.references ? [`References: ${h.references}`] : []),

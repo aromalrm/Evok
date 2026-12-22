@@ -135,7 +135,12 @@ export function fakeGoogle(
     }
     if (path === "/threads") {
       const older = (url.searchParams.get("q") ?? "").includes("older_than:");
-      const listed = older ? (opts.older ?? []) : [...threads, ...(opts.vanished ?? []).map((id) => ({ id }))];
+      let listed: GmailThread[] = older ? (opts.older ?? []) : [...threads, ...(opts.vanished ?? []).map((id) => ({ id }))];
+      // Folders (D61): labelIds keeps threads with that label; spam and trash only when asked for.
+      const label = url.searchParams.get("labelIds");
+      const has = (t: GmailThread, l: string) => (t.messages ?? []).some((m) => (m.labelIds ?? []).includes(l));
+      if (label) listed = listed.filter((t) => has(t, label));
+      if (url.searchParams.get("includeSpamTrash") === "false") listed = listed.filter((t) => !has(t, "SPAM") && !has(t, "TRASH"));
       const start = Number(url.searchParams.get("pageToken") ?? 0);
       const size = Math.min(pageSize, Number(url.searchParams.get("maxResults")) || pageSize);
       const slice = listed.slice(start, start + size);
