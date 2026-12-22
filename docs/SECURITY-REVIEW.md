@@ -69,6 +69,13 @@ Fixes from the code review of D61/D62; no new issues. Checked:
 - The recipient splitter (commas inside quoted names) is one linear pattern over at most 4000 characters, and every address it returns is still checked one by one, so no header can be added.
 - The `evok:imported` page event only clears the in-memory thread cache and refetches the user's own threads; nothing is sent or changed.
 
+## Review, swipe-only card and opened email (D63, D64), 22 December 2026
+
+No issues found. Checked:
+- The page adds pointer listeners to the email frame's document from outside; the frame still has no `allow-scripts`, so the email itself runs no code, and the listeners only read pointer positions.
+- In the card the frame is `pointer-events: none`, so links there can't be tapped by accident; they work in the opened email as before (new tab, sandboxed).
+- Swipes call the same Done and Later actions as before, with the same Undo; nothing new is sent to Gmail.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
