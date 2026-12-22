@@ -22,6 +22,8 @@ import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
+import { FOLDERS, FolderMenu, FullEmail, Icon, MailView, NewEmail, type FolderId } from "./mail";
+import { MessageList } from "./email-view";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -83,7 +85,10 @@ export function Triage({
   onDeleted: (googleRevoked: boolean) => void;
   onReauth: () => void;
 }) {
-  const [tab, setTab] = useState<"inbox" | "later" | "search">("inbox");
+  const [tab, setTab] = useState<Tab>("inbox");
+  const [folder, setFolder] = useState<FolderId>("all");
+  const [folderMenu, setFolderMenu] = useState(false);
+  const [composing, setComposing] = useState(false);
   /** M9: at the low-priority pile the stack becomes one list; this shows the cards instead. */
   const [reviewLow, setReviewLow] = useState(false);
   const [items, setItems] = useState<FeedItem[] | null>(null);
@@ -380,7 +385,7 @@ export function Triage({
         return;
       }
       if (e.key === "z" || e.key === "u") return void undo();
-      if (replyTo || tab !== "inbox") return;
+      if (replyTo || composing || tab !== "inbox") return;
       const current = openThread ?? top;
       if (!current) return;
       if (e.key === "ArrowRight" || e.key === "e") markDone(current);
@@ -392,7 +397,7 @@ export function Triage({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [top, openThread, replyTo, tab, markDone, snooze, undo]);
+  }, [top, openThread, replyTo, composing, tab, markDone, snooze, undo]);
 
   // Opens a thread from a search source or a notification: the feed's card if it is in the inbox.
   const openById = useCallback(
@@ -442,11 +447,11 @@ export function Triage({
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
     <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 dark:bg-black">
       <Glow />
-      <header className="pt-safe sticky top-0 z-20 px-3 sm:px-6">
-        <div className="mx-auto mt-3 flex w-full max-w-6xl items-center justify-between gap-4 rounded-full border border-zinc-200/80 bg-white/80 py-2 pl-5 pr-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75">
+      <header className="pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:bg-transparent sm:px-6 sm:backdrop-blur-none dark:bg-black/90 sm:dark:bg-transparent">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:py-2 sm:pl-5 sm:pr-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
           <Wordmark className="text-[1.45rem]" />
           <nav className="mx-auto hidden rounded-full bg-zinc-100 p-1 text-sm sm:flex dark:bg-zinc-900" aria-label="Views">
-            {(["inbox", "later", "search"] as const).map((t) => (
+            {(["inbox", "later", "mail", "search"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -467,13 +472,19 @@ export function Triage({
                   </>
                 ) : t === "later" ? (
                   "Later"
+                ) : t === "mail" ? (
+                  "Mail"
                 ) : (
-                  "Ask"
+                  "Search"
                 )}
               </button>
             ))}
           </nav>
           <div className="flex items-center gap-2 text-sm text-zinc-500">
+            <button onClick={() => setComposing(true)} className="btn-cherry hidden items-center gap-1.5 px-4 py-2 text-sm sm:inline-flex">
+              <Icon className="h-4 w-4"><path d="M12 5v14M5 12h14" /></Icon>
+              Compose
+            </button>
             {pendingCount > 0 && (
               <span title="Actions waiting to reach Gmail" className="hidden items-center gap-1.5 sm:flex">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cherry" />
@@ -513,7 +524,7 @@ export function Triage({
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-6 sm:px-6 sm:pb-12 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-3 pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-1 sm:px-6 sm:pb-12 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           {tab === "inbox" && items && items.length > 0 && (
             <div className="sticky top-28 animate-rise rounded-[2rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
@@ -538,7 +549,7 @@ export function Triage({
               <InboxClear cleared={cleared} />
             ) : (
               <>
-                <div className="mb-5 flex items-center justify-between">
+                <div className="mb-5 hidden items-center justify-between sm:flex">
                   <p className="text-sm text-zinc-500">
                     <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
                     {lowCount > 0 && <span className="text-zinc-400"> · {lowCount} low priority</span>}
@@ -563,12 +574,14 @@ export function Triage({
                     onError={onError}
                   />
                 ) : (
-                  <CardStack items={items} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} />
+                  <CardStack items={items} cache={threadCache} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUndo={toast ? undo : null} onError={onError} />
                 )}
               </>
             )
           ) : tab === "later" ? (
             <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
+          ) : tab === "mail" ? (
+            <MailView folder={folder} accounts={me.accounts ?? []} onPickFolder={() => setFolderMenu(true)} onAuthError={onError} />
           ) : (
             <SearchView onOpen={(src) => openById(src.threadId, src)} onAuthError={onError} />
           )}
@@ -597,7 +610,39 @@ export function Triage({
         </aside>
       </div>
 
-      <TabBar tab={tab} onTab={setTab} inboxCount={items?.length ?? null} more={!!cursor} laterCount={later?.length ?? 0} />
+      <TabBar
+        tab={tab}
+        onTab={(t) => {
+          // Mail again opens the folder list, like a mail app's mailbox switcher.
+          if (t === "mail" && tab === "mail") setFolderMenu(true);
+          setTab(t);
+        }}
+        onCompose={() => setComposing(true)}
+        inboxCount={items?.length ?? null}
+        more={!!cursor}
+        laterCount={later?.length ?? 0}
+      />
+      {folderMenu && (
+        <FolderMenu
+          current={folder}
+          onClose={() => setFolderMenu(false)}
+          onPick={(f) => {
+            setFolder(f);
+            setTab("mail");
+            setFolderMenu(false);
+          }}
+        />
+      )}
+      {composing && (
+        <NewEmail
+          accounts={me.accounts ?? []}
+          onClose={() => setComposing(false)}
+          onSent={(to) => {
+            setComposing(false);
+            setToastMessage(to ? `Sent to ${to}` : "Sent");
+          }}
+        />
+      )}
 
       {openThread && (
         <ThreadView
@@ -745,7 +790,8 @@ function Avatar({ name }: { name: string }) {
 // --- card stack -------------------------------------------------------------------
 
 const SWIPE_THRESHOLD = 110;
-const CARD_HEIGHT = "h-[clamp(19rem,calc(100dvh-22rem),36rem)] sm:h-[30rem]";
+/** Phones: the whole screen between the Evok bar and the tab bar (D62). */
+const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-8.75rem)] min-h-[26rem] sm:h-[40rem]";
 
 /** Up to two initials: "Priya Natarajan" → "PN", "stripe" → "S". */
 function initials(name: string): string {
@@ -769,19 +815,23 @@ function coverOf(item: FeedItem): string {
 
 function CardStack({
   items,
+  cache,
   onDone,
   onLater,
   onOpen,
   onReply,
   onUndo,
+  onError,
 }: {
   items: FeedItem[];
+  cache: Map<string, ThreadDetail>;
   onDone: (i: FeedItem) => void;
   onLater: (i: FeedItem) => void;
   onOpen: (i: FeedItem) => void;
   onReply: (i: FeedItem) => void;
   /** Null when there is nothing to undo. */
   onUndo: (() => void) | null;
+  onError: (e: unknown) => void;
 }) {
   const visible = items.slice(0, 3);
   return (
@@ -792,43 +842,44 @@ function CardStack({
           .reverse()
           .map(({ item, depth }) =>
             depth === 0 ? (
-              <SwipeCard key={item.id} item={item} onDone={onDone} onLater={onLater} onOpen={onOpen} />
+              <SwipeCard key={item.id} item={item} cache={cache} onDone={onDone} onLater={onLater} onOpen={onOpen} onError={onError} />
             ) : (
               <div
                 key={item.id}
                 aria-hidden
                 className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card transition-[transform,opacity] duration-300"
-                style={{ backgroundImage: coverOf(item), transform: `translateY(${depth * 12}px) scale(${1 - depth * 0.045})`, opacity: 1 - depth * 0.3 }}
+                style={{ backgroundImage: coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
               >
                 <div className="absolute inset-0 bg-black/25" />
               </div>
             ),
           )}
-      </div>
-      <div className="mt-7 flex w-full items-center justify-center gap-4 sm:mt-9 sm:gap-5">
-        <RoundAction label="Undo" hint="Z" size="h-12 w-12" disabled={!onUndo} onClick={() => onUndo?.()} className="text-amber-500">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M9 14 4 9l5-5" />
-            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-          </svg>
-        </RoundAction>
-        <RoundAction label="Later" hint="←" size="h-[4.25rem] w-[4.25rem]" onClick={() => onLater(items[0])} className="text-ink dark:text-white">
-          <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-            <circle cx="12" cy="12" r="8.5" />
-            <path d="M12 7.5V12l3 2" />
-          </svg>
-        </RoundAction>
-        <RoundAction label="Done" hint="→" size="h-[4.25rem] w-[4.25rem]" onClick={() => onDone(items[0])} className="text-cherry">
-          <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m5 12.5 4.5 4.5L19 7.5" />
-          </svg>
-        </RoundAction>
-        <RoundAction label="Reply" hint="R" size="h-12 w-12" onClick={() => onReply(items[0])} className="text-sky-500">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M10 8 5 13l5 5" />
-            <path d="M5 13h9a5 5 0 0 0 5-5V6" />
-          </svg>
-        </RoundAction>
+        {/* The actions float over the card, so the card can fill the screen (D62). */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex items-center justify-center gap-4 sm:gap-5">
+          <RoundAction label="Undo" hint="Z" size="h-11 w-11" disabled={!onUndo} onClick={() => onUndo?.()} className="text-amber-500">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M9 14 4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
+          </RoundAction>
+          <RoundAction label="Later" hint="←" size="h-[3.75rem] w-[3.75rem]" onClick={() => onLater(items[0])} className="text-ink dark:text-white">
+            <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+          </RoundAction>
+          <RoundAction label="Done" hint="→" size="h-[3.75rem] w-[3.75rem]" onClick={() => onDone(items[0])} className="text-cherry">
+            <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="m5 12.5 4.5 4.5L19 7.5" />
+            </svg>
+          </RoundAction>
+          <RoundAction label="Reply" hint="R" size="h-11 w-11" onClick={() => onReply(items[0])} className="text-sky-500">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M10 8 5 13l5 5" />
+              <path d="M5 13h9a5 5 0 0 0 5-5V6" />
+            </svg>
+          </RoundAction>
+        </div>
       </div>
       <ShortcutLegend className="mt-6" />
     </div>
@@ -858,7 +909,7 @@ function RoundAction({
       disabled={disabled}
       aria-label={label}
       title={`${label} (${hint})`}
-      className={`btn-round ring-1 ring-zinc-200/80 disabled:opacity-35 disabled:hover:scale-100 dark:ring-zinc-800 ${size} ${className}`}
+      className={`btn-round pointer-events-auto shadow-lg ring-1 ring-zinc-200/80 disabled:opacity-35 disabled:hover:scale-100 dark:ring-zinc-800 ${size} ${className}`}
     >
       {children}
     </button>
@@ -867,31 +918,69 @@ function RoundAction({
 
 function SwipeCard({
   item,
+  cache,
   onDone,
   onLater,
   onOpen,
+  onError,
 }: {
   item: FeedItem;
+  cache: Map<string, ThreadDetail>;
   onDone: (i: FeedItem) => void;
   onLater: (i: FeedItem) => void;
   onOpen: (i: FeedItem) => void;
+  onError: (e: unknown) => void;
 }) {
   const [dx, setDx] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const start = useRef<{ x: number; y: number } | null>(null);
   const moved = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const emailTop = useRef<HTMLDivElement>(null);
+
+  // The full email, below the cover: scroll down inside the card to read it (D62).
+  const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (thread) return;
+    let cancelled = false;
+    api<ThreadDetail>(`/api/threads/${item.id}`)
+      .then((t) => {
+        cache.set(item.id, t);
+        if (!cancelled) setThread(t);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) onError(err);
+        else setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item.id, cache, thread, onError]);
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     start.current = { x: e.clientX, y: e.clientY };
     moved.current = false;
-    setDragging(true);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (!start.current) return;
     const d = e.clientX - start.current.x;
-    if (Math.abs(d) > 6) moved.current = true;
+    const v = e.clientY - start.current.y;
+    if (!dragging) {
+      // Mostly vertical: let the card scroll. Mostly sideways: it's a swipe.
+      if (Math.abs(v) > 8 && Math.abs(v) > Math.abs(d)) {
+        start.current = null;
+        return;
+      }
+      if (Math.abs(d) < 8) return;
+      setDragging(true);
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    }
+    moved.current = true;
     setDx(d);
   };
   const onPointerUp = () => {
@@ -906,18 +995,18 @@ function SwipeCard({
       return;
     }
     if (dx < -SWIPE_THRESHOLD) onLater(item);
-    else if (!moved.current) onOpen(item);
     setDx(0);
   };
+
+  const readEmail = () => emailTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const progress = Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 1);
   const name = senderName(item);
   const segments = Math.min(Math.max(item.messageCount, 1), 8);
   return (
     <article
-      role="button"
       tabIndex={0}
-      aria-label={`${name}: ${item.subject ?? "no subject"}. Swipe right for done, left for later.`}
+      aria-label={`${name}: ${item.subject ?? "no subject"}. Scroll down to read the full email. Swipe right for done, left for later.`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -926,84 +1015,109 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className="absolute inset-0 flex animate-rise cursor-grab touch-pan-y select-none flex-col overflow-hidden rounded-[1.75rem] text-white shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 active:cursor-grabbing dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-white/10"
+      className="absolute inset-0 animate-rise touch-pan-y select-none overflow-hidden rounded-[1.75rem] bg-white text-white shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 dark:bg-zinc-950 dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-white/10"
       style={{
-        backgroundImage: coverOf(item),
         transform: `translateX(${dx}px) rotate(${dx / 24}deg)`,
         transition: dragging && !leaving ? "none" : "transform 200ms cubic-bezier(0.2,0.8,0.2,1)",
       }}
     >
-      {/* Soft light and texture, like a photo */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
-      <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] text-white/[0.06]">
-        {initials(name)}
-      </div>
-
-      {/* Swipe tint and stamps */}
-      <div aria-hidden className={`pointer-events-none absolute inset-0 ${dx >= 0 ? "bg-cherry" : "bg-white"}`} style={{ opacity: progress * (dx >= 0 ? 0.28 : 0.12) }} />
+      {/* Swipe tint and stamps stay put while the card scrolls */}
+      <div aria-hidden className={`pointer-events-none absolute inset-0 z-10 ${dx >= 0 ? "bg-cherry" : "bg-white"}`} style={{ opacity: progress * (dx >= 0 ? 0.28 : 0.12) }} />
       <div
         aria-hidden
-        className="pointer-events-none absolute left-6 top-24 z-10 rounded-xl border-[5px] border-white bg-cherry/20 px-3 py-0.5 text-4xl font-black uppercase tracking-[-0.03em] text-white"
+        className="pointer-events-none absolute left-6 top-24 z-20 rounded-xl border-[5px] border-white bg-cherry/20 px-3 py-0.5 text-4xl font-black uppercase tracking-[-0.03em] text-white"
         style={{ opacity: dx > 0 ? progress : 0, transform: `rotate(-16deg) scale(${0.85 + progress * 0.15})` }}
       >
         Done
       </div>
       <div
         aria-hidden
-        className="pointer-events-none absolute right-6 top-24 z-10 rounded-xl border-[5px] border-white bg-black/20 px-3 py-0.5 text-4xl font-black uppercase tracking-[-0.03em] text-white"
+        className="pointer-events-none absolute right-6 top-24 z-20 rounded-xl border-[5px] border-white bg-black/20 px-3 py-0.5 text-4xl font-black uppercase tracking-[-0.03em] text-white"
         style={{ opacity: dx < 0 ? progress : 0, transform: `rotate(16deg) scale(${0.85 + progress * 0.15})` }}
       >
         Later
       </div>
 
-      {/* One bar per message in the thread, newest lit */}
-      <div aria-hidden className="relative flex gap-1 px-3 pt-3">
-        {Array.from({ length: segments }, (_, i) => (
-          <span key={i} className={`h-1 flex-1 rounded-full ${i === segments - 1 ? "bg-white" : "bg-white/35"}`} />
-        ))}
-      </div>
-      <div className="relative flex items-center justify-between px-5 pt-3 text-sm font-semibold text-white/85">
-        <span className="flex items-center gap-2">
-          {item.unread && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-cherry">New</span>}
-          {item.messageCount > 1 && <span>{item.messageCount} messages</span>}
-        </span>
-        <span>{formatDate(item.lastMessageAt)}</span>
-      </div>
-
-      {/* The sender, as the card's portrait */}
-      <div className="relative flex flex-1 items-start justify-center pt-[8%]">
-        <span
-          aria-hidden
-          className="grid h-28 w-28 place-items-center rounded-full bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] ring-white/20 backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl"
-        >
-          {initials(name)}
-        </span>
-      </div>
-
-      {/* Name, subject and summary on a dark fade, like a profile */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-5 pt-24">
-        <RankBadges item={item} onDark />
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
-            <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
+      <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full overflow-y-auto overscroll-contain [scrollbar-width:none]">
+        {/* The cover: sender, subject and Evok's summary, like a profile photo */}
+        <div className="relative flex h-full min-h-[22rem] flex-col" style={{ backgroundImage: coverOf(item) }}>
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
+          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] text-white/[0.06]">
+            {initials(name)}
           </div>
-          <button
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen(item);
-            }}
-            aria-label="Open email"
-            title="Open (↵)"
-            className="mb-1 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink shadow-lg transition-transform hover:scale-105 active:scale-95"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 19V5M6 11l6-6 6 6" />
-            </svg>
+
+          {/* One bar per message in the thread, newest lit */}
+          <div aria-hidden className="relative flex gap-1 px-3 pt-3">
+            {Array.from({ length: segments }, (_, i) => (
+              <span key={i} className={`h-1 flex-1 rounded-full ${i === segments - 1 ? "bg-white" : "bg-white/35"}`} />
+            ))}
+          </div>
+          <div className="relative flex items-center justify-between px-5 pt-3 text-sm font-semibold text-white/85">
+            <span className="flex items-center gap-2">
+              {item.unread && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-cherry">New</span>}
+              {item.messageCount > 1 && <span>{item.messageCount} messages</span>}
+            </span>
+            <span>{formatDate(item.lastMessageAt)}</span>
+          </div>
+
+          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className="relative flex flex-1 items-start justify-center pt-[8%]">
+            <span
+              aria-hidden
+              className="grid h-28 w-28 place-items-center rounded-full bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] ring-white/20 backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl"
+            >
+              {initials(name)}
+            </span>
           </button>
+
+          {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-24 pt-24">
+            <RankBadges item={item} onDark />
+            <div className="mt-3 flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
+                <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
+              </div>
+              <button
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpen(item);
+                }}
+                aria-label="Open email"
+                title="Open (↵)"
+                className="mb-1 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink shadow-lg transition-transform hover:scale-105 active:scale-95"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M4 20 20 4M9 4h11v11" />
+                </svg>
+              </button>
+            </div>
+            <p className="mt-2 line-clamp-3 text-[15px] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
+            <button
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={readEmail}
+              className={`mt-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white/70 transition-opacity ${scrolled ? "opacity-0" : "opacity-100"}`}
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 animate-bounce" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+              Scroll for the full email
+            </button>
+          </div>
         </div>
-        <p className="mt-2 line-clamp-3 text-[15px] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
+
+        {/* The exact email, as sent */}
+        <div ref={emailTop} className="relative bg-white pb-28 text-ink dark:bg-zinc-950 dark:text-zinc-100">
+          <div className="px-4 sm:px-0">
+            {thread ? (
+              <MessageList messages={thread.messages} />
+            ) : failed ? (
+              <p className="px-4 py-10 text-center text-sm text-zinc-500">Couldn&apos;t load the full email. Check your connection.</p>
+            ) : (
+              <div className="mx-4 h-40 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />
+            )}
+          </div>
+        </div>
       </div>
     </article>
   );
@@ -1178,87 +1292,51 @@ function ThreadView({
   }, [item.id, cache, onError]);
 
   return (
-    <div role="dialog" aria-modal aria-label="Thread" className="fixed inset-0 z-30 flex animate-rise flex-col bg-zinc-50 dark:bg-black">
-      <header className="pt-safe px-3 sm:px-6">
-        <div className="mx-auto mt-3 flex max-w-3xl items-center gap-3 rounded-full border border-zinc-200/80 bg-white/80 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75">
-          <button onClick={onClose} className="btn-ghost border-transparent px-3.5 py-1.5 dark:border-transparent" aria-label="Back">
-            ← <span className="hidden sm:inline">Back</span> <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
-          </button>
-        </div>
-      </header>
-      <div className="flex-1 overscroll-contain overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-4 px-4 pb-10 pt-6 sm:pt-8">
-          <h1 className="text-[2rem] font-semibold leading-[1.06] tracking-[-0.045em] sm:text-[2.75rem]">{thread?.subject ?? item.subject ?? "(no subject)"}</h1>
-          <section className="rounded-[2rem] bg-ink p-6 text-white [background-image:radial-gradient(90%_80%_at_100%_0%,rgb(210_4_45/0.35),transparent_60%)] dark:bg-zinc-900">
-            <span className="eyebrow mb-2 flex items-center gap-1.5 text-zinc-400">
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cherry" />
-              Evok summary
-            </span>
-            {item.rank?.summary ? <p className="text-[15px] leading-relaxed">{item.rank.summary}</p> : <p className="text-[15px] text-zinc-400">No summary yet.</p>}
-            <RankBadges item={item} onDark />
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4 text-sm" role="group" aria-label="Correct priority">
-              <span className="text-zinc-400">Wrong call? Set priority:</span>
-              {PRIORITY_CHOICES.map((c) => {
-                const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
-                return (
-                  <button
-                    key={c.label}
-                    onClick={() => onRank(active ? null : c.score)}
-                    aria-pressed={Boolean(active)}
-                    className={`rounded-full border px-3 py-1 transition ${
-                      active ? "border-cherry bg-cherry text-white" : "border-white/20 text-paper hover:border-white/50"
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-          {!thread && !failed && <div className="panel h-48 animate-pulse" />}
-          {!thread && failed && <p className="p-8 text-center text-zinc-500">Could not load this conversation. Check your connection.</p>}
-          {thread?.messages.map((m) => (
-            <section key={m.id} className="panel p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex min-w-0 items-center gap-3">
-                <Avatar name={m.isSentByUser ? "You" : m.from.name ?? m.from.email ?? "?"} />
-                <span className="truncate font-medium">
-                  {m.isSentByUser ? "You" : m.from.name ?? m.from.email}
-                  {m.from.name && !m.isSentByUser && <span className="ml-1.5 text-sm font-normal text-zinc-500">{m.from.email}</span>}
-                </span>
-                </span>
-                <span className="shrink-0 text-xs text-zinc-500">{new Date(m.sentAt).toLocaleString()}</span>
-              </div>
-              {m.to && <p className="mt-0.5 truncate text-xs text-zinc-500">To: {m.to}</p>}
-              <div className="mt-3">
-                {m.html ? (
-                  <EmailHtml html={m.html} />
-                ) : (
-                  <p className="whitespace-pre-wrap break-words text-sm">{m.text ?? "(empty message)"}</p>
-                )}
-              </div>
-            </section>
-          ))}
-        </div>
+    <FullEmail
+      subject={thread?.subject ?? item.subject}
+      messages={thread?.messages ?? null}
+      failed={failed}
+      onClose={onClose}
+      footer={
+        <footer className="pb-safe-3 px-3 sm:px-6 sm:pb-4">
+          <div className="mx-auto mb-3 flex max-w-3xl gap-2 rounded-full border border-zinc-200/80 bg-white/85 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.25)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/80">
+            <button onClick={onReply} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
+              Reply <span className="kbd hidden sm:inline-flex">R</span>
+            </button>
+            {inInbox && (
+              <>
+                <button onClick={onLater} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
+                  Later <span className="kbd hidden sm:inline-flex">←</span>
+                </button>
+                <button onClick={onDone} className="btn-cherry h-12 flex-1">
+                  Done <span className="opacity-70">→</span>
+                </button>
+              </>
+            )}
+          </div>
+        </footer>
+      }
+    >
+      {/* The exact email above, no summary (D61); only the priority fix stays, out of the way. */}
+      <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Correct priority">
+        <span className="text-zinc-500">Wrong priority?</span>
+        {PRIORITY_CHOICES.map((c) => {
+          const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
+          return (
+            <button
+              key={c.label}
+              onClick={() => onRank(active ? null : c.score)}
+              aria-pressed={Boolean(active)}
+              className={`rounded-full border px-3 py-1 transition ${
+                active ? "border-cherry bg-cherry text-white" : "border-zinc-300 text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-400"
+              }`}
+            >
+              {c.label}
+            </button>
+          );
+        })}
       </div>
-      <footer className="pb-safe-3 px-3 sm:px-6 sm:pb-4">
-        <div className="mx-auto mb-3 flex max-w-3xl gap-2 rounded-full border border-zinc-200/80 bg-white/85 p-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.25)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/80">
-          <button onClick={onReply} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
-            Reply <span className="kbd hidden sm:inline-flex">R</span>
-          </button>
-          {inInbox && (
-            <>
-              <button onClick={onLater} className="btn-ghost h-12 flex-1 border-transparent bg-zinc-100 dark:border-transparent dark:bg-zinc-900">
-                Later <span className="kbd hidden sm:inline-flex">←</span>
-              </button>
-              <button onClick={onDone} className="btn-cherry h-12 flex-1">
-                Done <span className="opacity-70">→</span>
-              </button>
-            </>
-          )}
-        </div>
-      </footer>
-    </div>
+    </FullEmail>
   );
 }
 
@@ -1267,48 +1345,6 @@ const PRIORITY_CHOICES = [
   { label: "Normal", score: 50 },
   { label: "Low", score: 15 },
 ] as const;
-
-/**
- * Renders sanitised email HTML in a sandboxed frame: no scripts (no allow-scripts),
- * and a CSP that blocks remote images and fonts until the user asks for them.
- */
-function EmailHtml({ html }: { html: string }) {
-  const [showImages, setShowImages] = useState(false);
-  const [height, setHeight] = useState(200);
-  const frame = useRef<HTMLIFrameElement>(null);
-  const hasRemoteImages = /<img[^>]+src=["']?https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html);
-
-  const imgSrc = showImages ? "data: cid: https: http:" : "data: cid:";
-  const doc = `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:">
-<base target="_blank">
-<style>body{margin:0;padding:12px 14px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style>
-</head><body>${html}</body></html>`;
-
-  const measure = () => {
-    const body = frame.current?.contentDocument?.body;
-    if (body) setHeight(Math.min(Math.max(body.scrollHeight + 8, 60), 20000));
-  };
-
-  return (
-    <div>
-      {hasRemoteImages && !showImages && (
-        <button onClick={() => setShowImages(true)} className="mb-2 rounded-lg bg-zinc-100 px-3 py-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-          Remote images blocked · Show images
-        </button>
-      )}
-      <iframe
-        ref={frame}
-        title="Email content"
-        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        srcDoc={doc}
-        onLoad={measure}
-        className="w-full rounded-2xl bg-white"
-        style={{ height }}
-      />
-    </div>
-  );
-}
 
 // --- phone chrome -------------------------------------------------------------------
 
@@ -1321,18 +1357,20 @@ function haptic() {
   }
 }
 
-type Tab = "inbox" | "later" | "search";
+type Tab = "inbox" | "later" | "mail" | "search";
 
 /** Native-style bottom tab bar on phones; desktop keeps the segmented tabs in the header. */
 function TabBar({
   tab,
   onTab,
+  onCompose,
   inboxCount,
   more,
   laterCount,
 }: {
   tab: Tab;
   onTab: (t: Tab) => void;
+  onCompose: () => void;
   inboxCount: number | null;
   more: boolean;
   laterCount: number;
@@ -1356,8 +1394,13 @@ function TabBar({
       ),
     },
     {
+      id: "mail",
+      label: "Mail",
+      icon: FOLDERS[0].icon,
+    },
+    {
       id: "search",
-      label: "Ask",
+      label: "Search",
       icon: (
         <>
           <circle cx="11" cy="11" r="6.5" />
@@ -1366,37 +1409,35 @@ function TabBar({
       ),
     },
   ];
-  return (
-    <nav
-      aria-label="Views"
-      className="pb-safe-3 fixed inset-x-0 bottom-0 z-20 px-4 sm:hidden"
+  const item = (key: string, label: string, icon: React.ReactNode, active: boolean, onClick: () => void, badge?: string) => (
+    <button
+      key={key}
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      aria-label={label === "New" ? "New email" : undefined}
+      className={`flex flex-col items-center justify-center gap-1 text-[11px] transition-colors ${
+        active ? "font-bold text-ink dark:text-white" : "font-medium text-zinc-400 active:text-ink dark:text-zinc-500 dark:active:text-white"
+      }`}
     >
-      <div className="mx-auto grid h-16 max-w-sm grid-cols-3 gap-1 rounded-full border border-zinc-200/80 bg-white/85 p-1.5 shadow-[0_12px_40px_-12px_rgb(10_10_11/0.3)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/85">
-        {tabs.map((t) => {
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => onTab(t.id)}
-              aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold transition-colors ${
-                active ? "bg-ink text-white dark:bg-white dark:text-ink" : "text-zinc-500 active:text-ink dark:active:text-white"
-              }`}
-            >
-              <span className="relative">
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={active ? 2.4 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  {t.icon}
-                </svg>
-                {t.badge && (
-                  <span className="absolute -right-3 -top-1.5 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center font-mono text-[10px] leading-[1.15rem] text-white tabular-nums">
-                    {t.badge}
-                  </span>
-                )}
-              </span>
-              {t.label}
-            </button>
-          );
-        })}
+      <span className="relative">
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={active ? 2.3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {icon}
+        </svg>
+        {badge && (
+          <span className="absolute -right-3 -top-1.5 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center font-mono text-[10px] font-bold leading-[1.15rem] text-white tabular-nums">
+            {badge}
+          </span>
+        )}
+      </span>
+      {label}
+    </button>
+  );
+  // Flat, like a native app's tab bar (D62): icon over label, the current tab in bold ink.
+  return (
+    <nav aria-label="Views" className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/80 bg-white/95 backdrop-blur-xl sm:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
+      <div className="mx-auto grid h-16 max-w-md grid-cols-5">
+        {tabs.map((t) => item(t.id, t.label, t.icon, tab === t.id, () => onTab(t.id), t.badge))}
+        {item("new", "New", <path d="M5 19h4L19.5 8.5a2.1 2.1 0 0 0-3-3L6 16zM14.5 7.5l3 3" />, false, onCompose)}
       </div>
     </nav>
   );
