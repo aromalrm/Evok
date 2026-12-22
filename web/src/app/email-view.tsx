@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { SwipeInput } from "@/lib/swipe";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { swipePoint, usePageZoomed, type SwipeInput } from "@/lib/swipe";
 import type { ThreadMessage } from "@/server/threads";
 
 /**
@@ -10,7 +10,8 @@ import type { ThreadMessage } from "@/server/threads";
  */
 /** `still`: inside a swipe card, the email frame lets touches through, so a swipe or scroll works anywhere. */
 /** `swipe`: drags inside an HTML email are passed up, so the opened email can be swiped anywhere (D64). */
-export function MessageList({ messages, still = false, swipe }: { messages: ThreadMessage[]; still?: boolean; swipe?: SwipeInput }) {
+// Memoised: the opened email re-renders on every swipe move, and an HTML email is costly to rebuild.
+export const MessageList = memo(function MessageList({ messages, still = false, swipe }: { messages: ThreadMessage[]; still?: boolean; swipe?: SwipeInput }) {
   return (
     <div className={still ? "" : "space-y-3"}>
       {messages.map((m) => (
@@ -18,7 +19,7 @@ export function MessageList({ messages, still = false, swipe }: { messages: Thre
       ))}
     </div>
   );
-}
+});
 
 function MessageBlock({ m, still, swipe }: { m: ThreadMessage; still: boolean; swipe?: SwipeInput }) {
   const name = m.isSentByUser ? "You" : (m.from.name ?? m.from.email ?? "Unknown sender");
@@ -68,16 +69,17 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
   useEffect(() => {
     swipeRef.current = swipe;
   }, [swipe]);
+  const zoomed = usePageZoomed();
   const canSwipe = Boolean(swipe);
-  const hasRemoteImages = /<img[^>]+src=["']?https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html);
+  const hasRemoteImages = useMemo(() => /<img[^>]+src=["']?https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html), [html]);
 
   const imgSrc = showImages ? "data: cid: https: http:" : "data: cid:";
-  const doc = `<!doctype html><html><head><meta charset="utf-8">
+  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:">
 <base target="_blank">
 <style>html,body{margin:0}body{padding:4px 16px 20px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;background:#fff;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#d2042d}${still ? "html,body{overflow:hidden}" : ""}${canSwipe ? "html{touch-action:pan-y pinch-zoom}" : ""}</style>
-</head><body>${html}</body></html>`;
+</head><body>${html}</body></html>`, [html, imgSrc, still, canSwipe]);
 
   useEffect(() => {
     const el = frame.current;
@@ -89,19 +91,18 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
       d.body.style.zoom = "";
       const wide = d.documentElement.scrollWidth;
       const room = el.clientWidth;
-      if (wide > room + 2) d.body.style.zoom = String(Math.max(0.3, room / wide));
+      // Always shrink to the width (sideways is for swiping, never panning); pinch to zoom in.
+      if (wide > room + 2) d.body.style.zoom = String(Math.max(0.1, room / wide));
       setHeight(Math.min(Math.max(d.documentElement.scrollHeight, 60), 40000));
     };
     // Pointer events inside the frame don't reach the page; pass drags up in page coordinates.
-    const at = (e: PointerEvent): [number, number] => {
-      const r = el.getBoundingClientRect();
-      return [e.clientX + r.left, e.clientY + r.top];
-    };
-    const down = (e: PointerEvent) => swipeRef.current?.down(...at(e));
+    // The frame's own box moves with the page as it slides, which is what keeps dx right.
+    const page = (e: PointerEvent) => swipePoint(e, el.getBoundingClientRect());
+    const down = (e: PointerEvent) => swipeRef.current?.down(page(e));
     const move = (e: PointerEvent) => {
-      if (swipeRef.current?.move(...at(e))) e.preventDefault();
+      if (swipeRef.current?.move(page(e))) e.preventDefault();
     };
-    const up = () => swipeRef.current?.up();
+    const up = (e: PointerEvent) => swipeRef.current?.up(page(e));
     const cancel = () => swipeRef.current?.cancel();
     let listening: Document | null = null;
     const unlisten = () => {
@@ -138,10 +139,17 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
       observer?.disconnect();
       unlisten();
     };
-  }, [doc]);
+  }, [doc, still, canSwipe]);
+
+  // Pinch-zoomed in, the email must pan sideways too; at normal size, sideways is for swiping.
+  useEffect(() => {
+    const root = frame.current?.contentDocument?.documentElement;
+    if (root && canSwipe) root.style.setProperty("touch-action", zoomed ? "auto" : "");
+  }, [zoomed, canSwipe]);
 
   return (
-    <div>
+    // data-email-frame: on the inbox card the frame takes no pointer, so a mouse drag here swipes.
+    <div data-email-frame="">
       {hasRemoteImages && !showImages && (
         <button onClick={() => setShowImages(true)} className="mx-4 mb-2 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 sm:mx-6 dark:bg-zinc-800 dark:text-zinc-300">
           Images blocked for privacy · Show images

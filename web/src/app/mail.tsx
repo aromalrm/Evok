@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { useKeyboardInset } from "@/lib/keyboard";
 import type { ThreadMessage } from "@/server/threads";
-import { useSwipe } from "@/lib/swipe";
+import { swipePoint, usePageZoomed, useSwipe, type SwipeAction } from "@/lib/swipe";
 import { MessageList } from "./email-view";
 
 /** Gmail's folders, read live (D61). Same ids as the server's MAILBOXES. */
@@ -290,11 +290,13 @@ export function FullEmail({
   /** Buttons at the right of the top bar (Reply). */
   actions?: React.ReactNode;
   /** Swipe right / left anywhere on the email (D64): Done and Later in the inbox. */
-  onSwipeRight?: () => void;
-  onSwipeLeft?: () => void;
+  onSwipeRight?: SwipeAction;
+  onSwipeLeft?: SwipeAction;
   children?: React.ReactNode;
 }) {
   const swipe = useSwipe({ onRight: onSwipeRight, onLeft: onSwipeLeft });
+  // Pinch-zoomed in: sideways drags pan the page (swipes are off until zoomed back out).
+  const zoomed = usePageZoomed();
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
   const progress = Math.min(Math.abs(swipe.dx) / 110, 1);
   return (
@@ -318,11 +320,11 @@ export function FullEmail({
         </div>
       )}
       <div
-        className={`flex-1 overflow-y-auto overscroll-contain ${swipes ? "touch-pan-y" : ""}`}
+        className={`flex-1 overflow-y-auto overscroll-contain ${swipes && !zoomed ? "touch-pan-y touch-pinch-zoom" : ""}`}
         style={swipes ? swipe.style : undefined}
-        onPointerDown={swipes ? (e) => e.isPrimary && swipe.input.down(e.clientX, e.clientY) : undefined}
-        onPointerMove={swipes ? (e) => swipe.input.move(e.clientX, e.clientY) : undefined}
-        onPointerUp={swipes ? () => swipe.input.up() : undefined}
+        onPointerDown={swipes ? (e) => swipe.input.down(swipePoint(e)) : undefined}
+        onPointerMove={swipes ? (e) => swipe.input.move(swipePoint(e)) : undefined}
+        onPointerUp={swipes ? (e) => swipe.input.up(swipePoint(e)) : undefined}
         onPointerCancel={swipes ? () => swipe.input.cancel() : undefined}
       >
         <div className="mx-auto max-w-3xl px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] pt-5 sm:pt-8">

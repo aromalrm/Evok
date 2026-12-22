@@ -24,7 +24,7 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FolderMenu, FullEmail, Icon, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { haptic, SWIPE_DISTANCE } from "@/lib/swipe";
+import { flickTracker, haptic, SWIPE_DISTANCE, swipeDirection, zoomedIn } from "@/lib/swipe";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -281,22 +281,33 @@ export function Triage({
 
   const removeFromInbox = (id: string) => setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev);
 
+  // A swipe lands after its fly-out (about 180ms); a key press or second swipe in that time must not
+  // act on the same thread again. Undo and Move to inbox clear the mark.
+  const acted = useRef(new Map<string, number>());
+  const firstAction = (id: string) => {
+    const now = Date.now();
+    if (now - (acted.current.get(id) ?? 0) < 600) return false;
+    acted.current.set(id, now);
+    return true;
+  };
+
   const markDone = useCallback(
-    (item: FeedItem, label = "Done") => {
-      if (!queue) return;
+    (item: FeedItem, label = "Done"): boolean => {
+      if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
       removeFromInbox(item.id);
       setCleared((c) => c + 1);
       setOpenThread(null);
       showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      return true;
     },
     [queue, showToast],
   );
 
   /** Moves a thread to Later straight away, with no date: it stays there until moved back (D59). */
   const snooze = useCallback(
-    (item: FeedItem) => {
-      if (!queue) return;
+    (item: FeedItem): boolean => {
+      if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
       removeFromInbox(item.id);
       setCleared((c) => c + 1);
@@ -305,6 +316,7 @@ export function Triage({
       setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
       setOpenThread(null);
       showToast({ text: `Moved to Later · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      return true;
     },
     [queue, showToast, localLater],
   );
@@ -312,6 +324,7 @@ export function Triage({
   const moveToInbox = useCallback(
     (item: FeedItem) => {
       if (!queue) return;
+      acted.current.delete(item.id);
       queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
       localLater.delete(item.id);
       setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
@@ -336,6 +349,7 @@ export function Triage({
 
   const undo = useCallback(() => {
     if (!toast || !queue) return;
+    for (const item of toast.items) acted.current.delete(item.id);
     // Not sent yet: just drop it. Already sent: send an undo for each thread.
     if (!queue.cancel(toast.clientActionId)) {
       for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
@@ -845,8 +859,8 @@ function CardStack({
   items: FeedItem[];
   cache: Map<string, ThreadDetail>;
   epoch: number;
-  onDone: (i: FeedItem) => void;
-  onLater: (i: FeedItem) => void;
+  onDone: (i: FeedItem) => boolean | void;
+  onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
@@ -889,8 +903,8 @@ function SwipeCard({
   item: FeedItem;
   cache: Map<string, ThreadDetail>;
   epoch: number;
-  onDone: (i: FeedItem) => void;
-  onLater: (i: FeedItem) => void;
+  onDone: (i: FeedItem) => boolean | void;
+  onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
@@ -898,9 +912,25 @@ function SwipeCard({
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  // Pointers that are down (id → last event time), to spot a second finger; stale ones expire.
+  const down = useRef(new Map<number, number>());
+  // The latest offset, read on release: the `dx` state may lag a quick flick by a render.
+  const offset = useRef(0);
   // Recent drag speed, so a quick flick counts as a swipe even when it's short.
-  const lastMove = useRef<{ x: number; t: number; v: number }>({ x: 0, t: 0, v: 0 });
+  const [flick] = useState(flickTracker);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<(() => boolean | void) | null>(null);
+  // If the card goes mid-fly-out (a tab change, Undo of an earlier card), still do what was swiped.
+  useEffect(
+    () => () => {
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+      const go = pending.current;
+      pending.current = null;
+      go?.();
+    },
+    [],
+  );
   const moved = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const emailTop = useRef<HTMLDivElement>(null);
@@ -932,13 +962,29 @@ function SwipeCard({
   }, [item.id, cache, epoch, onError]);
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (leaving) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    start.current = { x: e.clientX, y: e.clientY };
-    lastMove.current = { x: e.clientX, t: e.timeStamp, v: 0 };
+    // With a mouse, a drag on plain email text selects it; the cover, an HTML email (which can't be
+    // selected on the card) and the arrow keys still work.
+    const target = e.target as Element;
+    if (e.pointerType === "mouse" && emailTop.current?.contains(target) && !target.closest?.("[data-email-frame]")) return;
+    // A second finger (a pinch) ends the drag instead of joining it; a pinch-zoomed page pans.
+    for (const [id, t] of down.current) if (e.timeStamp - t > 1200) down.current.delete(id);
+    down.current.set(e.pointerId, e.timeStamp);
+    if (down.current.size > 1 || zoomedIn()) {
+      start.current = null;
+      setDragging(false);
+      setDx(0);
+      return;
+    }
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    offset.current = 0;
+    flick.start(e.clientX, e.timeStamp);
     moved.current = false;
   };
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!start.current) return;
+    if (down.current.has(e.pointerId)) down.current.set(e.pointerId, e.timeStamp);
+    if (leaving || !start.current || e.pointerId !== start.current.id) return;
     const d = e.clientX - start.current.x;
     const v = e.clientY - start.current.y;
     if (!dragging) {
@@ -952,32 +998,31 @@ function SwipeCard({
       (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     }
     moved.current = true;
-    const dt = e.timeStamp - lastMove.current.t;
-    if (dt > 0) lastMove.current = { x: e.clientX, t: e.timeStamp, v: (e.clientX - lastMove.current.x) / dt };
+    flick.move(e.clientX, e.timeStamp);
+    offset.current = d;
     setDx(d);
   };
-  const onPointerUp = () => {
-    if (!start.current) return;
+  const onPointerUp = (e: React.PointerEvent) => {
+    down.current.delete(e.pointerId);
+    if (leaving || !start.current || e.pointerId !== start.current.id) return;
     start.current = null;
     setDragging(false);
-    // Far enough, or a quick flick (over 0.5 px/ms) in the same direction.
-    const v = lastMove.current.v;
-    const right = dx > SWIPE_THRESHOLD || (dx > 40 && v > 0.5);
-    const left = dx < -SWIPE_THRESHOLD || (dx < -40 && v < -0.5);
-    if (right || left) haptic();
-    if (right) {
-      setLeaving(true);
-      setDx(window.innerWidth);
-      setTimeout(() => onDone(item), 180);
-      return;
-    }
-    if (left) {
-      setLeaving(true);
-      setDx(-window.innerWidth);
-      setTimeout(() => onLater(item), 180);
-      return;
-    }
-    setDx(0);
+    // Far enough, or a quick flick that was still moving when the finger lifted.
+    const dir = swipeDirection(offset.current, flick.speed(e.timeStamp));
+    if (dir === 0) return setDx(0);
+    haptic();
+    setLeaving(true);
+    setDx(dir * window.innerWidth);
+    const go = () => (dir === 1 ? onDone(item) : onLater(item));
+    pending.current = go;
+    leaveTimer.current = setTimeout(() => {
+      pending.current = null;
+      // Declined (already acted on): bring the card back rather than leave it off-screen.
+      if (go() === false) {
+        setLeaving(false);
+        setDx(0);
+      }
+    }, 180);
   };
 
   const readEmail = () => emailTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -993,6 +1038,8 @@ function SwipeCard({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
+        down.current.clear();
+        if (leaving) return;
         start.current = null;
         setDragging(false);
         setDx(0);
@@ -1247,8 +1294,8 @@ function ThreadView({
   cache: Map<string, ThreadDetail>;
   inInbox: boolean;
   onClose: () => void;
-  onDone: () => void;
-  onLater: () => void;
+  onDone: () => boolean | void;
+  onLater: () => boolean | void;
   onRank: (score: number | null) => void;
   onReply: () => void;
   onError: (e: unknown) => void;
@@ -1283,6 +1330,7 @@ function ThreadView({
       onSwipeRight={inInbox ? onDone : undefined}
       onSwipeLeft={inInbox ? onLater : undefined}
       actions={
+        <>
         <button onClick={onReply} aria-label="Reply" title="Reply (R)" className="flex items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold text-sky-600 hover:bg-zinc-100 dark:text-sky-400 dark:hover:bg-zinc-900">
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M10 8 5 13l5 5" />
@@ -1290,6 +1338,19 @@ function ThreadView({
           </svg>
           Reply
         </button>
+        {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
+            swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
+        {inInbox && (
+          <>
+            <button onClick={onLater} title="Later (←)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 [@media(any-pointer:fine)]:inline-flex">
+              Later <span className="kbd">←</span>
+            </button>
+            <button onClick={onDone} title="Done (→)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-cherry hover:bg-cherry/10 [@media(any-pointer:fine)]:inline-flex">
+              Done <span className="kbd">→</span>
+            </button>
+          </>
+        )}
+        </>
       }
     >
       {/* The exact email above, no summary (D61); only the priority fix stays, out of the way. */}
