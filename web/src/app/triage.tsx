@@ -21,6 +21,7 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
+import { initialsOf, SenderAvatar } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
@@ -92,7 +93,6 @@ export function Triage({
   const [folderMenu, setFolderMenu] = useState(false);
   const [composing, setComposing] = useState(false);
   /** M9: at the low-priority pile the stack becomes one list; this shows the cards instead. */
-  const [reviewLow, setReviewLow] = useState(false);
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [later, setLater] = useState<FeedItem[] | null>(null);
@@ -397,7 +397,6 @@ export function Triage({
   );
 
   const lowCount = items?.filter(isLow).length ?? 0;
-  const batchMode = !!items?.length && isLow(items[0]) && !reviewLow;
 
   // --- keyboard -----------------------------------------------------------------
   const top = items?.[0] ?? null;
@@ -545,7 +544,7 @@ export function Triage({
         <div className="mx-auto flex h-14 w-full items-center justify-between gap-4">
           <Wordmark className="text-[1.45rem]" />
           <div className="flex items-center gap-2 text-sm text-zinc-500">
-            {tab === "inbox" && lowCount > 0 && !batchMode && (
+            {tab === "inbox" && lowCount > 0 && (
               <button
                 onClick={clearLowPriority}
                 title="Mark every low-priority thread as done (you can undo)"
@@ -573,7 +572,7 @@ export function Triage({
                     <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
                     {lowCount > 0 && <span className="text-zinc-400"> · {lowCount} low priority</span>}
                   </p>
-                  {lowCount > 0 && !batchMode && (
+                  {lowCount > 0 && (
                     <button
                       onClick={clearLowPriority}
                       className="rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-zinc-100"
@@ -583,18 +582,7 @@ export function Triage({
                     </button>
                   )}
                 </div>
-                {batchMode ? (
-                  <LowPriorityBatch
-                    items={items.filter(isLow)}
-                    onClearAll={clearLowPriority}
-                    onUnsubscribed={unsubscribed}
-                    onOpen={setOpenThread}
-                    onReview={() => setReviewLow(true)}
-                    onError={onError}
-                  />
-                ) : (
-                  <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onError={onError} />
-                )}
+                <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUnsubscribed={unsubscribed} onError={onError} />
               </>
             )
           ) : tab === "later" ? (
@@ -768,11 +756,14 @@ function InboxClear({ cleared }: { cleared: number }) {
   );
 }
 
-function Avatar({ name }: { name: string }) {
+function Avatar({ name, email }: { name: string; email?: string | null }) {
   return (
-    <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white">
-      {name.trim().charAt(0).toUpperCase() || "?"}
-    </span>
+    <SenderAvatar
+      name={name}
+      email={email}
+      className="h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
+      logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700"
+    />
   );
 }
 
@@ -781,12 +772,7 @@ function Avatar({ name }: { name: string }) {
 /** Phones: the whole screen between the Evok bar and the tab bar (D62). */
 const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9.5rem)] min-h-[26rem] sm:h-[min(48rem,calc(100dvh-11rem))] sm:min-h-[34rem]";
 
-/** Up to two initials: "Priya Natarajan" → "PN", "stripe" → "S". */
-function initials(name: string): string {
-  const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
-  const letters = (words.length > 1 ? [words[0], words[words.length - 1]] : words).map((w) => w.charAt(0).toUpperCase());
-  return letters.join("") || "?";
-}
+const initials = (name: string) => initialsOf(name);
 
 /**
  * The card's "photo": a deep gradient picked from the sender's address, so each sender keeps the
@@ -809,6 +795,7 @@ function CardStack({
   onLater,
   onOpen,
   onReply,
+  onUnsubscribed,
   onError,
 }: {
   items: FeedItem[];
@@ -818,9 +805,11 @@ function CardStack({
   onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
   onReply: (i: FeedItem) => void;
+  onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
   const visible = items.slice(0, 3);
+  const { unsub, run } = useUnsubscribe(items, onUnsubscribed, onError);
   return (
     <div className="flex flex-1 flex-col items-center">
       <div className={`relative w-full sm:max-w-[40rem] ${CARD_HEIGHT}`}>
@@ -829,7 +818,7 @@ function CardStack({
           .reverse()
           .map(({ item, depth }) =>
             depth === 0 ? (
-              <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} onError={onError} />
+              <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
             ) : (
               <div
                 key={item.id}
@@ -847,6 +836,109 @@ function CardStack({
   );
 }
 
+// --- unsubscribe from the card (M9, D68) ------------------------------------------------
+
+type UnsubState = { kind: "none" } | { kind: "ready"; method: "one_click" | "mailto" | "link"; url?: string } | { kind: "working" } | { kind: "failed" };
+
+/** Results kept for the session, so a card coming back (undo) doesn't ask again. */
+const unsubKnown = new Map<string, UnsubState>();
+
+/**
+ * Which cards offer unsubscribe: the top card and the next few, asked in one request (D68) as
+ * soon as they're near the top, so the button is there by the time the card is.
+ */
+function useUnsubscribe(items: FeedItem[], onUnsubscribed: (i: FeedItem) => void, onError: (e: unknown) => void) {
+  const [unsub, setUnsub] = useState<Record<string, UnsubState>>(() => Object.fromEntries(unsubKnown));
+  const asked = useRef(new Set<string>(unsubKnown.keys()));
+  const aheadKey = items
+    .slice(0, 8)
+    .map((i) => i.id)
+    .join(",");
+  useEffect(() => {
+    const todo = (aheadKey ? aheadKey.split(",") : []).filter((id) => !asked.current.has(id));
+    if (todo.length === 0) return;
+    todo.forEach((id) => asked.current.add(id));
+    void (async () => {
+      try {
+        const { results } = await api<{ results: Record<string, { method: "one_click" | "mailto" | "link" | null; url?: string }> }>("/api/unsubscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ threadIds: todo }),
+        });
+        const next: Record<string, UnsubState> = {};
+        for (const id of todo) {
+          const r = results[id];
+          next[id] = r?.method ? { kind: "ready", method: r.method, url: r.url } : { kind: "none" };
+          unsubKnown.set(id, next[id]);
+        }
+        setUnsub((s) => ({ ...s, ...next }));
+      } catch (err) {
+        // Not answered: ask again next time these cards come up.
+        todo.forEach((id) => asked.current.delete(id));
+        if (err instanceof ApiError && err.status === 401) onError(err);
+      }
+    })();
+  }, [aheadKey, onError]);
+
+  const set = (id: string, v: UnsubState) => {
+    unsubKnown.set(id, v);
+    setUnsub((s) => ({ ...s, [id]: v }));
+  };
+  const run = async (item: FeedItem) => {
+    set(item.id, { kind: "working" });
+    try {
+      const r = await api<{ method: string; done: boolean; url?: string }>(`/api/threads/${item.id}/unsubscribe`, { method: "POST" });
+      if (r.done) onUnsubscribed(item);
+      else set(item.id, r.url ? { kind: "ready", method: "link", url: r.url } : { kind: "failed" });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return onError(err);
+      set(item.id, { kind: "failed" });
+    }
+  };
+  return { unsub, run };
+}
+
+/** A small frosted button at the top of the card, only when the email offers unsubscribe. */
+function UnsubscribePill({ item, state, onRun, onOpened }: { item: FeedItem; state: UnsubState | undefined; onRun: (i: FeedItem) => void; onOpened: (i: FeedItem) => void }) {
+  if (!state || state.kind === "none") return null;
+  const cls = "rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 backdrop-blur-md transition hover:bg-white/25 active:scale-95";
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  if (state.kind === "working") return <span className={`${cls} opacity-70`}>Unsubscribing…</span>;
+  if (state.kind === "failed") return <span className={`${cls} opacity-80`}>Didn&apos;t work</span>;
+  if (state.method === "link" && state.url) {
+    return (
+      <a
+        href={state.url}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        referrerPolicy="no-referrer"
+        onPointerDown={stop}
+        onClick={(e) => {
+          stop(e);
+          onOpened(item);
+        }}
+        title="Opens the sender's unsubscribe page"
+        className={cls}
+      >
+        Unsubscribe ↗
+      </a>
+    );
+  }
+  return (
+    <button
+      onPointerDown={stop}
+      onClick={(e) => {
+        stop(e);
+        onRun(item);
+      }}
+      title="Stop getting these emails"
+      className={cls}
+    >
+      Unsubscribe
+    </button>
+  );
+}
+
 function SwipeCard({
   item,
   cache,
@@ -855,6 +947,9 @@ function SwipeCard({
   onLater,
   onOpen,
   onReply,
+  unsub,
+  onUnsubscribe,
+  onUnsubscribed,
   onError,
 }: {
   item: FeedItem;
@@ -864,6 +959,9 @@ function SwipeCard({
   onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
   onReply: (i: FeedItem) => void;
+  unsub: UnsubState | undefined;
+  onUnsubscribe: (i: FeedItem) => void;
+  onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
   const [dx, setDx] = useState(0);
@@ -1027,16 +1125,20 @@ function SwipeCard({
               {item.unread && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-cherry">New</span>}
               {item.messageCount > 1 && <span>{item.messageCount} messages</span>}
             </span>
-            <span>{formatDate(item.lastMessageAt)}</span>
+            <span className="flex items-center gap-2">
+              <UnsubscribePill item={item} state={unsub} onRun={onUnsubscribe} onOpened={onUnsubscribed} />
+              <span>{formatDate(item.lastMessageAt)}</span>
+            </span>
           </div>
 
           <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className="relative flex flex-1 items-start justify-center pt-[8%]">
-            <span
-              aria-hidden
-              className="grid h-28 w-28 place-items-center rounded-full bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] ring-white/20 backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl"
-            >
-              {initials(name)}
-            </span>
+            <SenderAvatar
+              name={name}
+              email={item.from?.email}
+              max={2}
+              className="h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] ring-white/20 backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl"
+              logoClassName="bg-white"
+            />
           </button>
 
           {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
@@ -1198,7 +1300,7 @@ function LaterList({
           <ul className={`panel divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800 ${g.id === "overdue" ? "border-cherry/50 ring-2 ring-cherry/20" : ""}`}>
             {g.items.map((item) => (
               <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900">
-                <Avatar name={senderName(item)} />
+                <Avatar name={senderName(item)} email={item.from?.email} />
                 <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
                   <span className="block truncate font-bold">{senderName(item)}</span>
                   <span className="block truncate text-sm text-zinc-600 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
@@ -1539,132 +1641,3 @@ function TabBar({
   );
 }
 
-// --- low-priority batch (M9) -------------------------------------------------------------
-
-type UnsubState = { kind: "checking" } | { kind: "none" } | { kind: "ready"; method: "one_click" | "mailto" | "link"; url?: string } | { kind: "working" } | { kind: "failed" };
-
-/**
- * The end of the stack: everything left is low priority, shown as one list with one-tap
- * unsubscribe per sender and "Clear all". Which senders offer unsubscribe is checked lazily.
- */
-function LowPriorityBatch({
-  items,
-  onClearAll,
-  onUnsubscribed,
-  onOpen,
-  onReview,
-  onError,
-}: {
-  items: FeedItem[];
-  onClearAll: () => void;
-  onUnsubscribed: (i: FeedItem) => void;
-  onOpen: (i: FeedItem) => void;
-  onReview: () => void;
-  onError: (e: unknown) => void;
-}) {
-  const shown = items.slice(0, 30);
-  const shownKey = shown.map((i) => i.id).join(",");
-  const [state, setState] = useState<Record<string, UnsubState>>({});
-  const asked = useRef(new Set<string>());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const todo = (shownKey ? shownKey.split(",") : []).filter((id) => !asked.current.has(id));
-    if (todo.length === 0) return;
-    todo.forEach((id) => asked.current.add(id));
-    const set = (id: string, v: UnsubState) => mounted.current && setState((s) => ({ ...s, [id]: v }));
-    // Three at a time: each check reads one email's headers from Gmail.
-    const queue = [...todo];
-    const worker = async () => {
-      for (let id = queue.shift(); id; id = queue.shift()) {
-        try {
-          const r = await api<{ method: "one_click" | "mailto" | "link" | null; url?: string }>(`/api/threads/${id}/unsubscribe`);
-          set(id, r.method ? { kind: "ready", method: r.method, url: r.url } : { kind: "none" });
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 401) return onError(err);
-          set(id, { kind: "none" });
-        }
-      }
-    };
-    void Promise.all([worker(), worker(), worker()]);
-  }, [shownKey, onError]);
-
-  const run = async (item: FeedItem) => {
-    setState((s) => ({ ...s, [item.id]: { kind: "working" } }));
-    try {
-      const r = await api<{ method: string; done: boolean; url?: string }>(`/api/threads/${item.id}/unsubscribe`, { method: "POST" });
-      if (r.done) onUnsubscribed(item);
-      else setState((s) => ({ ...s, [item.id]: r.url ? { kind: "ready", method: "link", url: r.url } : { kind: "failed" } }));
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) return onError(err);
-      setState((s) => ({ ...s, [item.id]: { kind: "failed" } }));
-    }
-  };
-
-  return (
-    <div className="animate-rise">
-      <div className="panel overflow-hidden">
-        <div className="bg-ink px-6 pb-6 pt-7 text-white [background-image:radial-gradient(90%_80%_at_100%_0%,rgb(210_4_45/0.35),transparent_60%)] dark:bg-zinc-900">
-          <p className="text-sm font-semibold text-zinc-400">The rest</p>
-          <h2 className="mt-2 text-4xl font-semibold leading-none tracking-[-0.045em]">
-            {items.length} low <span className="text-[#ff4d6d]">priority</span>
-          </h2>
-          <p className="mt-2 text-sm text-zinc-400">Newsletters and notifications. Unsubscribe in one tap, or clear them all.</p>
-          <button onClick={onClearAll} className="btn-cherry mt-5 w-full py-3 text-base">
-            Clear all {Math.min(items.length, 100)}
-          </button>
-        </div>
-        <ul className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
-          {shown.map((item) => {
-            const st = state[item.id] ?? { kind: "checking" };
-            return (
-              <li key={item.id} className="flex items-center gap-3 px-4 py-3">
-                <button onClick={() => onOpen(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <Avatar name={senderName(item)} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold">{senderName(item)}</span>
-                    <span className="block truncate text-xs text-zinc-500">{item.subject ?? "(no subject)"}</span>
-                  </span>
-                </button>
-                {st.kind === "ready" && st.method === "link" && st.url ? (
-                  <a
-                    href={st.url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    referrerPolicy="no-referrer"
-                    onClick={() => onUnsubscribed(item)}
-                    className="shrink-0 rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-bold hover:border-cherry hover:text-cherry dark:border-zinc-700"
-                    title="Opens the sender's unsubscribe page"
-                  >
-                    Unsubscribe ↗
-                  </a>
-                ) : st.kind === "ready" ? (
-                  <button
-                    onClick={() => void run(item)}
-                    className="shrink-0 rounded-full bg-cherry px-3 py-1.5 text-xs font-bold text-white hover:brightness-95"
-                  >
-                    Unsubscribe
-                  </button>
-                ) : st.kind === "working" || st.kind === "checking" ? (
-                  <span className="shrink-0 px-3 text-xs text-zinc-400">{st.kind === "working" ? "Unsubscribing…" : "…"}</span>
-                ) : st.kind === "failed" ? (
-                  <span className="shrink-0 px-3 text-xs text-cherry">Didn&apos;t work</span>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        {items.length > shown.length && <p className="px-5 py-3 text-xs text-zinc-500">+ {items.length - shown.length} more, cleared with the rest</p>}
-      </div>
-      <button onClick={onReview} className="mx-auto mt-5 block text-sm font-medium text-zinc-500 hover:text-ink dark:hover:text-white">
-        Review them one by one
-      </button>
-    </div>
-  );
-}

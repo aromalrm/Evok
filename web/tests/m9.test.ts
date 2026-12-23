@@ -175,3 +175,47 @@ describe("/api/threads/:id/unsubscribe (M9)", () => {
     expect(site).toHaveLength(0);
   });
 });
+
+const batch = await import("@/app/api/unsubscribe/route");
+describe("POST /api/unsubscribe (D68: many threads at once)", () => {
+  const post = async (userId: string, body: unknown) =>
+    batch.POST(new NextRequest(`${BASE}/api/unsubscribe`, { method: "POST", body: JSON.stringify(body), headers: { cookie: `${SESSION_COOKIE}=${await createSessionToken(userId)}` } }));
+
+  it("answers every thread in one request, and only for the user's own threads", async () => {
+    const { user, account } = await createUser(db, "me@example.com");
+    const { account: otherAccount } = await createUser(db, "other@example.com");
+    const mk = (id: string, headers: { name: string; value: string }[]): GmailThread => ({
+      id,
+      messages: [fakeMessage({ id: `m-${id}`, threadId: id, from: "News <news@news.example.com>", subject: "Hi", text: "hi", headers })],
+    });
+    const oneClick = mk("g1", [
+      { name: "List-Unsubscribe", value: "<https://news.example.com/u/abc>" },
+      { name: "List-Unsubscribe-Post", value: "List-Unsubscribe=One-Click" },
+    ]);
+    const link = mk("g2", [{ name: "List-Unsubscribe", value: "<https://news.example.com/page>" }]);
+    const none = mk("g3", []);
+    const theirs = mk("g4", [{ name: "List-Unsubscribe", value: "<mailto:leave@news.example.com>" }]);
+    for (const t of [oneClick, link, none]) await upsertThread(db, account.id, parseThread(t)!);
+    await upsertThread(db, otherAccount.id, parseThread(theirs)!);
+    const ids = Object.fromEntries((await db.select().from(threads)).map((r) => [r.gmailThreadId, r.id]));
+    const google = fakeGoogle([oneClick, link, none, theirs]);
+    vi.stubGlobal("fetch", google.fetch);
+
+    const res = await post(user.id, { threadIds: [ids.g1, ids.g2, ids.g3, ids.g4, "not-a-uuid", ids.g1] });
+    expect(res.status).toBe(200);
+    const { results } = await res.json();
+    expect(results[ids.g1]).toEqual({ method: "one_click" });
+    expect(results[ids.g2]).toEqual({ method: "link", url: "https://news.example.com/page" });
+    expect(results[ids.g3]).toEqual({ method: null });
+    expect(results[ids.g4]).toEqual({ method: null });
+    expect(results["not-a-uuid"]).toEqual({ method: null });
+  });
+
+  it("400 for a bad body, 401 without a session", async () => {
+    const { user } = await createUser(db, "me@example.com");
+    for (const body of [{}, { threadIds: [] }, { threadIds: "x" }, { threadIds: [1] }, { threadIds: Array.from({ length: 31 }, (_, i) => `t${i}`) }]) {
+      expect((await post(user.id, body)).status).toBe(400);
+    }
+    expect((await batch.POST(new NextRequest(`${BASE}/api/unsubscribe`, { method: "POST", body: "{}" }))).status).toBe(401);
+  });
+});

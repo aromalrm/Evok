@@ -35,3 +35,17 @@ export function securityHeaders(dev = false): { key: string; value: string }[] {
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ];
 }
+
+/**
+ * D68: sender logos (`/api/logo`) can be SVGs from other companies' servers. Opened on their own,
+ * they must not run script on Evok, so that path gets a locked-down policy with a sandbox.
+ */
+export const LOGO_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+
+/** Rules for next.config `headers()`. When two rules set the same header, the later one wins. */
+export function headerRules(dev = false) {
+  return [
+    { source: "/(.*)", headers: securityHeaders(dev) },
+    { source: "/api/logo", headers: [{ key: "Content-Security-Policy", value: LOGO_CSP }] },
+  ];
+}

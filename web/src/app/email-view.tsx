@@ -1,5 +1,6 @@
 "use client";
 
+import { SenderAvatar } from "./sender-avatar";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { swipePoint, usePageZoomed, type SwipeInput } from "@/lib/swipe";
 import type { ThreadMessage } from "@/server/threads";
@@ -32,9 +33,7 @@ function MessageBlock({ m, still, swipe }: { m: ThreadMessage; still: boolean; s
       }
     >
       <header className="flex items-start gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
-        <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white">
-          {name.trim().charAt(0).toUpperCase() || "?"}
-        </span>
+        <SenderAvatar name={name} email={m.isSentByUser ? null : m.from.email} className="h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
             <p className="truncate font-semibold">{name}</p>
