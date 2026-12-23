@@ -34,6 +34,7 @@ export function Composer({
   threadId,
   subject,
   initialTone,
+  initialPoints = "",
   onClose,
   onSent,
   onToneSaved,
@@ -42,13 +43,15 @@ export function Composer({
   threadId: string;
   subject: string | null;
   initialTone: string | null;
+  /** What the user already typed or said in the quick reply (D67). */
+  initialPoints?: string;
   onClose: () => void;
   onSent: (markDone: boolean) => void;
   onToneSaved: (tone: string | null) => void;
   onAuthError: (e: unknown) => void;
 }) {
   const keyboard = useKeyboardInset();
-  const [points, setPoints] = useState("");
+  const [points, setPoints] = useState(initialPoints);
   const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("points");

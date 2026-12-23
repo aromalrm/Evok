@@ -24,6 +24,13 @@ export function parseDraftInput(body: unknown): { threadId: string; points: stri
   return { threadId: b.threadId, points: b.points.trim() };
 }
 
+/** A reply the user wrote or dictated themselves (D67): kept word for word, no AI. */
+export function parseWrittenInput(body: unknown): { threadId: string; text: string } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (typeof b.threadId !== "string" || !isUuid(b.threadId)) throw new HttpError(400, "invalid_thread_id");
+  return { threadId: b.threadId, ...parseSendInput(b) };
+}
+
 export function parseSendInput(body: unknown): { text: string } {
   const text = (body as { text?: unknown } | null)?.text;
   if (typeof text !== "string" || !text.trim() || text.length > MAX_REPLY) throw new HttpError(400, "invalid_text");
@@ -98,6 +105,19 @@ export async function createDraft(db: Db, userId: string, input: { threadId: str
     .values({ threadId: thread.id, inputTextEnc: encrypt(input.points), outputTextEnc: encrypt(text), model: drafter.model, promptVersion: drafter.promptVersion })
     .returning({ id: drafts.id });
   return { id: draft.id, text };
+}
+
+/**
+ * D67: the user's own words as a reply, ready for the same send-once path as an AI draft.
+ * No model is called and nothing is sent here.
+ */
+export async function createWrittenDraft(db: Db, userId: string, input: { threadId: string; text: string }) {
+  const { thread } = await ownedThread(db, userId, input.threadId);
+  const [draft] = await db
+    .insert(drafts)
+    .values({ threadId: thread.id, inputTextEnc: encrypt(input.text), outputTextEnc: encrypt(input.text), model: "none", promptVersion: "written" })
+    .returning({ id: drafts.id });
+  return { id: draft.id, text: input.text };
 }
 
 /** Body text for prompts: quoted lines dropped, line breaks kept. */
