@@ -298,7 +298,6 @@ export function FullEmail({
   // Pinch-zoomed in: sideways drags pan the page (swipes are off until zoomed back out).
   const zoomed = usePageZoomed();
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
-  const progress = Math.min(Math.abs(swipe.dx) / 110, 1);
   return (
     <div role="dialog" aria-modal aria-label="Email" className="fixed inset-0 z-30 flex animate-rise flex-col overflow-hidden bg-zinc-50 dark:bg-black">
       <header className="pt-safe border-b border-zinc-200/80 bg-white/90 px-2 backdrop-blur-xl sm:border-0 sm:bg-transparent sm:px-6 dark:border-zinc-800 dark:bg-zinc-950/90 sm:dark:bg-transparent">
@@ -309,16 +308,6 @@ export function FullEmail({
           {actions && <div className="flex items-center gap-1">{actions}</div>}
         </div>
       </header>
-      {swipes && (
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-24 z-10 flex justify-between px-6">
-          <span className="rounded-xl border-4 border-cherry px-3 py-0.5 text-3xl font-black uppercase text-cherry" style={{ opacity: swipe.dx > 0 ? progress : 0, transform: "rotate(-12deg)" }}>
-            Done
-          </span>
-          <span className="rounded-xl border-4 border-ink px-3 py-0.5 text-3xl font-black uppercase text-ink dark:border-white dark:text-white" style={{ opacity: swipe.dx < 0 ? progress : 0, transform: "rotate(12deg)" }}>
-            Later
-          </span>
-        </div>
-      )}
       <div
         className={`flex-1 overflow-y-auto overscroll-contain ${swipes && !zoomed ? "touch-pan-y touch-pinch-zoom" : ""}`}
         style={swipes ? swipe.style : undefined}

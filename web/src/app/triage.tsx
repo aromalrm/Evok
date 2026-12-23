@@ -20,11 +20,12 @@ import { SearchView, type SearchSourceItem } from "./search-view";
 import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
+import { ReplySheet } from "./reply-sheet";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
-import { FolderMenu, FullEmail, Icon, MailView, NewEmail, type FolderId } from "./mail";
+import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { flickTracker, haptic, SWIPE_DISTANCE, swipeDirection, zoomedIn } from "@/lib/swipe";
+import { flickTracker, haptic, swipeDirection, zoomedIn } from "@/lib/swipe";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -457,6 +458,18 @@ export function Triage({
     openById(id);
   }, [items, openById]);
 
+  const [aiReply, setAiReply] = useState<{ points: string } | null>(null);
+  const replySent = (item: FeedItem, done: boolean) => {
+    setReplyTo(null);
+    setAiReply(null);
+    threadCache.delete(item.id);
+    if (done && tab === "inbox") markDone(item, "Sent and done");
+    else {
+      setThreadVersion((v) => v + 1);
+      setToastMessage(`Reply sent to ${senderName(item)}`);
+    }
+  };
+
   const signOut = async () => {
     await disablePush().catch(() => {});
     await queue?.flush();
@@ -468,81 +481,34 @@ export function Triage({
   const total = remaining + cleared;
   const initials = (me.user.name ?? me.user.email ?? "?").trim().charAt(0).toUpperCase() || "?";
 
-  return (
-    <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
-    <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 dark:bg-black">
-      <Glow />
-      <header className="pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:bg-transparent sm:px-6 sm:backdrop-blur-none dark:bg-black/90 sm:dark:bg-transparent">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:py-2 sm:pl-5 sm:pr-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
-          <Wordmark className="text-[1.45rem]" />
-          <nav className="mx-auto hidden rounded-full bg-zinc-100 p-1 text-sm sm:flex dark:bg-zinc-900" aria-label="Views">
-            {(["inbox", "later", "mail", "search"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                aria-current={tab === t ? "page" : undefined}
-                className={`rounded-full px-4 py-1.5 font-medium capitalize transition-colors ${
-                  tab === t ? "bg-ink text-white shadow-sm dark:bg-white dark:text-ink" : "text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-zinc-100"
-                }`}
-              >
-                {t === "inbox" ? (
-                  <>
-                    Inbox
-                    {items && (
-                      <span className={`ml-1.5 font-mono text-xs tabular-nums ${tab === "inbox" ? "text-white/60 dark:text-ink/50" : "text-zinc-500"}`}>
-                        {items.length}
-                        {cursor ? "+" : ""}
-                      </span>
-                    )}
-                  </>
-                ) : t === "later" ? (
-                  "Later"
-                ) : t === "mail" ? (
-                  "Mail"
-                ) : (
-                  "Search"
-                )}
-              </button>
-            ))}
-          </nav>
-          <div className="flex items-center gap-2 text-sm text-zinc-500">
-            <button onClick={() => setComposing(true)} className="btn-cherry hidden items-center gap-1.5 px-4 py-2 text-sm sm:inline-flex">
-              <Icon className="h-4 w-4"><path d="M12 5v14M5 12h14" /></Icon>
-              Compose
-            </button>
-            {tab === "inbox" && lowCount > 0 && !batchMode && (
-              <button
-                onClick={clearLowPriority}
-                title="Mark every low-priority thread as done (you can undo)"
-                className="rounded-full border border-zinc-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 active:text-ink sm:hidden dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
-              >
-                Clear {lowCount} low
-              </button>
-            )}
-            {pendingCount > 0 && (
-              <span title="Actions waiting to reach Gmail" className="hidden items-center gap-1.5 sm:flex">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cherry" />
-                Syncing {pendingCount}
-              </span>
-            )}
-            <div className="relative">
+  /** The avatar and its menu: in the phone header (opens down) and the PC sidebar (opens up). */
+  const accountMenu = (placement: "up" | "down") => (
+            <div className={`relative ${placement === "up" ? "w-full" : ""}`}>
               <button
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label="Account menu"
                 aria-expanded={menuOpen}
-                className="grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-cherry font-bold text-white ring-offset-2 ring-offset-white hover:ring-2 hover:ring-cherry/50 dark:ring-offset-zinc-950"
+                className={placement === "up" ? "group flex w-full items-center gap-3 rounded-2xl p-1.5 text-left hover:bg-zinc-100 lg:p-2 dark:hover:bg-zinc-900" : undefined}
               >
-                {avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- a private, per-user image behind the session
-                  <img src={avatar} alt="" className="h-full w-full object-cover" onError={() => setAvatar(null)} />
-                ) : (
-                  initials
+                <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-cherry font-bold text-white ring-offset-2 ring-offset-white group-hover:ring-2 group-hover:ring-cherry/50 dark:ring-offset-zinc-950">
+                  {avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a private, per-user image behind the session
+                    <img src={avatar} alt="" className="h-full w-full object-cover" onError={() => setAvatar(null)} />
+                  ) : (
+                    initials
+                  )}
+                </span>
+                {placement === "up" && (
+                  <span className="hidden min-w-0 lg:block">
+                    <span className="block truncate text-sm font-semibold text-ink dark:text-white">{me.user.name ?? "Account"}</span>
+                    <span className="block truncate text-xs text-zinc-500">{me.user.email}</span>
+                  </span>
                 )}
               </button>
               {menuOpen && (
                 <>
                   <button aria-hidden tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} />
-                  <div role="menu" className="surface absolute right-0 top-12 z-20 w-60 animate-rise overflow-hidden p-1.5 text-sm">
+                  <div role="menu" className={`surface absolute z-20 w-60 animate-rise overflow-hidden p-1.5 text-sm ${placement === "up" ? "bottom-14 left-0" : "right-0 top-12"}`}>
                     {me.user.email && <p className="truncate px-3 pb-2 pt-1.5 text-xs text-zinc-500">{me.user.email}</p>}
                     <button role="menuitem" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }} className="w-full rounded-xl px-3 py-2 text-left text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
                       Settings
@@ -554,28 +520,47 @@ export function Triage({
                 </>
               )}
             </div>
+  );
+
+
+  return (
+    <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
+    <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 sm:flex-row dark:bg-black">
+      <Glow />
+      {/* PC (D67): a sidebar for getting around, and the big card in the middle */}
+      <Sidebar
+        tab={tab}
+        onTab={setTab}
+        onCompose={() => setComposing(true)}
+        inboxCount={items?.length ?? null}
+        more={!!cursor}
+        laterCount={later?.length ?? 0}
+        cleared={cleared}
+        total={total}
+        pendingCount={pendingCount}
+        account={accountMenu("up")}
+      />
+      <div className="relative flex min-w-0 flex-1 flex-col">
+      <header className="pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:bg-black/90">
+        <div className="mx-auto flex h-14 w-full items-center justify-between gap-4">
+          <Wordmark className="text-[1.45rem]" />
+          <div className="flex items-center gap-2 text-sm text-zinc-500">
+            {tab === "inbox" && lowCount > 0 && !batchMode && (
+              <button
+                onClick={clearLowPriority}
+                title="Mark every low-priority thread as done (you can undo)"
+                className="rounded-full border border-zinc-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 active:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
+              >
+                Clear {lowCount} low
+              </button>
+            )}
+            {accountMenu("down")}
           </div>
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1 sm:px-6 sm:pb-12 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)]">
-        <aside className="hidden lg:block">
-          {tab === "inbox" && items && items.length > 0 && (
-            <div className="sticky top-28 animate-rise rounded-[2rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-              <Pill>Today</Pill>
-              <p className="mt-4 text-6xl font-semibold leading-none tracking-[-0.05em] tabular-nums">{cleared}</p>
-              <p className="mt-1 text-sm text-zinc-500">cleared this session</p>
-              <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
-                <div className="h-full rounded-full bg-cherry transition-[width] duration-500" style={{ width: `${total ? (cleared / total) * 100 : 0}%` }} />
-              </div>
-              <p className="mt-2 text-xs text-zinc-500">
-                ~{Math.max(1, Math.ceil(remaining / 6))} min left at your pace
-              </p>
-            </div>
-          )}
-        </aside>
-
-        <main className="flex min-w-0 flex-col">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1 sm:px-8 sm:pb-10 sm:pt-8 lg:px-10">
+        <main className="flex min-w-0 flex-1 flex-col">
           {tab === "inbox" ? (
             items === null ? (
               <CardSkeleton />
@@ -583,7 +568,7 @@ export function Triage({
               <InboxClear cleared={cleared} />
             ) : (
               <>
-                <div className="mb-5 hidden items-center justify-between sm:flex">
+                <div className="mx-auto mb-5 hidden w-full max-w-[40rem] items-center justify-between sm:flex">
                   <p className="text-sm text-zinc-500">
                     <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
                     {lowCount > 0 && <span className="text-zinc-400"> · {lowCount} low priority</span>}
@@ -608,7 +593,7 @@ export function Triage({
                     onError={onError}
                   />
                 ) : (
-                  <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onError={onError} />
+                  <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onError={onError} />
                 )}
               </>
             )
@@ -620,28 +605,7 @@ export function Triage({
             <SearchView onOpen={(src) => openById(src.threadId, src)} onAuthError={onError} />
           )}
         </main>
-
-        <aside className="hidden lg:block">
-          {tab === "inbox" && items && items.length > 1 && !batchMode && (
-            <div className="sticky top-28 animate-rise rounded-[2rem] border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-              <div className="mb-2 px-2 pt-1"><Pill>Up next</Pill></div>
-              <ol className="space-y-1">
-                {items.slice(1, 7).map((i) => (
-                  <li key={i.id}>
-                    <button onClick={() => setOpenThread(i)} className="group flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900">
-                      <PriorityDot item={i} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{senderName(i)}</span>
-                        <span className="block truncate text-xs text-zinc-500 group-hover:text-zinc-600">{i.subject ?? "(no subject)"}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              {items.length > 7 && <p className="mt-2 px-2 text-xs text-zinc-400">+ {items.length - 7} more</p>}
-            </div>
-          )}
-        </aside>
+      </div>
       </div>
 
       <TabBar
@@ -692,28 +656,35 @@ export function Triage({
           onError={onError}
         />
       )}
-      {replyTo && (
+      {replyTo && !aiReply && (
+        <ReplySheet
+          threadId={replyTo.id}
+          to={senderName(replyTo)}
+          subject={replyTo.subject}
+          canMarkDone={tab === "inbox" && !!items?.some((i) => i.id === replyTo.id)}
+          onClose={() => setReplyTo(null)}
+          onAuthError={onError}
+          onDraftWithAi={(points) => setAiReply({ points })}
+          onSent={(done) => replySent(replyTo, done)}
+        />
+      )}
+      {replyTo && aiReply && (
         <Composer
           threadId={replyTo.id}
           subject={replyTo.subject}
           initialTone={tone}
+          initialPoints={aiReply.points}
           onToneSaved={setTone}
-          onClose={() => setReplyTo(null)}
-          onAuthError={onError}
-          onSent={(done) => {
-            const item = replyTo;
+          onClose={() => {
+            setAiReply(null);
             setReplyTo(null);
-            threadCache.delete(item.id);
-            if (done && tab === "inbox") markDone(item, "Sent and done");
-            else {
-              setThreadVersion((v) => v + 1);
-              setToastMessage(`Reply sent to ${senderName(item)}`);
-            }
           }}
+          onAuthError={onError}
+          onSent={(done) => replySent(replyTo, done)}
         />
       )}
       {toastMessage && !toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "" : "sm:pl-[5.5rem] lg:pl-64"} ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
           <div className="animate-rise rounded-full bg-ink px-5 py-3 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">{toastMessage}</div>
         </div>
       )}
@@ -746,7 +717,7 @@ export function Triage({
         />
       )}
       {toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
+        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "" : "sm:pl-[5.5rem] lg:pl-64"} ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
           <div key={toast.id} className="flex animate-rise items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cherry" />
             <span className="max-w-[16rem] truncate">{toast.text}</span>
@@ -758,16 +729,6 @@ export function Triage({
       )}
     </div>
     </MultiAccount.Provider>
-  );
-}
-
-/** Small rounded label with a cherry dot, as on the landing page. */
-function Pill({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-zinc-50 px-3 py-1 text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-      <span className="h-1.5 w-1.5 rounded-full bg-cherry" />
-      {children}
-    </span>
   );
 }
 
@@ -807,12 +768,6 @@ function InboxClear({ cleared }: { cleared: number }) {
   );
 }
 
-function PriorityDot({ item }: { item: FeedItem }) {
-  const score = item.rank?.score;
-  const cls = score === undefined ? "bg-zinc-300 dark:bg-zinc-700" : score >= 70 ? "bg-cherry" : score >= LOW_PRIORITY_BELOW ? "bg-ink dark:bg-zinc-300" : "bg-zinc-300 dark:bg-zinc-700";
-  return <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cls}`} />;
-}
-
 function Avatar({ name }: { name: string }) {
   return (
     <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white">
@@ -823,9 +778,8 @@ function Avatar({ name }: { name: string }) {
 
 // --- card stack -------------------------------------------------------------------
 
-const SWIPE_THRESHOLD = SWIPE_DISTANCE;
 /** Phones: the whole screen between the Evok bar and the tab bar (D62). */
-const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9.5rem)] min-h-[26rem] sm:h-[40rem]";
+const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9.5rem)] min-h-[26rem] sm:h-[min(48rem,calc(100dvh-11rem))] sm:min-h-[34rem]";
 
 /** Up to two initials: "Priya Natarajan" → "PN", "stripe" → "S". */
 function initials(name: string): string {
@@ -854,6 +808,7 @@ function CardStack({
   onDone,
   onLater,
   onOpen,
+  onReply,
   onError,
 }: {
   items: FeedItem[];
@@ -862,18 +817,19 @@ function CardStack({
   onDone: (i: FeedItem) => boolean | void;
   onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
+  onReply: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
   const visible = items.slice(0, 3);
   return (
     <div className="flex flex-1 flex-col items-center">
-      <div className={`relative w-full ${CARD_HEIGHT}`}>
+      <div className={`relative w-full sm:max-w-[40rem] ${CARD_HEIGHT}`}>
         {visible
           .map((item, depth) => ({ item, depth }))
           .reverse()
           .map(({ item, depth }) =>
             depth === 0 ? (
-              <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onError={onError} />
+              <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} onError={onError} />
             ) : (
               <div
                 key={item.id}
@@ -898,6 +854,7 @@ function SwipeCard({
   onDone,
   onLater,
   onOpen,
+  onReply,
   onError,
 }: {
   item: FeedItem;
@@ -906,6 +863,7 @@ function SwipeCard({
   onDone: (i: FeedItem) => boolean | void;
   onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
+  onReply: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
   const [dx, setDx] = useState(0);
@@ -1027,7 +985,6 @@ function SwipeCard({
 
   const readEmail = () => emailTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const progress = Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 1);
   const name = senderName(item);
   const segments = Math.min(Math.max(item.messageCount, 1), 8);
   return (
@@ -1050,23 +1007,7 @@ function SwipeCard({
         transition: dragging && !leaving ? "none" : "transform 200ms cubic-bezier(0.2,0.8,0.2,1)",
       }}
     >
-      {/* Swipe tint and stamps stay put while the card scrolls */}
-      <div aria-hidden className={`pointer-events-none absolute inset-0 z-10 ${dx >= 0 ? "bg-cherry" : "bg-white"}`} style={{ opacity: progress * (dx >= 0 ? 0.28 : 0.12) }} />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-6 top-24 z-20 rounded-xl border-[5px] border-white bg-cherry/20 px-3 py-0.5 text-4xl font-black uppercase tracking-[-0.03em] text-white"
-        style={{ opacity: dx > 0 ? progress : 0, transform: `rotate(-16deg) scale(${0.85 + progress * 0.15})` }}
-      >
-        Done
-      </div>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute right-6 top-24 z-20 rounded-xl border-[5px] border-white bg-black/20 px-3 py-0.5 text-4xl font-black uppercase tracking-[-0.03em] text-white"
-        style={{ opacity: dx < 0 ? progress : 0, transform: `rotate(16deg) scale(${0.85 + progress * 0.15})` }}
-      >
-        Later
-      </div>
-
+      {/* No words or tint while swiping (D67): the card just follows the finger. */}
       <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
         <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
@@ -1106,6 +1047,24 @@ function SwipeCard({
                 <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
                 <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
               </div>
+              <span className="mb-1 flex shrink-0 items-center gap-2">
+              {/* Reply right from the card (D67): type, or tap the mic and talk */}
+              <button
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onReply(item);
+                }}
+                aria-label="Reply"
+                title="Reply (R)"
+                className="flex h-10 w-10 items-center justify-center gap-1.5 rounded-full bg-white/15 text-sm font-semibold text-white ring-1 ring-white/30 backdrop-blur-md transition-transform hover:scale-105 hover:bg-white/25 active:scale-95 sm:w-auto sm:pl-2.5 sm:pr-3.5"
+              >
+                <svg viewBox="0 0 24 24" className="h-[1.1rem] w-[1.1rem]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+                </svg>
+                <span className="hidden sm:inline">Reply</span>
+              </button>
               <button
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
@@ -1114,12 +1073,13 @@ function SwipeCard({
                 }}
                 aria-label="Open email"
                 title="Open (↵)"
-                className="mb-1 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink shadow-lg transition-transform hover:scale-105 active:scale-95"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink shadow-lg transition-transform hover:scale-105 active:scale-95"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M4 20 20 4M9 4h11v11" />
                 </svg>
               </button>
+              </span>
             </div>
             <p className="mt-2 line-clamp-3 text-[15px] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
             <button
@@ -1387,6 +1347,137 @@ const PRIORITY_CHOICES = [
 
 type Tab = "inbox" | "later" | "mail" | "search";
 
+/** Rounded line icons shared by the phone tab bar and the PC sidebar (D65, D67). */
+const TAB_ICONS: Record<Tab | "new", React.ReactNode> = {
+  inbox: <path d="M4 13.5V7.5a3.5 3.5 0 0 1 3.5-3.5h9A3.5 3.5 0 0 1 20 7.5v6M4 13.5v3a3.5 3.5 0 0 0 3.5 3.5h9a3.5 3.5 0 0 0 3.5-3.5v-3M4 13.5h3.6c.5 0 .9.3 1.1.7a3.6 3.6 0 0 0 6.6 0c.2-.4.6-.7 1.1-.7H20" />,
+  later: (
+    <>
+      <circle cx="12" cy="13" r="7.5" />
+      <path d="M12 9.5V13l2.4 1.6M4.5 5.5 7 3.5M19.5 5.5 17 3.5" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3.5" y="9" width="17" height="11" rx="3.2" />
+      <path d="M6 5.8h12M8.5 2.8h7M9.5 13.5h5" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.8" cy="10.8" r="6.8" />
+      <path d="m16 16 4.2 4.2" />
+    </>
+  ),
+  new: (
+    <>
+      <path d="M12 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5V12" />
+      <path d="m17.2 3.8 3 3-7.4 7.4-3.6.6.6-3.6z" />
+    </>
+  ),
+};
+
+const countBadge = (n: number | null, more: boolean) => (n ? `${n > 99 ? "99" : n}${more || n > 99 ? "+" : ""}` : undefined);
+
+/**
+ * PC navigation (D67): a calm sidebar. Icons only on small screens (tablets), icons and words on
+ * a laptop or bigger. Also holds Compose, today's progress and the account menu.
+ */
+function Sidebar({
+  tab,
+  onTab,
+  onCompose,
+  inboxCount,
+  more,
+  laterCount,
+  cleared,
+  total,
+  pendingCount,
+  account,
+}: {
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  onCompose: () => void;
+  inboxCount: number | null;
+  more: boolean;
+  laterCount: number;
+  cleared: number;
+  total: number;
+  pendingCount: number;
+  account: React.ReactNode;
+}) {
+  const items: { id: Tab; label: string; badge?: string }[] = [
+    { id: "inbox", label: "Inbox", badge: countBadge(inboxCount, more) },
+    { id: "later", label: "Later", badge: countBadge(laterCount, false) },
+    { id: "mail", label: "Mail" },
+    { id: "search", label: "Search" },
+  ];
+  return (
+    // Solid, no backdrop blur: a blur would trap the account menu's click-away layer inside the sidebar.
+    <aside className="sticky top-0 z-20 hidden h-dvh w-[5.5rem] shrink-0 flex-col border-r border-zinc-200/70 bg-white px-3 py-5 sm:flex lg:w-64 lg:px-4 dark:border-zinc-800/70 dark:bg-zinc-950">
+      <div className="flex h-10 items-center justify-center px-1 lg:justify-start lg:px-3">
+        <Wordmark className="text-[0.95rem] lg:text-[1.45rem]" />
+      </div>
+      <button onClick={onCompose} title="Compose" className="btn-cherry mt-6 h-12 w-full gap-2 px-0 text-sm lg:px-4">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {TAB_ICONS.new}
+        </svg>
+        <span className="hidden lg:inline">Compose</span>
+      </button>
+      <nav aria-label="Views" className="mt-6 flex flex-col gap-1">
+        {items.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => onTab(t.id)}
+              aria-current={active ? "page" : undefined}
+              title={t.label}
+              className={`relative flex h-12 items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
+                active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+              }`}
+            >
+              {active && <span aria-hidden className="absolute left-0 top-1/2 hidden h-6 w-1 -translate-y-1/2 rounded-r-full bg-cherry lg:block" />}
+              <span className="relative">
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  {TAB_ICONS[t.id]}
+                </svg>
+                {t.badge && (
+                  <span className="absolute -right-2.5 -top-1.5 min-w-[1.1rem] rounded-full bg-cherry px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white tabular-nums lg:hidden">
+                    {t.badge}
+                  </span>
+                )}
+              </span>
+              <span className="hidden flex-1 text-left lg:block">{t.label}</span>
+              {t.badge && <span className="hidden font-mono text-xs tabular-nums text-zinc-500 lg:block">{t.badge}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="mt-auto flex flex-col gap-3">
+        {tab === "inbox" && total > 0 && (
+          <div className="hidden rounded-2xl border border-zinc-200/80 bg-white p-4 lg:block dark:border-zinc-800 dark:bg-zinc-950">
+            <p className="text-xs font-semibold text-zinc-500">Today</p>
+            <p className="mt-1 text-2xl font-semibold tracking-[-0.04em] tabular-nums">
+              {cleared} <span className="text-sm font-medium tracking-normal text-zinc-500">cleared</span>
+            </p>
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
+              <div className="h-full rounded-full bg-cherry transition-[width] duration-500" style={{ width: `${(cleared / total) * 100}%` }} />
+            </div>
+          </div>
+        )}
+        {pendingCount > 0 && (
+          <p title="Actions waiting to reach Gmail" className="flex items-center justify-center gap-1.5 text-xs text-zinc-500 lg:justify-start lg:px-3">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cherry" />
+            <span className="hidden lg:inline">Syncing {pendingCount}</span>
+          </p>
+        )}
+        {account}
+      </div>
+    </aside>
+  );
+}
+
 /** Native-style bottom tab bar on phones; desktop keeps the segmented tabs in the header. */
 function TabBar({
   tab,
@@ -1404,43 +1495,10 @@ function TabBar({
   laterCount: number;
 }) {
   const tabs: { id: Tab; label: string; badge?: string; icon: React.ReactNode }[] = [
-    {
-      id: "inbox",
-      label: "Inbox",
-      badge: inboxCount ? `${inboxCount > 99 ? "99" : inboxCount}${more || inboxCount > 99 ? "+" : ""}` : undefined,
-      icon: <path d="M4 13.5V7.5a3.5 3.5 0 0 1 3.5-3.5h9A3.5 3.5 0 0 1 20 7.5v6M4 13.5v3a3.5 3.5 0 0 0 3.5 3.5h9a3.5 3.5 0 0 0 3.5-3.5v-3M4 13.5h3.6c.5 0 .9.3 1.1.7a3.6 3.6 0 0 0 6.6 0c.2-.4.6-.7 1.1-.7H20" />,
-    },
-    {
-      id: "later",
-      label: "Later",
-      badge: laterCount ? String(laterCount > 99 ? "99+" : laterCount) : undefined,
-      icon: (
-        <>
-          <circle cx="12" cy="13" r="7.5" />
-          <path d="M12 9.5V13l2.4 1.6M4.5 5.5 7 3.5M19.5 5.5 17 3.5" />
-        </>
-      ),
-    },
-    {
-      id: "mail",
-      label: "Mail",
-      icon: (
-        <>
-          <rect x="3.5" y="9" width="17" height="11" rx="3.2" />
-          <path d="M6 5.8h12M8.5 2.8h7M9.5 13.5h5" />
-        </>
-      ),
-    },
-    {
-      id: "search",
-      label: "Search",
-      icon: (
-        <>
-          <circle cx="10.8" cy="10.8" r="6.8" />
-          <path d="m16 16 4.2 4.2" />
-        </>
-      ),
-    },
+    { id: "inbox", label: "Inbox", badge: countBadge(inboxCount, more), icon: TAB_ICONS.inbox },
+    { id: "later", label: "Later", badge: countBadge(laterCount, false), icon: TAB_ICONS.later },
+    { id: "mail", label: "Mail", icon: TAB_ICONS.mail },
+    { id: "search", label: "Search", icon: TAB_ICONS.search },
   ];
   const item = (key: string, label: string, icon: React.ReactNode, active: boolean, onClick: () => void, badge?: string) => (
     <button
@@ -1475,16 +1533,7 @@ function TabBar({
     >
       <div className="grid h-[3.9rem] grid-cols-5 gap-1">
         {tabs.map((t) => item(t.id, t.label, t.icon, tab === t.id, () => onTab(t.id), t.badge))}
-        {item(
-          "new",
-          "New",
-          <>
-            <path d="M12 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5V12" />
-            <path d="m17.2 3.8 3 3-7.4 7.4-3.6.6.6-3.6z" />
-          </>,
-          false,
-          onCompose,
-        )}
+        {item("new", "New", TAB_ICONS.new, false, onCompose)}
       </div>
     </nav>
   );
