@@ -88,6 +88,14 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Speed.** The email list and frame no longer rebuild on every swipe move.
 - **Tests and checks.** New unit tests cover the swipe rules. Browser touch checks covered card and opened-email swipes, flicks, held-still drags, pinch, mouse selection, double swipes, and which buttons show on phone and desktop.
 
+## Review, PC layout and quick reply (D67), 23 December 2026
+
+- **Quick reply uses the existing send-once path.** `POST /api/drafts` with `text` stores the user's own words (encrypted, `model: "none"`), with no AI call. It checks the thread belongs to the user (404 otherwise), validates the id and length, and is rate-limited like AI drafts. Sending still needs a tap and goes through `/api/drafts/:id/send`, which claims the draft atomically, so a retry can't send twice.
+- **No double send after a dropped connection.** The sheet keeps the draft id, so a retry reuses it; once a send is unconfirmed, "Draft with AI instead" is turned off.
+- **Microphone.** One recording at a time; the mic is released when the sheet closes or when recording can't start. Audio goes only to `/api/transcribe` and is not kept.
+- **Nothing logged.** No reply text, subject or audio is logged.
+- **Tests and checks.** New API tests cover the written-reply path (exact text, no model, encrypted, send once, 400/404 cases). Browser checks covered dictation, edit and send on phone, tablet and PC, in light and dark.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
