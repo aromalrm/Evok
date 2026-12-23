@@ -143,6 +143,37 @@ export async function unsubscribeMethod(db: Db, userId: string, threadId: string
   return method === "link" ? { method, url: o.link!.href } : { method };
 }
 
+/** Most threads one check covers: the cards on screen and a few ahead. */
+export const MAX_UNSUBSCRIBE_CHECKS = 30;
+
+/**
+ * D68: which unsubscribe each of several threads offers, in one request, so the app isn't
+ * waiting on one round trip per email. Gmail is asked in parallel (a few at a time). A thread
+ * that isn't the user's, or whose headers can't be read, comes back as `null`.
+ */
+export async function unsubscribeMethods(db: Db, userId: string, threadIds: string[], gmailFor: (a: Account) => GmailClient) {
+  const ids = [...new Set(threadIds)].slice(0, MAX_UNSUBSCRIBE_CHECKS);
+  const out: Record<string, { method: UnsubscribeMethod | null; url?: string }> = {};
+  const clients = new Map<string, GmailClient>();
+  const queue = [...ids];
+  const worker = async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) {
+      try {
+        const { account, gmailMessageId } = await ownedNewestReceived(db, userId, id);
+        let gmail = clients.get(account.id);
+        if (!gmail) clients.set(account.id, (gmail = gmailFor(account)));
+        const o = await readOptions(gmail, gmailMessageId);
+        const method = methodOf(o);
+        out[id] = method === "link" ? { method, url: o.link!.href } : { method };
+      } catch {
+        out[id] = { method: null };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  return out;
+}
+
 /**
  * Unsubscribes. One-click and mailto happen here; for a plain link the reply carries the URL
  * for the app to open (the sender's page may need a click). The thread itself is not changed:

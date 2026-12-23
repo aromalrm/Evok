@@ -96,6 +96,15 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Nothing logged.** No reply text, subject or audio is logged.
 - **Tests and checks.** New API tests cover the written-reply path (exact text, no model, encrypted, send once, 400/404 cases). Browser checks covered dictation, edit and send on phone, tablet and PC, in light and dark.
 
+## Review, low-priority cards, logos and New email voice (D68), 23 December 2026
+
+- **Logo fetching can't reach private systems.** `/api/logo` is behind the session and rate-limited, takes only a plain company domain (personal mailboxes, IPs and local names refused), and fetches only public https addresses. The connection uses the same DNS answer it checked, so a name can't be re-pointed at a private address after the check (DNS rebinding). Each redirect is checked again (at most 3); time (3 s), page size (400 KB) and image size (200 KB) are capped; only image types are served, with `nosniff`.
+- **SVG logos can't run script.** `next.config` gives `/api/logo` its own policy, `default-src 'none'; sandbox`, after the site-wide one. Checked on the dev server: a later rule replaces the earlier one, so the sandbox is what's sent.
+- **Privacy.** No outside logo service learns who emails the user: Evok's server fetches from the company itself. Logos are cached in memory only, nothing is stored.
+- **Batch unsubscribe check.** It answers only for the user's own threads (others come back as no unsubscribe), takes up to 30 ids, changes nothing, and logs no URLs.
+- **Voice in New email.** It uses the same recorder as the quick reply: one recording at a time, and the mic is released on stop, failure or close.
+- **Tests.** New tests cover the logo lookup (BIMI, website icon, favicon, private-address and redirect refusal, size and type limits, cache), the route (400/401/404, headers) and the batch check (ownership, bad input, 401).
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

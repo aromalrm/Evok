@@ -1,5 +1,7 @@
 "use client";
 
+import { SenderAvatar } from "./sender-avatar";
+import { appendWords, useDictation } from "@/lib/dictation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { useKeyboardInset } from "@/lib/keyboard";
@@ -193,9 +195,7 @@ export function MailView({
             return (
               <li key={m.id}>
                 <button onClick={() => setOpen(m)} className="flex w-full gap-3 px-4 py-3.5 text-left hover:bg-zinc-50 sm:px-5 dark:hover:bg-zinc-900">
-                  <span aria-hidden className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white">
-                    {who.trim().charAt(0).toUpperCase()}
-                  </span>
+                  <SenderAvatar name={who} email={m.from.email} className="mt-0.5 h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className={`truncate text-[15px] ${m.unread ? "font-extrabold" : "font-semibold"}`}>
@@ -340,6 +340,8 @@ export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; o
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty = Boolean(to.trim() || subject.trim() || body.trim());
+  // D68: talk and your words go into the message.
+  const voice = useDictation({ onText: (words) => setBody((b) => appendWords(b, words)), onAuthError: () => {} });
 
   const close = () => {
     if (sending) return;
@@ -390,7 +392,7 @@ export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; o
             Cancel
           </button>
           <h2 className="text-base font-bold">New email</h2>
-          <button onClick={send} disabled={sending || !to.trim() || (!subject.trim() && !body.trim())} className="btn-cherry px-5 py-2 text-sm disabled:opacity-40">
+          <button onClick={send} disabled={sending || voice.recording || voice.transcribing || !to.trim() || (!subject.trim() && !body.trim())} className="btn-cherry px-5 py-2 text-sm disabled:opacity-40">
             {sending ? "Sending…" : "Send"}
           </button>
         </div>
@@ -436,13 +438,92 @@ export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; o
             maxLength={50000}
             className="min-h-[12rem] flex-1 resize-none bg-transparent py-3 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400"
           />
-          {error && (
+          {(error ?? voice.error) && (
             <p role="alert" className="mb-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">
-              {error}
+              {error ?? voice.error}
             </p>
           )}
         </div>
+        <div className="flex items-center justify-end gap-3 px-4 pt-2 sm:px-6">
+          <p aria-live="polite" className="min-w-0 flex-1 truncate text-right text-xs text-zinc-500">
+            {voice.recording ? (
+              <span className="font-mono font-semibold tabular-nums text-cherry">{voice.clock}</span>
+            ) : voice.transcribing ? (
+              "Writing it down…"
+            ) : (
+              <span className="hidden sm:inline">Hold to talk, or tap to start and stop</span>
+            )}
+          </p>
+          <TalkButton voice={voice} disabled={sending} />
+        </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Push to talk (D68): hold the button and speak, let go and your words are written in.
+ * A quick tap starts it instead, and a second tap stops it (easier with a mouse or the keyboard).
+ */
+function TalkButton({ voice, disabled }: { voice: ReturnType<typeof useDictation>; disabled: boolean }) {
+  const pressedAt = useRef(0);
+  const holding = useRef(false);
+  const busy = disabled || voice.transcribing;
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label={voice.recording ? "Stop and write it in" : "Hold to talk"}
+      aria-pressed={voice.recording}
+      title="Hold to talk"
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pressedAt.current = Date.now();
+        if (voice.recording) {
+          holding.current = false;
+          voice.stop();
+          return;
+        }
+        holding.current = true;
+        void voice.start();
+      }}
+      onPointerUp={() => {
+        if (!holding.current) return;
+        holding.current = false;
+        // Held: let go to stop. A quick tap leaves it listening until the next tap.
+        if (Date.now() - pressedAt.current >= 350) voice.stop();
+      }}
+      onPointerCancel={() => {
+        if (holding.current) voice.stop();
+        holding.current = false;
+      }}
+      onClick={(e) => {
+        // Keyboard (Enter or Space): toggle.
+        if (e.detail !== 0) return;
+        if (voice.recording) voice.stop();
+        else void voice.start();
+      }}
+      className={`relative grid h-14 w-14 shrink-0 touch-none select-none place-items-center rounded-full text-white transition-transform [-webkit-touch-callout:none] disabled:opacity-50 ${
+        voice.recording ? "scale-110 bg-cherry-deep shadow-[0_0_0_8px_rgb(210_4_45/0.18),0_12px_30px_-8px_rgb(210_4_45/0.7)]" : "bg-cherry shadow-[0_12px_30px_-10px_rgb(210_4_45/0.7)] hover:scale-105 active:scale-95"
+      }`}
+    >
+      {voice.recording && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-cherry/40" />}
+      {voice.transcribing ? (
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+      ) : voice.recording ? (
+        <span aria-hidden className="relative flex h-5 items-center gap-[3px]">
+          {voice.levels.map((l, i) => (
+            <span key={i} className="w-[3px] rounded-full bg-white transition-[height] duration-75" style={{ height: `${30 + l * 70}%` }} />
+          ))}
+        </span>
+      ) : (
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+        </svg>
+      )}
+    </button>
   );
 }
