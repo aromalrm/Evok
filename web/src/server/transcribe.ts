@@ -36,6 +36,8 @@ export async function transcribe(
   form.append("file", new Blob([audio], { type }), fileName(type));
   form.append("model", TRANSCRIBE_MODEL);
   form.append("response_format", "json");
+  // Dictation (D67): the speaker's own words as clean written text, without filler words.
+  form.append("prompt", "Write down exactly what the speaker says, with normal punctuation. Leave out filler words such as um, uh and er.");
 
   const res = await fetchWithBackoff(
     `${OPENAI_BASE}/audio/transcriptions`,

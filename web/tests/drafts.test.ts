@@ -179,6 +179,42 @@ describe("POST /api/drafts", () => {
   });
 });
 
+describe("POST /api/drafts with the user's own words (D67)", () => {
+  it("keeps the text exactly, calls no model and sends nothing", async () => {
+    const { user, threadId, google } = await seed();
+    const d = fakeDrafter();
+    drafter.current = d;
+    const res = await draftReq(user.id, { threadId, text: "  Yes, Thursday at 3 works.\n\nSam  " });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.text).toBe("Yes, Thursday at 3 works.\n\nSam");
+    expect(d.draft).not.toHaveBeenCalled();
+    const [row] = await db.select().from(drafts);
+    expect(row).toMatchObject({ status: "draft", model: "none" });
+    expect(row.outputTextEnc).not.toContain("Thursday");
+    expect(google.sent).toHaveLength(0);
+
+    // Works without an OpenAI key, and sends once through the usual path.
+    drafter.current = null;
+    const again = await draftReq(user.id, { threadId, text: "Typed reply" });
+    expect(again.status).toBe(200);
+    const { id } = await again.json();
+    expect((await sendReq(user.id, id, { text: "Typed reply" })).status).toBe(200);
+    expect(google.sent).toHaveLength(1);
+    expect((await sendReq(user.id, id, { text: "Typed reply" })).status).toBe(409);
+  });
+
+  it("400 for empty or oversized text; 404 for another user's thread", async () => {
+    const { user, threadId } = await seed();
+    expect((await draftReq(user.id, { threadId, text: "   " })).status).toBe(400);
+    expect((await draftReq(user.id, { threadId, text: "x".repeat(20_001) })).status).toBe(400);
+    expect((await draftReq(user.id, { threadId: "nope", text: "hi" })).status).toBe(400);
+    const { user: other } = await createUser(db, "other@example.com");
+    expect((await draftReq(other.id, { threadId, text: "hi" })).status).toBe(404);
+    expect(await db.select().from(drafts)).toHaveLength(0);
+  });
+});
+
 describe("POST /api/drafts/{id}/send", () => {
   async function drafted() {
     const s = await seed();
@@ -277,6 +313,7 @@ describe("POST /api/transcribe", () => {
     const form = call.body as FormData;
     expect(form.get("model")).toBe("gpt-transcribe");
     expect(form.get("response_format")).toBe("json");
+    expect(form.get("prompt")).toMatch(/filler words/);
     const file = form.get("file") as File;
     expect(file.type).toBe("audio/webm");
     expect(file.name).toBe("speech.webm");
