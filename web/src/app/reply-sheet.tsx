@@ -3,12 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
+import { appendWords, useDictation } from "@/lib/dictation";
 
 const ERRORS: Record<string, string> = {
-  server_not_configured: "Voice isn't set up on the server yet (OPENAI_API_KEY). You can still type.",
-  transcription_failed: "Couldn't hear that clearly. Try again, or type it.",
-  audio_too_large: "That recording is too long. Try a shorter one.",
-  empty_audio: "Didn't catch anything. Tap the mic and speak.",
   already_sent: "This reply was already sent.",
   send_in_progress: "This reply is already being sent.",
   nothing_to_reply_to: "There is no message to reply to in this conversation.",
@@ -23,10 +20,6 @@ function message(err: unknown): string {
   if (typeof navigator !== "undefined" && !navigator.onLine) return "You're offline. Try again when you're connected.";
   return "Something went wrong. Try again.";
 }
-
-/** Longest single recording; well under the 4 MB upload limit. */
-const MAX_RECORDING_MS = 120_000;
-const BARS = 5;
 
 /**
  * Quick reply (D67): type, or tap the mic and talk. Your words go into the box exactly as you said
@@ -58,21 +51,13 @@ export function ReplySheet({
   const [error, setError] = useState<string | null>(null);
   const [markDone, setMarkDone] = useState(true);
   const [sending, setSending] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0));
   const box = useRef<HTMLTextAreaElement>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-  const cleanup = useRef<() => void>(() => {});
   // The reply saved on the server, so a retry after a failed send never sends it twice.
   const draftId = useRef<string | null>(null);
-  const closed = useRef(false);
-  // Set from the tap until recording starts, so a second tap can't open a second microphone.
-  const starting = useRef(false);
   // A send that may have gone through: no second way to send (D67).
   const [unsure, setUnsure] = useState(false);
+  const voice = useDictation({ onText: (words) => setText((t) => appendWords(t, words)), onAuthError });
+  const { recording, transcribing, levels, clock } = voice;
 
   const fail = (err: unknown) => {
     if (err instanceof ApiError && err.status === 401) onAuthError(err);
@@ -80,129 +65,15 @@ export function ReplySheet({
   };
 
   useEffect(() => {
-    closed.current = false;
     // A keyboard or mouse: start typing right away. Phones wait, so the mic is easy to reach.
     if (window.matchMedia("(pointer: fine)").matches) box.current?.focus();
-    return () => {
-      closed.current = true;
-      cleanup.current();
-    };
   }, []);
-
-  const stop = () => {
-    if (recorder.current?.state === "recording") recorder.current.stop();
-    setRecording(false);
-  };
-
-  const start = async () => {
-    if (recording || transcribing || sending || starting.current) return;
-    setError(null);
-    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setError("Voice isn't supported in this browser. Type your reply instead.");
-      return;
-    }
-    starting.current = true;
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      starting.current = false;
-      setError("Microphone not available. Allow microphone access, or type your reply.");
-      return;
-    }
-    if (closed.current) {
-      starting.current = false;
-      return stream.getTracks().forEach((t) => t.stop());
-    }
-
-    // A small live level meter, so you can see it's listening.
-    let ctx: AudioContext | null = null;
-    let raf = 0;
-    try {
-      ctx = new AudioContext();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 64;
-      ctx.createMediaStreamSource(stream).connect(analyser);
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      const tick = () => {
-        analyser.getByteFrequencyData(data);
-        const step = Math.floor(data.length / BARS);
-        setLevels(Array.from({ length: BARS }, (_, i) => Math.min(1, (data[i * step + 1] ?? 0) / 200)));
-        raf = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch {
-      /* no meter: recording still works */
-    }
-    const began = Date.now();
-    const timer = setInterval(() => {
-      const elapsed = Date.now() - began;
-      setSeconds(Math.floor(elapsed / 1000));
-      if (elapsed >= MAX_RECORDING_MS) stop();
-    }, 250);
-    cleanup.current = () => {
-      clearInterval(timer);
-      cancelAnimationFrame(raf);
-      void ctx?.close().catch(() => {});
-      stream.getTracks().forEach((t) => t.stop());
-      if (recorder.current?.state === "recording") recorder.current.stop();
-    };
-
-    let rec: MediaRecorder;
-    try {
-      rec = new MediaRecorder(stream);
-    } catch {
-      cleanup.current();
-      cleanup.current = () => {};
-      starting.current = false;
-      setError("Voice isn't supported in this browser. Type your reply instead.");
-      return;
-    }
-    chunks.current = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
-    rec.onstop = async () => {
-      cleanup.current();
-      cleanup.current = () => {};
-      setLevels(Array(BARS).fill(0));
-      const blob = new Blob(chunks.current, { type: rec.mimeType || "audio/webm" });
-      chunks.current = [];
-      if (blob.size === 0 || closed.current) return;
-      setTranscribing(true);
-      try {
-        const res = await api<{ text: string }>("/api/transcribe", {
-          method: "POST",
-          headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm" },
-          body: blob,
-        });
-        if (closed.current) return;
-        if (res.text) setText((t) => (t.trim() ? `${t.trimEnd()} ${res.text}` : res.text));
-        else setError("Didn't catch anything. Tap the mic and speak.");
-      } catch (err) {
-        if (!closed.current) fail(err);
-      } finally {
-        if (!closed.current) setTranscribing(false);
-      }
-    };
-    recorder.current = rec;
-    try {
-      rec.start();
-    } catch {
-      cleanup.current();
-      cleanup.current = () => {};
-      recorder.current = null;
-      starting.current = false;
-      setError("Couldn't start recording. Type your reply instead.");
-      return;
-    }
-    starting.current = false;
-    setSeconds(0);
-    setRecording(true);
-  };
 
   const send = async () => {
     const body = text.trim();
     if (!body || sending || recording || transcribing) return;
     setError(null);
+    voice.setError(null);
     setSending(true);
     try {
       if (!draftId.current) {
@@ -236,7 +107,6 @@ export function ReplySheet({
   };
 
   const busy = sending || transcribing;
-  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <div
       role="dialog"
@@ -286,7 +156,11 @@ export function ReplySheet({
             {/* Tap to talk, tap again to stop (like a dictation app) */}
             <button
               type="button"
-              onClick={() => (recording ? stop() : void start())}
+              onClick={() => {
+                if (recording) return voice.stop();
+                setError(null);
+                void voice.start();
+              }}
               disabled={busy}
               aria-pressed={recording}
               aria-label={recording ? "Stop recording" : "Talk to reply"}
@@ -348,9 +222,9 @@ export function ReplySheet({
         </div>
         <p className="mt-2 text-[11px] text-zinc-400">Voice is turned into text, then the audio is discarded.</p>
 
-        {error && (
+        {(error ?? voice.error) && (
           <p role="alert" className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">
-            {error}
+            {error ?? voice.error}
           </p>
         )}
       </div>
