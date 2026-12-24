@@ -25,6 +25,37 @@ describe("sanitizeEmailHtml", () => {
   });
 });
 
+describe("sanitizeEmailHtml keeps the email's own layout (D69)", () => {
+  it("keeps style sheets and classes, so phone layouts and hidden preview lines work", () => {
+    const out = sanitizeEmailHtml(
+      `<html><head><style>.pre{display:none}@media (max-width:600px){.col{width:100%!important}}</style></head><body><div class="pre" id="top">Preview</div><td background="https://x/y.png">a</td></body></html>`,
+    );
+    expect(out).toContain("<style>.pre{display:none}@media (max-width:600px){.col{width:100%!important}}</style>");
+    expect(out).toContain('class="pre"');
+    expect(out).toContain('id="top"');
+  });
+
+  it("turns off the email's own dark-mode rules, so no white text on Evok's white page", () => {
+    const out = sanitizeEmailHtml(`<style>.t{color:#111}@media (prefers-color-scheme: dark){.t{color:#fff!important}} @media screen and (PREFERS-COLOR-SCHEME:DARK){.u{color:#eee}}</style><p class="t">Hi &amp; bye</p>`);
+    expect(out).not.toMatch(/prefers-color-scheme\s*:\s*dark/i);
+    expect(out).toContain("<style>.t{color:#111}@media (prefers-color-scheme: evok-light){.t{color:#fff!important}}");
+    expect(out).toContain("Hi &amp; bye");
+  });
+
+  it("keeps CSS child selectors, but a style sheet still can't close itself early", () => {
+    const out = sanitizeEmailHtml(`<style>.a > .b{color:red} x{content:"</style><img src=x onerror=alert(1)>"}</style><p>ok</p>`);
+    expect(out).toContain(".a > .b{color:red}");
+    // The block ends at the first </style>, as a browser reads it; what follows is cleaned as HTML.
+    expect(out).not.toMatch(/onerror/i);
+    expect(out.match(/<\/style>/g)).toHaveLength(1);
+  });
+
+  it("a style sheet can't smuggle in a script or an event handler", () => {
+    const out = sanitizeEmailHtml(`<style>p{color:red}</style ><script>alert(1)</script><style>x{}</style><img src=x onerror="steal()"><svg><style><img src=x onerror=alert(1)></style></svg>`);
+    expect(out).not.toMatch(/<script|onerror|<svg/i);
+  });
+});
+
 describe("toPreview", () => {
   it("drops quoted replies and collapses whitespace", () => {
     expect(toPreview("Sounds good.\n\n> On Monday you wrote:\n> old text", null)).toBe("Sounds good.");
