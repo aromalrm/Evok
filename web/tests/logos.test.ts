@@ -168,11 +168,11 @@ describe("GET /api/logo", () => {
 });
 
 describe("logo security headers", () => {
-  it("next.config gives /api/logo a sandboxed policy after the site-wide one, so it wins", async () => {
+  it("next.config gives /api/logo, /api/img and /api/attachment a sandboxed policy after the site-wide one, so it wins", async () => {
     const { headerRules, LOGO_CSP } = await import("@/lib/security-headers");
     const rules = headerRules();
-    expect(rules.map((r) => r.source)).toEqual(["/(.*)", "/api/logo"]);
-    expect(rules[1].headers).toEqual([{ key: "Content-Security-Policy", value: LOGO_CSP }]);
+    expect(rules.map((r) => r.source)).toEqual(["/(.*)", "/api/logo", "/api/img", "/api/attachment"]);
+    for (const r of rules.slice(1)) expect(r.headers).toEqual([{ key: "Content-Security-Policy", value: LOGO_CSP }]);
     expect(LOGO_CSP).toMatch(/default-src 'none'.*sandbox/);
     expect(LOGO_CSP).not.toMatch(/script-src/);
   });

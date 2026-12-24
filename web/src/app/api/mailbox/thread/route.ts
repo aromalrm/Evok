@@ -12,6 +12,6 @@ export const GET = handle(async (request: Request) => {
   const db = requireDb();
   await rateLimit(db, session.userId, "mailbox");
   const account = await senderAccount(db, session.userId, url.searchParams.get("account"));
-  const thread = await getMailboxThread(gmailForAccount(account), url.searchParams.get("id") ?? "", box);
+  const thread = await getMailboxThread(gmailForAccount(account), url.searchParams.get("id") ?? "", box, { userId: session.userId, accountId: account.id, accountEmail: account.email });
   return Response.json(thread, { headers: { "Cache-Control": "no-store" } });
 });

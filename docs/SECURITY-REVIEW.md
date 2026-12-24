@@ -17,7 +17,7 @@ Whole-codebase review of `web/` (every API route, auth, sync, AI, unsubscribe, p
 - **Google sign-in:** random `state` in an HttpOnly cookie, checked on return; ID token verified against Google's keys, issuer, audience and `email_verified`; required scopes checked.
 - **Authorization:** every data route requires a session, and every query is scoped to the user (`accounts.userId`), including threads, drafts, actions, rank corrections, unsubscribe, search and account removal. IDs are validated as UUIDs.
 - **Webhook and cron:** Pub/Sub pushes must carry a Google-signed token for our audience and service account; cron needs `CRON_SECRET`, compared in constant time.
-- **Email HTML:** sanitized on the server (no scripts, forms, frames or handlers; links get `noopener noreferrer`), shown in a sandboxed frame without scripts, remote images blocked until "Show images", and `frame-src 'self'` stops a link from navigating the frame.
+- **Email HTML:** sanitized on the server (no scripts, forms, frames or handlers; links get `noopener noreferrer`), shown in a sandboxed frame without scripts, no remote loads (pictures come through Evok's proxy, D70), and `frame-src 'self'` stops a link from navigating the frame.
 - **Sending mail:** header values have line breaks removed (no header injection); a draft is sent at most once; nothing sends without the user's tap.
 - **Encryption at rest:** AES-256-GCM with a random IV per value for tokens and bodies.
 - **Abuse limits:** rate limits on every costly route and a daily AI budget; audio uploads capped at 4 MB.
@@ -95,6 +95,14 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Microphone.** One recording at a time; the mic is released when the sheet closes or when recording can't start. Audio goes only to `/api/transcribe` and is not kept.
 - **Nothing logged.** No reply text, subject or audio is logged.
 - **Tests and checks.** New API tests cover the written-reply path (exact text, no model, encrypted, send once, 400/404 cases). Browser checks covered dictation, edit and send on phone, tablet and PC, in light and dark.
+
+## Review, whole emails, pictures and files (D70), 24 December 2026
+
+- **Picture proxy** (`/api/img`): fetches only addresses signed for the signed-in user (HMAC-SHA256 from `SESSION_SECRET`, compared in constant time), so it is no open proxy and one user's links don't work for another. The fetch uses the shared guard in `guarded-fetch.ts` (moved from the logo code): public addresses only, the connection's own DNS answer checked (no rebinding), every redirect checked, 6-second timeout, plain http only on port 80. Only image types are passed on, capped at 4 MB, with `nosniff`, a `sandbox` policy (an SVG opened on its own can't run script; set in next.config too, as the site-wide header would win) and `private` caching. Session and rate limit (900 a minute) apply. Senders still learn that an email was opened, as with Gmail.
+- **Email frame policy is now stricter:** `img-src 'self' data:` (was every http and https address after a tap). Every picture address in an email (`<img>`, background attributes, inline styles, style sheets) is rewritten to the proxy or to the email's own attachment; anything not rewritten can't load.
+- **Attachments** (`/api/attachment`): the account must be the user's own (checked against the database), and message and part ids must match strict patterns. Read from Gmail with the user's existing permission; nothing stored. Only PNG, JPEG, GIF and WebP open in place; every other type (HTML, SVG, PDF…) is sent as `application/octet-stream` with `Content-Disposition: attachment`, so nothing runs on Evok's origin. File names are made safe for the header. `nosniff`, the `sandbox` policy and a rate limit (120 a minute) apply; files over 4 MB link to Gmail.
+- **Live read on open:** an opened card reads the thread from Gmail by the user's own thread's Gmail id; Evok's saved copy is the fallback. No body is logged.
+- **Colours on the device:** `localStorage` keeps only logo addresses (`/api/logo?d=<domain>`) and colours, no names, subjects or bodies; the domain is what the browser's own cache already holds.
 
 ## Review, email style sheets and brand colours (D69), 24 December 2026
 

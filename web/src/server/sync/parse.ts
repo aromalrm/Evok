@@ -30,7 +30,8 @@ export type ParsedThread = {
   messages: ParsedMessage[];
 };
 
-const MAX_BODY_CHARS = 200_000;
+/** D70: generous, so long newsletters arrive whole (Gmail itself clips at about 100 KB). */
+export const MAX_BODY_CHARS = 1_000_000;
 
 function header(part: GmailPart | undefined, name: string): string | null {
   const h = part?.headers?.find((x) => x.name.toLowerCase() === name.toLowerCase());
@@ -51,21 +52,30 @@ function decodeData(data: string, charset: string): string {
   }
 }
 
-/** Finds the first inline text/plain and text/html bodies in a MIME tree. */
+/**
+ * The email's text and HTML bodies. D70: every inline part is kept, in order, not just the first:
+ * Apple Mail and others split one email into several HTML parts around each picture, and a
+ * forwarded email arrives as a part of its own. (A text-or-HTML choice, multipart/alternative,
+ * still gives one of each, as only the matching type is collected.)
+ */
 export function extractBodies(root: GmailPart | undefined): { text: string | null; html: string | null } {
-  let text: string | null = null;
-  let html: string | null = null;
+  const texts: string[] = [];
+  const htmls: string[] = [];
   const walk = (part: GmailPart) => {
     const isAttachment = Boolean(part.filename) || Boolean(part.body?.attachmentId);
     if (!isAttachment && part.body?.data) {
-      if (part.mimeType === "text/plain" && text === null) text = decodeData(part.body.data, charsetOf(part));
-      if (part.mimeType === "text/html" && html === null) html = decodeData(part.body.data, charsetOf(part));
+      if (part.mimeType === "text/plain") texts.push(decodeData(part.body.data, charsetOf(part)));
+      if (part.mimeType === "text/html") htmls.push(decodeData(part.body.data, charsetOf(part)));
     }
     part.parts?.forEach(walk);
   };
   if (root) walk(root);
-  const cap = (s: string | null) => (s && s.length > MAX_BODY_CHARS ? s.slice(0, MAX_BODY_CHARS) : s);
-  return { text: cap(text), html: cap(html) };
+  const join = (all: string[], gap: string) => {
+    if (all.length === 0) return null;
+    const s = all.join(gap);
+    return s.length > MAX_BODY_CHARS ? s.slice(0, MAX_BODY_CHARS) : s;
+  };
+  return { text: join(texts, "\n\n"), html: join(htmls, "\n") };
 }
 
 /** Gmail's snippet escapes a few HTML entities; undo them so it reads as plain text. */

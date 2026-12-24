@@ -21,8 +21,8 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
-import { brandCover } from "@/lib/brand-color";
-import { initialsOf, SenderAvatar, useBrandColor } from "./sender-avatar";
+import { brandCover, type Brand } from "@/lib/brand-color";
+import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
@@ -788,6 +788,23 @@ function coverOf(item: FeedItem): string {
   return `linear-gradient(160deg, hsl(${hue} 34% 34%) 0%, hsl(${(hue + 28) % 360} 38% 20%) 50%, hsl(${(hue + 40) % 360} 30% 9%) 100%)`;
 }
 
+/**
+ * D70: the brand colour over the card's own cover. Known at once for most senders (kept on the
+ * device, loaded ahead); when it arrives late it fades in instead of snapping.
+ */
+function BrandLayer({ brand }: { brand: Brand | null }) {
+  const [last, setLast] = useState(brand);
+  if (brand && brand !== last) setLast(brand);
+  const shown = brand ?? last;
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+      style={{ backgroundImage: shown ? brandCover(shown) : undefined, opacity: brand ? 1 : 0 }}
+    />
+  );
+}
+
 /** A card waiting behind the top one, in the colour it will have (D69: its brand's, if any). */
 function PeekCard({ item, depth }: { item: FeedItem; depth: number }) {
   const brand = useBrandColor(item.from?.email, item.from?.name);
@@ -795,8 +812,9 @@ function PeekCard({ item, depth }: { item: FeedItem; depth: number }) {
     <div
       aria-hidden
       className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card transition-[transform,opacity] duration-300"
-      style={{ backgroundImage: brand ? brandCover(brand) : coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
+      style={{ backgroundImage: coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
     >
+      <BrandLayer brand={brand} />
       <div className="absolute inset-0 bg-black/25" />
     </div>
   );
@@ -824,6 +842,12 @@ function CardStack({
   onError: (e: unknown) => void;
 }) {
   const visible = items.slice(0, 3);
+  // D70: the next cards' logos and colours are ready before they come up.
+  const upcoming = items.slice(0, 10).map((i) => `${i.from?.email ?? ""}\n${i.from?.name ?? ""}`).join("\n");
+  useEffect(() => {
+    prefetchSenders(items.slice(0, 10).map((i) => ({ email: i.from?.email, name: i.from?.name })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `upcoming` stands for these senders
+  }, [upcoming]);
   const { unsub, run } = useUnsubscribe(items, onUnsubscribed, onError);
   return (
     <div className="flex flex-1 flex-col items-center">
@@ -1119,9 +1143,11 @@ function SwipeCard({
       }}
     >
       {/* No words or tint while swiping (D67): the card just follows the finger. */}
-      <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none]">
+      {/* D70: no bounce past either end, which showed a white gap above the cover or below the email. */}
+      <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-none [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
-        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: brand ? brandCover(brand) : coverOf(item) }}>
+        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
+          <BrandLayer brand={brand} />
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
           <div aria-hidden className={`pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] ${light ? "text-black/[0.05]" : "text-white/[0.06]"}`}>
             {initials(name)}
