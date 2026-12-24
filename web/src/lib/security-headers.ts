@@ -1,6 +1,7 @@
 // Security headers for every response (M12: Google's CASA review scans for these).
-// Email HTML renders in a sandboxed srcdoc iframe that inherits this policy, so images
-// (shown only after "Show images") and inline styles in emails must stay allowed.
+// Email HTML renders in a sandboxed srcdoc iframe that inherits this policy, so inline styles
+// in emails must stay allowed. The frame adds its own, stricter policy: pictures only from Evok
+// itself (D70: the picture proxy and attachments), nothing else remote.
 
 export function contentSecurityPolicy(dev = false): string {
   return [
@@ -47,5 +48,8 @@ export function headerRules(dev = false) {
   return [
     { source: "/(.*)", headers: securityHeaders(dev) },
     { source: "/api/logo", headers: [{ key: "Content-Security-Policy", value: LOGO_CSP }] },
+    // D70: email pictures and attachments come from other people too: same locked-down policy.
+    { source: "/api/img", headers: [{ key: "Content-Security-Policy", value: LOGO_CSP }] },
+    { source: "/api/attachment", headers: [{ key: "Content-Security-Policy", value: LOGO_CSP }] },
   ];
 }
