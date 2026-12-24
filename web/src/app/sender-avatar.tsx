@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { brandColor, type Brand } from "@/lib/brand-color";
 import { logoUrl } from "@/lib/logo-domain";
 
 /** Logos that failed to load this session: show initials straight away next time. */
@@ -31,7 +32,7 @@ export function SenderAvatar({
   logoClassName?: string;
   max?: number;
 }) {
-  const url = logoUrl(email);
+  const url = logoUrl(email, name);
   const [ok, setOk] = useState<boolean | null>(null);
   const [bad, setBad] = useState(() => !!url && failed.has(url));
   const show = url && !bad;
@@ -63,4 +64,51 @@ export function SenderAvatar({
       )}
     </span>
   );
+}
+
+/** Brand colours already read this session (null: no logo, or nothing to read). */
+const colors = new Map<string, Brand | null>();
+
+/** Reads a loaded logo's pixels on a small canvas. The logo comes from Evok itself, so it's allowed. */
+function readBrand(img: HTMLImageElement): Brand | null {
+  if (img.naturalWidth < 24) return null;
+  try {
+    const size = 40;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, size, size);
+    return brandColor(ctx.getImageData(0, 0, size, size).data, size);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * D69: the sender's brand colour for the card behind their logo, or null (people, no logo, or
+ * the logo can't be read). Uses the same logo request as SenderAvatar, so the browser asks once.
+ */
+export function useBrandColor(email: string | null | undefined, name?: string | null): Brand | null {
+  const url = logoUrl(email, name);
+  const [read, setRead] = useState<{ url: string; brand: Brand | null } | null>(null);
+  useEffect(() => {
+    if (!url || colors.has(url) || failed.has(url)) return;
+    let live = true;
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      const brand = readBrand(img);
+      colors.set(url, brand);
+      if (live) setRead({ url, brand });
+    };
+    img.onerror = () => colors.set(url, null);
+    img.src = url;
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  if (!url) return null;
+  if (read?.url === url) return read.brand;
+  return colors.get(url) ?? null;
 }

@@ -82,17 +82,35 @@ export function clearLogoCacheForTesting() {
   cache.clear();
 }
 
-export async function findLogo(domain: string, deps: LogoDeps = defaults, now = Date.now()): Promise<Logo | null> {
-  const hit = cache.get(domain);
+export function findLogo(domain: string, deps: LogoDeps = defaults, now = Date.now()): Promise<Logo | null> {
+  return cached(domain, now, async () => (await fromBimi(domain, deps)) ?? (await fromWebsite(domain, deps)));
+}
+
+/**
+ * D69: a GitHub app's own logo ("vercel" → Vercel's), as GitHub shows it on the app's page,
+ * github.com/apps/<name>. The image is fetched the same careful way as any logo.
+ */
+export function findAppLogo(app: string, deps: LogoDeps = defaults, now = Date.now()): Promise<Logo | null> {
+  return cached(`app:${app}`, now, async () => {
+    const page = await safeFetch(`https://github.com/apps/${encodeURIComponent(app)}`, deps, "text/html");
+    if (!page) return null;
+    const html = new TextDecoder().decode(await readCapped(page.res, MAX_HTML_BYTES));
+    const avatar = /https:\/\/avatars\.githubusercontent\.com\/(?:in|ml)\/\d+/.exec(html)?.[0];
+    return avatar ? fetchImage(`${avatar}?s=200`, deps, false) : null;
+  });
+}
+
+async function cached(key: string, now: number, look: () => Promise<Logo | null>): Promise<Logo | null> {
+  const hit = cache.get(key);
   if (hit && hit.until > now) return hit.logo;
   let logo: Logo | null = null;
   try {
-    logo = (await fromBimi(domain, deps)) ?? (await fromWebsite(domain, deps));
+    logo = await look();
   } catch {
     logo = null;
   }
   if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value!);
-  cache.set(domain, { logo, until: now + (logo ? HIT_TTL : MISS_TTL) });
+  cache.set(key, { logo, until: now + (logo ? HIT_TTL : MISS_TTL) });
   return logo;
 }
 
