@@ -5,7 +5,7 @@ import { clearLabelCache } from "@/server/actions";
 import { createSessionToken, SESSION_COOKIE } from "@/server/session";
 import { parseThread } from "@/server/sync/parse";
 import { upsertThread } from "@/server/sync/store";
-import { messages } from "@/db/schema";
+import { messages, threads } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
@@ -13,6 +13,17 @@ import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 
 let db: Db;
 vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+// D70: opening a thread reads it fresh from Gmail. A fake Gmail: by default it fails, so the
+// saved copy is shown; a test can hand it a thread.
+const live = vi.hoisted(() => ({ thread: null as unknown }));
+vi.mock("@/server/accounts", async (orig) => {
+  const real = await orig<typeof import("@/server/accounts")>();
+  return {
+    ...real,
+    gmailForAccount: (...args: Parameters<typeof real.gmailForAccount>) =>
+      Object.assign(real.gmailForAccount(...args), { getThread: async () => (live.thread ? live.thread : Promise.reject(new Error("offline"))) }),
+  };
+});
 
 const { POST: postAction } = await import("@/app/api/actions/route");
 const { GET: getThread } = await import("@/app/api/threads/[id]/route");
@@ -116,6 +127,49 @@ describe("POST /api/actions", () => {
 });
 
 describe("GET /api/threads/[id]", () => {
+  afterEach(() => {
+    live.thread = null;
+  });
+
+  it("D70: reads the whole email from Gmail: every part, pictures through Evok, files listed", async () => {
+    const { user, threadId } = await setup();
+    await db.update(threads).set({ gmailThreadId: "18c0ffee000000aa" }).where(eq(threads.id, threadId));
+    const b64 = (x: string) => Buffer.from(x).toString("base64url");
+    live.thread = {
+      id: "t1",
+      messages: [
+        {
+          id: "18c0ffee00000001",
+          threadId: "t1",
+          labelIds: ["INBOX"],
+          internalDate: String(Date.parse("2026-12-01T10:00:00Z")),
+          payload: {
+            mimeType: "multipart/mixed",
+            headers: [{ name: "From", value: "Ada <ada@example.com>" }, { name: "Subject", value: "Contract" }],
+            parts: [
+              { partId: "0", mimeType: "text/html", body: { data: b64(`<p>Before</p><img src="cid:sig1"><img src="https://cdn.example.com/a.png">`) } },
+              { partId: "1", mimeType: "image/png", filename: "sig.png", headers: [{ name: "Content-ID", value: "<sig1>" }], body: { attachmentId: "x1", size: 900 } },
+              { partId: "2", mimeType: "text/html", body: { data: b64("<p>After</p>") } },
+              { partId: "3", mimeType: "application/pdf", filename: "invoice.pdf", body: { attachmentId: "x2", size: 52000 } },
+              { partId: "4", mimeType: "video/mp4", filename: "big.mp4", body: { attachmentId: "x3", size: 9_000_000 } },
+            ],
+          },
+        },
+      ],
+    };
+    const t = await (await getThread(await req(`/api/threads/${threadId}`, user.id), ctx(threadId))).json();
+    const m = t.messages[0];
+    expect(m.html).toContain("<p>Before</p>");
+    expect(m.html).toContain("<p>After</p>");
+    expect(m.html).toMatch(/src="\/api\/attachment\?account=[0-9a-f-]+&amp;message=18c0ffee00000001&amp;part=1"/);
+    expect(m.html).toMatch(/src="\/api\/img\?u=https%3A%2F%2Fcdn\.example\.com%2Fa\.png&amp;s=[\w-]{24}"/);
+    expect(m.html).not.toContain("https://cdn.example.com");
+    expect(m.attachments.map((a: { name: string }) => a.name)).toEqual(["invoice.pdf", "big.mp4"]);
+    expect(m.attachments[0].url).toMatch(/^\/api\/attachment\?/);
+    expect(m.attachments[1].url).toBeNull();
+    expect(m.attachments[1].gmailUrl).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?authuser=/);
+  });
+
   it("returns decrypted messages with sanitised HTML", async () => {
     const { user, threadId } = await setup();
     const res = await getThread(await req(`/api/threads/${threadId}`, user.id), ctx(threadId));

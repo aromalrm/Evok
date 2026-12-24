@@ -49,15 +49,20 @@ function MessageBlock({ m, still, swipe }: { m: ThreadMessage; still: boolean; s
       {m.html ? (
         <EmailHtml html={m.html} still={still} swipe={swipe} />
       ) : (
-        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[15px] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{m.text ?? "(empty message)"}</p>
+        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[15px] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{linkify(m.text ?? "(empty message)")}</p>
       )}
+      {m.shortened && (
+        <p className="px-4 pb-4 text-xs font-medium text-zinc-500 sm:px-6">This long thread is shortened here to load quickly. Open it in Gmail to see this message in full.</p>
+      )}
+      {m.attachments && m.attachments.length > 0 && <Attachments files={m.attachments} />}
     </article>
   );
 }
 
 /**
  * Renders sanitised email HTML in a sandboxed frame: no scripts (no allow-scripts), and a CSP
- * that blocks remote images and fonts until the user asks for them. Emails laid out wider than
+ * that allows no remote loads at all. D70: pictures show straight away because the server has
+ * pointed them at Evok's own picture proxy and attachments ('self'); nothing else can load. Emails laid out wider than
  * the screen (most newsletters are 600-700px) are scaled down to fit, as mail apps do.
  * D69: the fit measures both edges (content centred wider than the screen spills off the left
  * too), refits when the frame changes width, and long code lines wrap instead of shrinking.
@@ -92,8 +97,77 @@ function contentSize(d: Document, room: number, zoom: number): { span: number; w
   return { span: right - left, widest: Math.max(right, widest + pad) };
 }
 
+/** Web addresses in a plain-text email become links, as in Gmail (D70). */
+function linkify(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g);
+  return parts.map((p, i) =>
+    i % 2 === 1 ? (
+      <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-cherry underline underline-offset-2">
+        {p}
+      </a>
+    ) : (
+      p
+    ),
+  );
+}
+
+function size(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** D70: the files an email carries, to open or download. Too big for Evok: open it in Gmail. */
+function Attachments({ files }: { files: NonNullable<ThreadMessage["attachments"]> }) {
+  return (
+    <div className="flex flex-wrap gap-2 px-4 pb-5 pt-1 sm:px-6" data-attachments="">
+      {files.map((f, i) => {
+        // Only types Evok shows in place get a thumbnail (an iPhone HEIC photo downloads instead).
+        const picture = /^image\/(png|jpe?g|gif|webp)$/.test(f.type);
+        const href = f.url ?? f.gmailUrl;
+        return (
+          <a
+            key={i}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex min-w-0 max-w-full items-center gap-2.5 rounded-2xl bg-zinc-100 py-2 pl-2 pr-3.5 text-sm transition hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+          >
+            {picture && f.url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the user's own attachment, behind the session
+              <img src={f.url} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
+            ) : (
+              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[10px] font-extrabold uppercase text-cherry dark:bg-zinc-900">
+                {(f.name.split(".").pop() ?? "file").slice(0, 4)}
+              </span>
+            )}
+            <span className="min-w-0">
+              <span className="block truncate font-semibold text-ink dark:text-zinc-100">{f.name}</span>
+              <span className="block text-xs text-zinc-500">{f.url ? size(f.size) : `${size(f.size)} · open in Gmail`}</span>
+            </span>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The email's height as shown, after shrinking (D70). Some browsers report the page's height before
+ * the zoom, which left a white gap under the email; the body's own box (flow-root, so it holds its
+ * children's margins) is the shown height. The smaller of the two is the true one.
+ */
+function contentHeight(d: Document): number {
+  const scroll = d.documentElement.scrollHeight;
+  // Unshrunk, the page height is right, and it also counts anything placed outside the body.
+  const zoomed = Boolean(d.body?.style.zoom) && d.body.style.zoom !== "1";
+  const box = zoomed ? Math.ceil(d.body.getBoundingClientRect().bottom + (d.defaultView?.scrollY ?? 0)) : 0;
+  const h = box > 0 ? Math.min(scroll, box) : scroll;
+  return Math.min(Math.max(h, 60), 40000);
+}
+
 export function EmailHtml({ html, still = false, swipe }: { html: string; still?: boolean; swipe?: SwipeInput }) {
-  const [showImages, setShowImages] = useState(false);
   const [height, setHeight] = useState(200);
   const frame = useRef<HTMLIFrameElement>(null);
   const swipeRef = useRef(swipe);
@@ -102,15 +176,13 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
   }, [swipe]);
   const zoomed = usePageZoomed();
   const canSwipe = Boolean(swipe);
-  const hasRemoteImages = useMemo(() => /<img[^>]+src=["']?https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html), [html]);
 
-  const imgSrc = showImages ? "data: cid: https: http:" : "data: cid:";
   const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src data:">
 <base target="_blank">
-<style>html,body{margin:0}body{padding:4px 16px 20px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;background:#fff;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{color:#d2042d}${still ? "html,body{overflow:hidden}" : ""}${canSwipe ? "html{touch-action:pan-y pinch-zoom}" : ""}</style>
-</head><body>${html}</body></html>`, [html, imgSrc, still, canSwipe]);
+<style>html,body{margin:0}body{display:flow-root;padding:4px 16px 20px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18181b;background:#fff;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{color:#d2042d}${still ? "html,body{overflow:hidden}" : ""}${canSwipe ? "html{touch-action:pan-y pinch-zoom}" : ""}</style>
+</head><body>${html}</body></html>`, [html, still, canSwipe]);
 
   useEffect(() => {
     const el = frame.current;
@@ -134,7 +206,7 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
         zoom = Math.max(0.1, zoom * (room / need));
         d.body.style.zoom = String(zoom);
       }
-      setHeight(Math.min(Math.max(d.documentElement.scrollHeight, 60), 40000));
+      setHeight(contentHeight(d));
     };
     // The frame can change width without the window resizing (a card settling, a panel opening).
     const sized = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => el.clientWidth !== lastRoom && fit()) : null;
@@ -170,7 +242,7 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
       observer?.disconnect();
       const body = el.contentDocument?.body;
       if (body && typeof ResizeObserver !== "undefined") {
-        observer = new ResizeObserver(() => setHeight(Math.min(Math.max(el.contentDocument?.documentElement.scrollHeight ?? 60, 60), 40000)));
+        observer = new ResizeObserver(() => el.contentDocument && setHeight(contentHeight(el.contentDocument)));
         observer.observe(body);
       }
     };
@@ -195,11 +267,6 @@ export function EmailHtml({ html, still = false, swipe }: { html: string; still?
   return (
     // data-email-frame: on the inbox card the frame takes no pointer, so a mouse drag here swipes.
     <div data-email-frame="">
-      {hasRemoteImages && !showImages && (
-        <button onClick={() => setShowImages(true)} className="mx-4 mb-2 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 sm:mx-6 dark:bg-zinc-800 dark:text-zinc-300">
-          Images blocked for privacy · Show images
-        </button>
-      )}
       <iframe
         ref={frame}
         title="Email content"

@@ -5,6 +5,7 @@ const BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 export type GmailHeader = { name: string; value: string };
 export type GmailPart = {
+  partId?: string;
   mimeType?: string;
   filename?: string;
   headers?: GmailHeader[];
@@ -95,6 +96,16 @@ export class GmailClient {
 
   getThread(id: string) {
     return this.get<GmailThread>(`/threads/${encodeURIComponent(id)}`, { format: "full" });
+  }
+
+  /** One message, every part (D70: to find an attachment). */
+  getFullMessage(id: string) {
+    return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}`, { format: "full" });
+  }
+
+  /** An attachment's bytes, base64url in `data` (D70). */
+  getAttachment(messageId: string, attachmentId: string) {
+    return this.get<{ size?: number; data?: string }>(`/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`);
   }
 
   /**

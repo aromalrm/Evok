@@ -1,9 +1,9 @@
 import "server-only";
-import { lookup as systemLookup, type LookupAddress } from "node:dns";
 import { resolveTxt as systemResolveTxt } from "node:dns/promises";
-import { request } from "node:https";
-import { Readable } from "node:stream";
-import { isPrivateAddress, isSafeUnsubscribeUrl, resolvesToPublic } from "./unsubscribe";
+import { pinnedFetch, readCapped, safeFetch as guardedFetch } from "./guarded-fetch";
+import { resolvesToPublic } from "./unsubscribe";
+
+export { publicOnlyLookup } from "./guarded-fetch";
 
 /**
  * D68: a company's logo for its emails. First the verified brand logo it publishes for email
@@ -19,7 +19,6 @@ export type Logo = { body: Uint8Array; type: string };
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml"]);
 const MAX_IMAGE_BYTES = 200_000;
 const MAX_HTML_BYTES = 400_000;
-const TIMEOUT_MS = 3000;
 const HIT_TTL = 24 * 3600e3;
 const MISS_TTL = 6 * 3600e3;
 const MAX_CACHE = 1000;
@@ -29,51 +28,6 @@ export type LogoDeps = {
   resolveTxt: (name: string) => Promise<string[][]>;
   isPublic: (url: URL) => Promise<boolean>;
 };
-type LookupFn = (host: string, opts: { all: true; verbatim: true }, cb: (err: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void) => void;
-type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
-
-/**
- * A DNS lookup for the connection itself that only ever answers with public addresses. The check
- * and the connection use the same answer, so a name can't pass as public and then be re-pointed
- * at a private address (DNS rebinding).
- */
-export function publicOnlyLookup(dnsLookup: LookupFn = systemLookup as unknown as LookupFn) {
-  return (hostname: string, options: { all?: boolean }, callback: LookupCallback) => {
-    dnsLookup(hostname, { all: true, verbatim: true }, (err, addresses) => {
-      if (err) return callback(err, []);
-      if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
-        return callback(Object.assign(new Error("address not public"), { code: "EPRIVATE" }), []);
-      }
-      if (options?.all) return callback(null, addresses);
-      callback(null, addresses[0].address, addresses[0].family);
-    });
-  };
-}
-
-/** GET over https with the pinned, public-only lookup above; answers like `fetch` (no redirects followed). */
-const pinnedFetch = ((input: string | URL, init?: RequestInit) =>
-  new Promise<Response>((resolve, reject) => {
-    const url = new URL(String(input));
-    const req = request(
-      url,
-      { method: "GET", headers: init?.headers as Record<string, string>, lookup: publicOnlyLookup() as never, timeout: TIMEOUT_MS, signal: init?.signal ?? undefined },
-      (res) => {
-        const status = res.statusCode ?? 0;
-        if (status < 200 || status > 599) {
-          res.destroy();
-          return reject(new Error("bad status"));
-        }
-        const headers = new Headers();
-        for (const [k, v] of Object.entries(res.headers)) if (v != null) headers.set(k, Array.isArray(v) ? v.join(", ") : String(v));
-        const body = status === 204 || status === 304 ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>);
-        resolve(new Response(body, { status, headers }));
-      },
-    );
-    req.on("timeout", () => req.destroy(new Error("timeout")));
-    req.on("error", reject);
-    req.end();
-  })) as typeof fetch;
-
 const defaults: LogoDeps = { fetch: pinnedFetch, resolveTxt: systemResolveTxt, isPublic: resolvesToPublic };
 
 const cache = new Map<string, { logo: Logo | null; until: number }>();
@@ -187,72 +141,7 @@ async function fetchImage(href: string, deps: LogoDeps, svgOnly: boolean): Promi
   return { body, type: type === "image/vnd.microsoft.icon" ? "image/x-icon" : type };
 }
 
-/** GET a public https URL, following at most 3 redirects, each one checked again. */
-async function safeFetch(href: string, deps: LogoDeps, accept: string): Promise<{ res: Response; url: URL } | null> {
-  let url: URL;
-  try {
-    url = new URL(href);
-  } catch {
-    return null;
-  }
-  for (let hop = 0; hop < 4; hop++) {
-    if (!isSafeUnsubscribeUrl(url) || !(await deps.isPublic(url))) return null;
-    let res: Response;
-    try {
-      res = await deps.fetch(url.href, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { accept: accept === "image/" ? "image/*" : "text/html", "user-agent": "Mozilla/5.0 (compatible; EvokLogo/1.0)" },
-      });
-    } catch {
-      return null;
-    }
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      void res.body?.cancel().catch(() => {});
-      if (!loc) return null;
-      try {
-        url = new URL(loc, url);
-      } catch {
-        return null;
-      }
-      continue;
-    }
-    if (!res.ok) {
-      void res.body?.cancel().catch(() => {});
-      return null;
-    }
-    return { res, url };
-  }
-  return null;
-}
-
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
-  if (!res.body) return new Uint8Array();
-  const reader = res.body.getReader();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value);
-      size += value.length;
-      if (size >= max) {
-        void reader.cancel().catch(() => {});
-        break;
-      }
-    }
-  } catch {
-    /* keep what arrived */
-  }
-  const out = new Uint8Array(Math.min(size, max));
-  let at = 0;
-  for (const p of parts) {
-    const take = Math.min(p.length, out.length - at);
-    out.set(p.subarray(0, take), at);
-    at += take;
-    if (at >= out.length) break;
-  }
-  return out;
+/** GET for logos: https only, the shared guard. */
+function safeFetch(href: string, deps: LogoDeps, accept: string) {
+  return guardedFetch(href, deps, { accept: accept === "image/" ? "image/*" : "text/html" });
 }

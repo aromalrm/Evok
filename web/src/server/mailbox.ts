@@ -3,7 +3,10 @@ import { GoogleApiError, RATE_LIMIT_REASONS } from "./google/fetch";
 import type { GmailClient, GmailMessage, GmailPart } from "./google/gmail";
 import { GoogleAuthExpiredError } from "./google/oauth";
 import { HttpError } from "./http";
+import { attachmentsOf } from "./attachments";
+import { proxiedImageUrl } from "./images";
 import { sanitizeEmailHtml } from "./sanitize";
+import { fitThread } from "./thread-fit";
 import { decodeSnippet, extractBodies, parseAddress } from "./sync/parse";
 import type { ThreadMessage } from "./threads";
 
@@ -117,10 +120,12 @@ export async function listMailbox(gmail: GmailClient, box: Mailbox, cursor: stri
 
 export type MailboxThread = { id: string; subject: string | null; messages: ThreadMessage[] };
 
-const MAX_TEXT = 200_000;
 
 /** A whole thread from Gmail, exactly as sent: every message's full body, HTML sanitised. */
-export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string, box: Mailbox = "all"): Promise<MailboxThread> {
+/** Who is reading, for picture and attachment links (D70). */
+export type ReaderContext = { userId: string; accountId: string; accountEmail: string };
+
+export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string, box: Mailbox = "all", reader?: ReaderContext): Promise<MailboxThread> {
   const t = await gmail.getThread(parseGmailId(gmailThreadId));
   const sorted = (t.messages ?? []).slice().sort((a, b) => dateOf(a) - dateOf(b));
   // An unsent draft is not part of the conversation; only Drafts shows it (as the folder list does).
@@ -130,19 +135,22 @@ export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string
   return {
     id: t.id,
     subject: header(all[0].payload, "Subject"),
-    messages: all.map((m) => {
+    messages: fitThread(all.map((m) => {
       const { text, html } = extractBodies(m.payload);
       const labels = m.labelIds ?? [];
+      const gmailUrl = `https://mail.google.com/mail/?authuser=${encodeURIComponent(reader?.accountEmail ?? "")}#all/${encodeURIComponent(t.id)}`;
+      const carried = reader ? attachmentsOf(m.payload, { accountId: reader.accountId, messageId: m.id, gmailUrl }, html) : null;
       return {
         id: m.id,
         from: parseAddress(header(m.payload, "From")),
         to: header(m.payload, "To"),
         cc: header(m.payload, "Cc"),
         sentAt: new Date(dateOf(m)).toISOString(),
-        text: text ? text.slice(0, MAX_TEXT) : html ? null : decodeSnippet(m.snippet ?? "") || null,
-        html: html ? sanitizeEmailHtml(html.slice(0, MAX_TEXT)) : null,
+        text: text ? text : html ? null : decodeSnippet(m.snippet ?? "") || null,
+        html: html ? sanitizeEmailHtml(html, reader ? { image: (u) => proxiedImageUrl(reader.userId, u), cid: carried!.cid } : {}) : null,
         isSentByUser: labels.includes("SENT") || labels.includes("DRAFT"),
+        ...(carried ? { attachments: carried.attachments } : {}),
       };
-    }),
+    })),
   };
 }

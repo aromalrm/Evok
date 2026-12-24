@@ -21,6 +21,20 @@ describe("Gmail parsing", () => {
     expect(bodies).toEqual({ text: "plain body", html: "<p>html body</p>" });
   });
 
+  it("keeps every part of an email split around pictures, not just the first (D70)", () => {
+    const b64 = (s: string) => Buffer.from(s).toString("base64url");
+    const bodies = extractBodies({
+      mimeType: "multipart/mixed",
+      parts: [
+        { mimeType: "text/html", body: { data: b64("<p>Before the photo</p>") } },
+        { mimeType: "image/jpeg", filename: "photo.jpg", body: { attachmentId: "a1" } },
+        { mimeType: "text/html", body: { data: b64("<p>After the photo</p>") } },
+      ],
+    });
+    expect(bodies.html).toBe("<p>Before the photo</p>\n<p>After the photo</p>");
+    expect(bodies.text).toBeNull();
+  });
+
   it("decodes non-UTF-8 charsets", () => {
     const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xe9]).toString("base64url"); // "café"
     const bodies = extractBodies({

@@ -20,6 +20,9 @@ export const RATE_LIMITS = {
   push: { limit: 20, windowSeconds: 60 },
   unsubscribe: { limit: 60, windowSeconds: 60 },
   logo: { limit: 300, windowSeconds: 60 },
+  // D70: pictures in emails (a newsletter can carry dozens) and attachments.
+  img: { limit: 900, windowSeconds: 60 },
+  attachment: { limit: 120, windowSeconds: 60 },
   avatar: { limit: 10, windowSeconds: 60 },
   mailbox: { limit: 60, windowSeconds: 60 },
 } as const;
