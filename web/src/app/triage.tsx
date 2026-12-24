@@ -21,7 +21,8 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
-import { initialsOf, SenderAvatar } from "./sender-avatar";
+import { brandCover } from "@/lib/brand-color";
+import { initialsOf, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
@@ -787,6 +788,20 @@ function coverOf(item: FeedItem): string {
   return `linear-gradient(160deg, hsl(${hue} 34% 34%) 0%, hsl(${(hue + 28) % 360} 38% 20%) 50%, hsl(${(hue + 40) % 360} 30% 9%) 100%)`;
 }
 
+/** A card waiting behind the top one, in the colour it will have (D69: its brand's, if any). */
+function PeekCard({ item, depth }: { item: FeedItem; depth: number }) {
+  const brand = useBrandColor(item.from?.email);
+  return (
+    <div
+      aria-hidden
+      className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card transition-[transform,opacity] duration-300"
+      style={{ backgroundImage: brand ? brandCover(brand) : coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
+    >
+      <div className="absolute inset-0 bg-black/25" />
+    </div>
+  );
+}
+
 function CardStack({
   items,
   cache,
@@ -820,14 +835,7 @@ function CardStack({
             depth === 0 ? (
               <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
             ) : (
-              <div
-                key={item.id}
-                aria-hidden
-                className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card transition-[transform,opacity] duration-300"
-                style={{ backgroundImage: coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
-              >
-                <div className="absolute inset-0 bg-black/25" />
-              </div>
+              <PeekCard key={item.id} item={item} depth={depth} />
             ),
           )}
       </div>
@@ -899,9 +907,11 @@ function useUnsubscribe(items: FeedItem[], onUnsubscribed: (i: FeedItem) => void
 }
 
 /** A small frosted button at the top of the card, only when the email offers unsubscribe. */
-function UnsubscribePill({ item, state, onRun, onOpened }: { item: FeedItem; state: UnsubState | undefined; onRun: (i: FeedItem) => void; onOpened: (i: FeedItem) => void }) {
+function UnsubscribePill({ item, state, onRun, onOpened, light = false }: { item: FeedItem; state: UnsubState | undefined; onRun: (i: FeedItem) => void; onOpened: (i: FeedItem) => void; light?: boolean }) {
   if (!state || state.kind === "none") return null;
-  const cls = "rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 backdrop-blur-md transition hover:bg-white/25 active:scale-95";
+  const cls = `rounded-full px-3 py-1 text-xs font-bold ring-1 backdrop-blur-md transition active:scale-95 ${
+    light ? "bg-black/[0.06] text-zinc-900 ring-black/15 hover:bg-black/10" : "bg-white/15 text-white ring-white/30 hover:bg-white/25"
+  }`;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   if (state.kind === "working") return <span className={`${cls} opacity-70`}>Unsubscribing…</span>;
   if (state.kind === "failed") return <span className={`${cls} opacity-80`}>Didn&apos;t work</span>;
@@ -968,6 +978,9 @@ function SwipeCard({
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  // D69: a company's card takes its brand colour (dark text on light ones like Snapchat yellow).
+  const brand = useBrandColor(item.from?.email);
+  const light = brand?.light ?? false;
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   // Pointers that are down (id → last event time), to spot a second finger; stale ones expire.
   const down = useRef(new Map<number, number>());
@@ -1108,25 +1121,25 @@ function SwipeCard({
       {/* No words or tint while swiping (D67): the card just follows the finger. */}
       <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
-        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
+        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: brand ? brandCover(brand) : coverOf(item) }}>
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
-          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] text-white/[0.06]">
+          <div aria-hidden className={`pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] ${light ? "text-black/[0.05]" : "text-white/[0.06]"}`}>
             {initials(name)}
           </div>
 
           {/* One bar per message in the thread, newest lit */}
           <div aria-hidden className="relative flex gap-1 px-3 pt-3">
             {Array.from({ length: segments }, (_, i) => (
-              <span key={i} className={`h-1 flex-1 rounded-full ${i === segments - 1 ? "bg-white" : "bg-white/35"}`} />
+              <span key={i} className={`h-1 flex-1 rounded-full ${i === segments - 1 ? (light ? "bg-zinc-900" : "bg-white") : light ? "bg-zinc-900/25" : "bg-white/35"}`} />
             ))}
           </div>
-          <div className="relative flex items-center justify-between px-5 pt-3 text-sm font-semibold text-white/85">
+          <div className={`relative flex items-center justify-between px-5 pt-3 text-sm font-semibold ${light ? "text-zinc-900/80" : "text-white/85"}`}>
             <span className="flex items-center gap-2">
-              {item.unread && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-cherry">New</span>}
+              {item.unread && <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${light ? "bg-cherry text-white" : "bg-white text-cherry"}`}>New</span>}
               {item.messageCount > 1 && <span>{item.messageCount} messages</span>}
             </span>
             <span className="flex items-center gap-2">
-              <UnsubscribePill item={item} state={unsub} onRun={onUnsubscribe} onOpened={onUnsubscribed} />
+              <UnsubscribePill item={item} state={unsub} onRun={onUnsubscribe} onOpened={onUnsubscribed} light={light} />
               <span>{formatDate(item.lastMessageAt)}</span>
             </span>
           </div>
@@ -1136,7 +1149,7 @@ function SwipeCard({
               name={name}
               email={item.from?.email}
               max={2}
-              className="h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] ring-white/20 backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl"
+              className={`h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
               logoClassName="bg-white"
             />
           </button>

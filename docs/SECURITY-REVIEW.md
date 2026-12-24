@@ -96,6 +96,11 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Nothing logged.** No reply text, subject or audio is logged.
 - **Tests and checks.** New API tests cover the written-reply path (exact text, no model, encrypted, send once, 400/404 cases). Browser checks covered dictation, edit and send on phone, tablet and PC, in light and dark.
 
+## Review, email style sheets and brand colours (D69), 24 December 2026
+
+- **Email style sheets are kept.** `<style>` and `class`/`id` now pass the sanitiser, as in Gmail. Safe in Evok's viewer: the frame is sandboxed without scripts, its policy (`default-src 'none'`, inline styles only, no remote fonts, remote images only after "Show images") blocks every remote load a style sheet could make (`@import`, fonts, backgrounds), and scripts and event handlers are still removed. A test checks that a style tag can't be used to slip a script or handler through. The cleaner escapes `<` inside style blocks; `>` is put back for CSS selectors (it can't end a block), and tests check a block still ends at the first `</style>`. Email dark-mode rules are switched off, since Evok shows emails on white.
+- **Brand colours are read in the browser** from the logo Evok already shows (same origin, so the canvas is allowed); nothing extra is fetched or sent.
+
 ## Review, low-priority cards, logos and New email voice (D68), 23 December 2026
 
 - **Logo fetching can't reach private systems.** `/api/logo` is behind the session and rate-limited, takes only a plain company domain (personal mailboxes, IPs and local names refused), and fetches only public https addresses. The connection uses the same DNS answer it checked, so a name can't be re-pointed at a private address after the check (DNS rebinding). Each redirect is checked again (at most 3); time (3 s), page size (400 KB) and image size (200 KB) are capped; only image types are served, with `nosniff`.
