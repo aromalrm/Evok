@@ -790,7 +790,7 @@ function coverOf(item: FeedItem): string {
 
 /** A card waiting behind the top one, in the colour it will have (D69: its brand's, if any). */
 function PeekCard({ item, depth }: { item: FeedItem; depth: number }) {
-  const brand = useBrandColor(item.from?.email);
+  const brand = useBrandColor(item.from?.email, item.from?.name);
   return (
     <div
       aria-hidden
@@ -979,7 +979,7 @@ function SwipeCard({
   const [dragging, setDragging] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   // D69: a company's card takes its brand colour (dark text on light ones like Snapchat yellow).
-  const brand = useBrandColor(item.from?.email);
+  const brand = useBrandColor(item.from?.email, item.from?.name);
   const light = brand?.light ?? false;
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   // Pointers that are down (id → last event time), to spot a second finger; stale ones expire.

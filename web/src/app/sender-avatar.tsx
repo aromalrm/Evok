@@ -32,7 +32,7 @@ export function SenderAvatar({
   logoClassName?: string;
   max?: number;
 }) {
-  const url = logoUrl(email);
+  const url = logoUrl(email, name);
   const [ok, setOk] = useState<boolean | null>(null);
   const [bad, setBad] = useState(() => !!url && failed.has(url));
   const show = url && !bad;
@@ -89,8 +89,8 @@ function readBrand(img: HTMLImageElement): Brand | null {
  * D69: the sender's brand colour for the card behind their logo, or null (people, no logo, or
  * the logo can't be read). Uses the same logo request as SenderAvatar, so the browser asks once.
  */
-export function useBrandColor(email: string | null | undefined): Brand | null {
-  const url = logoUrl(email);
+export function useBrandColor(email: string | null | undefined, name?: string | null): Brand | null {
+  const url = logoUrl(email, name);
   const [read, setRead] = useState<{ url: string; brand: Brand | null } | null>(null);
   useEffect(() => {
     if (!url || colors.has(url) || failed.has(url)) return;

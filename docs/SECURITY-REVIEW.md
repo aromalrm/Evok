@@ -99,6 +99,7 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 ## Review, email style sheets and brand colours (D69), 24 December 2026
 
 - **Email style sheets are kept.** `<style>` and `class`/`id` now pass the sanitiser, as in Gmail. Safe in Evok's viewer: the frame is sandboxed without scripts, its policy (`default-src 'none'`, inline styles only, no remote fonts, remote images only after "Show images") blocks every remote load a style sheet could make (`@import`, fonts, backgrounds), and scripts and event handlers are still removed. A test checks that a style tag can't be used to slip a script or handler through. The cleaner escapes `<` inside style blocks; `>` is put back for CSS selectors (it can't end a block), and tests check a block still ends at the first `</style>`. Email dark-mode rules are switched off, since Evok shows emails on white.
+- **GitHub bot logos** (`/api/logo?app=`): the name must be a plain app name (lowercase letters, digits, dashes), the page fetched is always `https://github.com/apps/<name>`, only an `avatars.githubusercontent.com` image is taken from it, and both go through the same guarded fetch (public addresses only, pinned DNS, size and time caps), session and rate limit.
 - **Brand colours are read in the browser** from the logo Evok already shows (same origin, so the canvas is allowed); nothing extra is fetched or sent.
 
 ## Review, low-priority cards, logos and New email voice (D68), 23 December 2026

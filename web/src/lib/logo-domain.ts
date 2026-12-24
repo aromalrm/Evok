@@ -30,8 +30,24 @@ export function logoDomain(email: string | null | undefined): string | null {
   return org;
 }
 
+/** A GitHub app's name: lowercase letters, digits and dashes. */
+export const GITHUB_APP = /^[a-z0-9][a-z0-9-]{0,49}$/;
+
+/**
+ * D69: GitHub sends a bot's comments from its own address under the bot's name,
+ * "vercel[bot]" <notifications@github.com>. Those show the bot's own app logo (Vercel, Cursor,
+ * CodeRabbit…), not GitHub's. Returns the app's name, or null.
+ */
+export function githubApp(email: string | null | undefined, name: string | null | undefined): string | null {
+  if (logoDomain(email) !== "github.com") return null;
+  const app = /^\s*"?([A-Za-z0-9][A-Za-z0-9-]*)\[bot\]"?\s*$/.exec(name ?? "")?.[1]?.toLowerCase();
+  return app && GITHUB_APP.test(app) ? app : null;
+}
+
 /** The app's URL for a sender's logo, or null when the sender has none to look for. */
-export const logoUrl = (email: string | null | undefined) => {
+export const logoUrl = (email: string | null | undefined, name?: string | null) => {
+  const app = githubApp(email, name);
+  if (app) return `/api/logo?app=${app}`;
   const d = logoDomain(email);
   return d ? `/api/logo?d=${encodeURIComponent(d)}` : null;
 };
