@@ -299,7 +299,9 @@ export function FullEmail({
   const zoomed = usePageZoomed();
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
   return (
-    <div role="dialog" aria-modal aria-label="Email" className="fixed inset-0 z-30 flex animate-rise flex-col overflow-hidden bg-zinc-50 dark:bg-black">
+    // D71: the whole email turns like a page when swiped, showing the inbox underneath.
+    <div role="dialog" aria-modal aria-label="Email" className="fixed inset-0 z-30 flex animate-enter flex-col overflow-hidden bg-zinc-50 dark:bg-black" style={swipes ? swipe.style : undefined}>
+      {swipes && <div aria-hidden className="pointer-events-none absolute inset-0 z-50" style={swipe.shade} />}
       <header className="pt-safe border-b border-zinc-200/80 bg-white/90 px-2 backdrop-blur-xl sm:border-0 sm:bg-transparent sm:px-6 dark:border-zinc-800 dark:bg-zinc-950/90 sm:dark:bg-transparent">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:p-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
           <button onClick={onClose} className="flex items-center gap-1.5 px-3 py-2 text-[15px] font-semibold" aria-label="Back">
@@ -310,7 +312,6 @@ export function FullEmail({
       </header>
       <div
         className={`flex-1 overflow-y-auto overscroll-contain ${swipes && !zoomed ? "touch-pan-y touch-pinch-zoom" : ""}`}
-        style={swipes ? swipe.style : undefined}
         onPointerDown={swipes ? (e) => swipe.input.down(swipePoint(e)) : undefined}
         onPointerMove={swipes ? (e) => swipe.input.move(swipePoint(e)) : undefined}
         onPointerUp={swipes ? (e) => swipe.input.up(swipePoint(e)) : undefined}

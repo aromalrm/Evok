@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LOW_PRIORITY_BELOW, UNRANKED_SCORE, type FeedItem, type FeedPage } from "@/lib/feed-types";
 import type { ThreadDetail } from "@/server/threads";
 import {
@@ -27,7 +27,7 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { flickTracker, haptic, swipeDirection, zoomedIn } from "@/lib/swipe";
+import { flickTracker, haptic, pageTurn, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -192,7 +192,7 @@ export function Triage({
   const prefetch = useCallback((list: FeedItem[]) => {
     for (const item of list.slice(0, 3)) {
       if (threadCache.has(item.id)) continue;
-      api<ThreadDetail>(`/api/threads/${item.id}`)
+      loadThread(item.id)
         .then((t) => threadCache.set(item.id, t))
         .catch(() => {});
     }
@@ -805,13 +805,27 @@ function BrandLayer({ brand }: { brand: Brand | null }) {
   );
 }
 
-/** A card waiting behind the top one, in the colour it will have (D69: its brand's, if any). */
+/**
+ * D71: one load per email at a time. The stack loads the next cards' emails ahead, and the card
+ * waiting underneath asks for its own as it appears; each load reads Gmail (D70), so they share.
+ */
+const loading = new Map<string, Promise<ThreadDetail>>();
+function loadThread(id: string): Promise<ThreadDetail> {
+  let p = loading.get(id);
+  if (!p) {
+    p = api<ThreadDetail>(`/api/threads/${id}`).finally(() => loading.delete(id));
+    loading.set(id, p);
+  }
+  return p;
+}
+
+/** The third card, deeper in the stack (D71: the next one is a whole SwipeCard), in its brand colour. */
 function PeekCard({ item, depth }: { item: FeedItem; depth: number }) {
   const brand = useBrandColor(item.from?.email, item.from?.name);
   return (
     <div
       aria-hidden
-      className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card transition-[transform,opacity] duration-300"
+      className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card"
       style={{ backgroundImage: coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
     >
       <BrandLayer brand={brand} />
@@ -849,6 +863,8 @@ function CardStack({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `upcoming` stands for these senders
   }, [upcoming]);
   const { unsub, run } = useUnsubscribe(items, onUnsubscribed, onError);
+  // D71: only the first card rises in; the ones after are already in place under it.
+  const [firstId] = useState(() => items[0]?.id);
   return (
     <div className="flex flex-1 flex-col items-center">
       <div className={`relative w-full sm:max-w-[40rem] ${CARD_HEIGHT}`}>
@@ -856,8 +872,8 @@ function CardStack({
           .map((item, depth) => ({ item, depth }))
           .reverse()
           .map(({ item, depth }) =>
-            depth === 0 ? (
-              <SwipeCard key={item.id} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
+            depth <= 1 ? (
+              <SwipeCard key={item.id} behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
             ) : (
               <PeekCard key={item.id} item={item} depth={depth} />
             ),
@@ -985,7 +1001,16 @@ function SwipeCard({
   onUnsubscribe,
   onUnsubscribed,
   onError,
+  enter = true,
+  behind = false,
 }: {
+  /** Rise in on arrival (the first card only; later ones are already in place). */
+  enter?: boolean;
+  /**
+   * D71: the next card, waiting under the top one: whole (logo, name, subject), so the page turn
+   * reveals exactly what comes next, and the same card then becomes the top one without a swap.
+   */
+  behind?: boolean;
   item: FeedItem;
   cache: Map<string, ThreadDetail>;
   epoch: number;
@@ -1002,6 +1027,10 @@ function SwipeCard({
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  // D71: the page turn: the side it hinges from and the card's width, taken when a drag starts.
+  const [side, setSide] = useState<1 | -1>(1);
+  const [width, setWidth] = useState(360);
+  const cardRef = useRef<HTMLElement>(null);
   // D69: a company's card takes its brand colour (dark text on light ones like Snapchat yellow).
   const brand = useBrandColor(item.from?.email, item.from?.name);
   const light = brand?.light ?? false;
@@ -1036,7 +1065,7 @@ function SwipeCard({
   useEffect(() => {
     if (loaded.current === epoch) return;
     let cancelled = false;
-    api<ThreadDetail>(`/api/threads/${item.id}`)
+    loadThread(item.id)
       .then((t) => {
         cache.set(item.id, t);
         if (cancelled) return;
@@ -1072,6 +1101,7 @@ function SwipeCard({
     }
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     offset.current = 0;
+    if (cardRef.current) setWidth(cardRef.current.offsetWidth);
     flick.start(e.clientX, e.timeStamp);
     moved.current = false;
   };
@@ -1094,6 +1124,7 @@ function SwipeCard({
     flick.move(e.clientX, e.timeStamp);
     offset.current = d;
     setDx(d);
+    if (d) setSide(d > 0 ? 1 : -1);
   };
   const onPointerUp = (e: React.PointerEvent) => {
     down.current.delete(e.pointerId);
@@ -1115,15 +1146,26 @@ function SwipeCard({
         setLeaving(false);
         setDx(0);
       }
-    }, 180);
+    }, TURNED_AWAY_MS);
   };
 
   const readEmail = () => emailTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const name = senderName(item);
   const segments = Math.min(Math.max(item.messageCount, 1), 8);
+  const turn = pageTurn(dx, { width, dragging, leaving, side });
+  // The next card grows and brightens as this one turns away (read by PeekCard, no re-render).
+  useLayoutEffect(() => {
+    if (behind) return;
+    const stack = cardRef.current?.parentElement;
+    stack?.style.setProperty("--turn", String(turn.turn));
+    return () => stack?.style.setProperty("--turn", "0");
+  }, [turn.turn, behind]);
   return (
     <article
+      ref={cardRef}
+      aria-hidden={behind || undefined}
+      inert={behind || undefined}
       tabIndex={0}
       aria-label={`${name}: ${item.subject ?? "no subject"}. Scroll down to read the full email. Swipe right for done, left for later.`}
       onPointerDown={onPointerDown}
@@ -1136,12 +1178,15 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className="absolute inset-0 animate-rise touch-pan-y select-none overflow-hidden rounded-[1.75rem] bg-white text-white shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 dark:bg-zinc-950 dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-white/10"
-      style={{
-        transform: `translateX(${dx}px) rotate(${dx / 24}deg)`,
-        transition: dragging && !leaving ? "none" : "transform 200ms cubic-bezier(0.2,0.8,0.2,1)",
-      }}
+      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden rounded-[1.75rem] bg-white text-white shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 dark:bg-zinc-950 dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-white/10`}
+      // Behind: it comes forward and brightens as the top card turns away (--turn, set by the top card).
+      style={behind ? { transform: "scale(calc(0.96 + 0.04 * var(--turn, 0)))" } : turn.card}
     >
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute inset-0 z-20 ${behind ? "bg-black" : ""}`}
+        style={behind ? { opacity: "calc(0.3 * (1 - var(--turn, 0)))" } : turn.shade}
+      />
       {/* No words or tint while swiping (D67): the card just follows the finger. */}
       {/* D70: no bounce past either end, which showed a white gap above the cover or below the email. */}
       <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-none [scrollbar-width:none]">
@@ -1406,7 +1451,7 @@ function ThreadView({
 
   useEffect(() => {
     let cancelled = false;
-    api<ThreadDetail>(`/api/threads/${item.id}`)
+    loadThread(item.id)
       .then((t) => {
         cache.set(item.id, t);
         if (!cancelled) setThread(t);
