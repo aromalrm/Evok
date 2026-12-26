@@ -86,6 +86,49 @@ const STALE_POINTER_MS = 1200;
 /** An action that may decline (it returns false), so the swiped page can come back. */
 export type SwipeAction = () => boolean | void;
 
+/** How long a released page takes to turn away or settle back (ms). */
+export const TURN_MS = 420;
+/** When the turned page is out of sight, so the next one can take its place (ms). */
+export const TURNED_AWAY_MS = 260;
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * D71: a swipe turns the card like a page in a book. It hinges on the edge away from the finger,
+ * and its free edge stays under the finger (the turn angle is worked out from how far it moved).
+ * Let go early and it settles back flat; past the swipe point it turns away and is gone at 90°,
+ * showing what's underneath. `side` is the last direction, so the hinge doesn't jump on the way
+ * back. With reduced motion, the card just slides.
+ */
+export function pageTurn(dx: number, opts: { width: number; dragging: boolean; leaving: boolean; side: 1 | -1 }) {
+  const side = dx > 0 ? 1 : dx < 0 ? -1 : opts.side;
+  const progress = Math.min(Math.abs(dx) / Math.max(opts.width, 1), 2);
+  const angle = opts.leaving ? 180 : (Math.acos(Math.max(-1, 1 - progress)) * 180) / Math.PI;
+  const ease = opts.leaving ? "cubic-bezier(0.35,0.6,0.4,1)" : "cubic-bezier(0.2,0.9,0.3,1.15)";
+  const transition = opts.dragging && !opts.leaving ? "none" : `transform ${TURN_MS}ms ${ease}`;
+  if (prefersReducedMotion()) {
+    return { side, turn: Math.min(progress, 1), card: { transform: dx ? `translateX(${dx}px)` : undefined, transition } as React.CSSProperties, shade: { opacity: 0 } as React.CSSProperties };
+  }
+  const card: React.CSSProperties = {
+    // Dragged right: hinged on the right edge, the left edge turns away into the screen; and the
+    // reverse. Turning away keeps the page inside the card's space (towards you, it grew over the
+    // top bar and the tab bar).
+    transformOrigin: side === 1 ? "right center" : "left center",
+    transform: angle ? `perspective(1600px) rotateY(${-side * angle}deg)` : undefined,
+    backfaceVisibility: "hidden",
+    transition,
+  };
+  const shade: React.CSSProperties = {
+    // The lifted edge darkens as it turns, like paper curving away from the light.
+    backgroundImage: `linear-gradient(to ${side === 1 ? "left" : "right"}, rgb(0 0 0 / 0) 20%, rgb(0 0 0 / 0.38) 100%)`,
+    opacity: Math.min(angle / 90, 1),
+    transition: opts.dragging && !opts.leaving ? "none" : `opacity ${TURN_MS}ms ease`,
+  };
+  return { side, turn: Math.min(angle / 90, 1), card, shade };
+}
+
 /**
  * Sideways swipe for a scrolling page (D64): mostly-vertical drags are left to the scroll,
  * mostly-sideways ones move the page and, far enough or flicked, call onRight or onLeft.
@@ -95,6 +138,9 @@ export type SwipeAction = () => boolean | void;
 export function useSwipe({ onRight, onLeft }: { onRight?: SwipeAction; onLeft?: SwipeAction }) {
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [side, setSide] = useState<1 | -1>(1);
+  const [width, setWidth] = useState(390);
   const handlers = useRef({ onRight, onLeft });
   useEffect(() => {
     handlers.current = { onRight, onLeft };
@@ -135,6 +181,7 @@ export function useSwipe({ onRight, onLeft }: { onRight?: SwipeAction; onLeft?: 
       down(p) {
         const s = state.current;
         if (s.fired || !p.touch) return;
+        if (typeof window !== "undefined") setWidth(window.innerWidth);
         for (const [id, t] of s.down) if (p.t - t > STALE_POINTER_MS) s.down.delete(id);
         s.down.set(p.id, p.t);
         // A second finger (a pinch) ends the drag instead of joining it; so does a zoomed-in page.
@@ -167,6 +214,7 @@ export function useSwipe({ onRight, onLeft }: { onRight?: SwipeAction; onLeft?: 
         flick.move(p.x, p.t);
         s.d = d;
         setDx(d);
+        if (d) setSide(d > 0 ? 1 : -1);
         return true;
       },
       up(p) {
@@ -182,15 +230,17 @@ export function useSwipe({ onRight, onLeft }: { onRight?: SwipeAction; onLeft?: 
         s.fired = true;
         s.pending = go;
         haptic();
+        setLeaving(true);
         setDx(dir * window.innerWidth);
         s.timer = setTimeout(() => {
           s.pending = null;
           // Declined (already done, offline queue missing): bring the page back.
           if (go() === false) {
             s.fired = false;
+            setLeaving(false);
             setDx(0);
           }
-        }, 160);
+        }, TURNED_AWAY_MS);
       },
       cancel() {
         const s = state.current;
@@ -202,9 +252,6 @@ export function useSwipe({ onRight, onLeft }: { onRight?: SwipeAction; onLeft?: 
     };
   }, []);
 
-  const style: React.CSSProperties = {
-    transform: dx ? `translateX(${dx}px)` : undefined,
-    transition: dragging ? "none" : "transform 200ms cubic-bezier(0.2,0.8,0.2,1)",
-  };
-  return { dx, input, style };
+  const turn = pageTurn(dx, { width, dragging, leaving, side });
+  return { dx, input, style: turn.card, shade: turn.shade };
 }
