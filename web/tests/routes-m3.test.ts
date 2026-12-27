@@ -138,11 +138,13 @@ describe("cron endpoints", () => {
 
   it("renew-watch is skipped without a topic, and renews with one", async () => {
     await importedAccount();
+    const retention = { trimmed: 0, search: 0, vectors: 0, recompressed: 0, done: true };
     expect(await (await renew(cronReq("/api/cron/renew-watch", `Bearer ${SECRET}`))).json()).toEqual({
+      retention,
       skipped: "GMAIL_PUBSUB_TOPIC not set",
     });
     process.env.GMAIL_PUBSUB_TOPIC = "projects/p/topics/t";
-    expect(await (await renew(cronReq("/api/cron/renew-watch", `Bearer ${SECRET}`))).json()).toEqual({ renewed: 1, failed: 0 });
+    expect(await (await renew(cronReq("/api/cron/renew-watch", `Bearer ${SECRET}`))).json()).toEqual({ retention, renewed: 1, failed: 0 });
   });
 });
 

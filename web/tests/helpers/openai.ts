@@ -45,7 +45,7 @@ export function responseReply(
 }
 
 /** An embeddings reply with one 1,024-dimension vector per input. */
-export function embeddingsReply(n: number, dims = 1024) {
+export function embeddingsReply(n: number, dims = 512) {
   return {
     object: "list",
     data: Array.from({ length: n }, (_, i) => ({ object: "embedding", index: i, embedding: Array.from({ length: dims }, (_, j) => ((i + 1) * (j + 1)) % 7 / 7) })),

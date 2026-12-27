@@ -25,7 +25,8 @@ export function fakeMessage(opts: {
     id,
     threadId: opts.threadId,
     labelIds: opts.labels ?? ["INBOX", "UNREAD"],
-    internalDate: String((opts.at ?? new Date("2026-12-01T10:00:00Z")).getTime()),
+    // Recent by default, so stored copies fall inside the retention window (D75).
+    internalDate: String((opts.at ?? new Date(Date.now() - 3_600_000)).getTime()),
     payload: {
       mimeType: "multipart/alternative",
       headers: [
