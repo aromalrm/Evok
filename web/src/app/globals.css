@@ -131,6 +131,16 @@ body {
   font-feature-settings: "ss01", "cv11";
 }
 
+/* The landing's soft grey also behind it (light mode), so the page never shows a white edge. */
+:root:not([data-theme="dark"]) body:has(.landing) {
+  background: var(--color-zinc-50);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) body:has(.landing) {
+    background: #000000;
+  }
+}
+
 button,
 a,
 input,

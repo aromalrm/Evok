@@ -58,6 +58,46 @@ export function Landing({ error, notice, footer }: { error?: string; notice?: st
         <Closing />
       </main>
       <BigWordmark footer={footer} />
+      <StickyStart />
+    </div>
+  );
+}
+
+/**
+ * On phones, "Continue with Google" stays at the bottom of the screen once the hero's own button
+ * has scrolled away, and steps aside again where the page's last button or the footer is in view.
+ */
+function StickyStart() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const marks = [...document.querySelectorAll<HTMLElement>("[data-start]")];
+    const end = document.querySelector<HTMLElement>("[data-start-end]");
+    if (!marks.length || !end || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(() => {
+      // Show only below the hero button (scrolled past it) and while no start button is on screen.
+      const hero = marks[0].getBoundingClientRect();
+      const anyVisible = marks.some((m) => {
+        const r = m.getBoundingClientRect();
+        return r.bottom > 0 && r.top < window.innerHeight;
+      });
+      // ...and not over the footer at the end of the page.
+      setShow(hero.bottom < 0 && !anyVisible && end.getBoundingClientRect().top > window.innerHeight);
+    });
+    [...marks, end].forEach((m) => io.observe(m));
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div
+      className={`pb-safe-6 pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pt-4 transition duration-300 sm:hidden ${
+        show ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
+      }`}
+    >
+      <a href={SIGN_IN} tabIndex={show ? 0 : -1} aria-hidden={!show} className={`btn-ink gap-3 px-6 py-3.5 text-base shadow-float ${show ? "pointer-events-auto" : ""}`}>
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
+          <GoogleMark />
+        </span>
+        Continue with Google
+      </a>
     </div>
   );
 }
@@ -147,7 +187,7 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
         Evok reads your Gmail, ranks what matters, and hands it to you one card at a time. Swipe right when it&apos;s done, left for later.
       </p>
       <div className="relative mt-8 flex flex-col items-center gap-3">
-        <a href={SIGN_IN} className="btn-ink gap-3 px-6 py-3.5 text-base">
+        <a href={SIGN_IN} data-start className="btn-ink gap-3 px-6 py-3.5 text-base">
           <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
             <GoogleMark />
           </span>
@@ -165,8 +205,8 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
           </p>
         )}
       </div>
-      {/* The phone fades out at the bottom of the hero instead of being cut off. */}
-      <div className="relative mx-auto mt-14 max-w-[340px] [mask-image:linear-gradient(to_bottom,black_86%,transparent)] sm:mt-16">
+      {/* The whole phone, showing Evok's inbox as it really looks. */}
+      <div className="relative mx-auto mt-12 w-[78%] max-w-[330px] pb-16 sm:mt-16 sm:pb-24">
         <Phone>
           <PhoneStack />
         </Phone>
@@ -195,52 +235,72 @@ export function Glow() {
   );
 }
 
-/** A drawn phone: frame, status bar, and whatever screen it is given. Decorative. */
+/**
+ * A drawn phone, whole: bezel, side buttons, island, status bar, home bar, and the screen it is
+ * given. Decorative.
+ */
 function Phone({ children, tilt = false }: { children: React.ReactNode; tilt?: boolean }) {
   return (
-    <div
-      aria-hidden
-      className={`relative select-none rounded-[3rem] bg-white p-2.5 shadow-[0_40px_80px_-30px_rgb(10_10_11/0.35),0_0_0_1px_rgb(10_10_11/0.06)] dark:bg-zinc-900 dark:shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9),0_0_0_1px_rgb(255_255_255/0.08)] ${
-        tilt ? "rotate-[4deg]" : ""
-      }`}
-    >
-      <div className="relative overflow-hidden rounded-[2.4rem] bg-zinc-50 dark:bg-black">
-        <div className="flex items-center justify-between px-7 pb-1 pt-3.5 text-[13px] font-semibold">
-          <span>9:41</span>
-          <span className="absolute left-1/2 top-2.5 h-6 w-24 -translate-x-1/2 rounded-full bg-ink dark:bg-zinc-800" />
-          <span className="flex items-center gap-1">
-            <svg viewBox="0 0 18 12" className="h-3 w-4" fill="currentColor">
-              <rect x="0" y="8" width="3" height="4" rx="1" />
-              <rect x="5" y="5" width="3" height="7" rx="1" />
-              <rect x="10" y="2" width="3" height="10" rx="1" />
-              <rect x="15" y="0" width="3" height="12" rx="1" />
-            </svg>
-            <span className="inline-block h-3 w-6 rounded-[4px] border border-current p-[1.5px]">
-              <span className="block h-full w-4/5 rounded-[2px] bg-current" />
-            </span>
-          </span>
+    <div aria-hidden className={`relative mx-auto aspect-[9/19.2] w-full select-none ${tilt ? "rotate-[4deg]" : ""}`}>
+      {/* side buttons */}
+      <span className="absolute -left-[3px] top-[17%] h-[5%] w-[3px] rounded-l-sm bg-zinc-300 dark:bg-zinc-700" />
+      <span className="absolute -left-[3px] top-[25%] h-[9%] w-[3px] rounded-l-sm bg-zinc-300 dark:bg-zinc-700" />
+      <span className="absolute -left-[3px] top-[36%] h-[9%] w-[3px] rounded-l-sm bg-zinc-300 dark:bg-zinc-700" />
+      <span className="absolute -right-[3px] top-[28%] h-[13%] w-[3px] rounded-r-sm bg-zinc-300 dark:bg-zinc-700" />
+      <div className="absolute inset-0 rounded-[3.2rem] bg-gradient-to-b from-zinc-200 to-zinc-300 p-[3px] shadow-[0_50px_100px_-30px_rgb(10_10_11/0.45)] dark:from-zinc-700 dark:to-zinc-800 dark:shadow-[0_50px_100px_-30px_rgb(0_0_0/0.9)]">
+        <div className="h-full rounded-[3.05rem] bg-ink p-[9px]">
+          <div className="relative flex h-full flex-col overflow-hidden rounded-[2.5rem] bg-zinc-50 text-ink dark:bg-black dark:text-white">
+            <div className="relative flex shrink-0 items-center justify-between px-7 pb-1 pt-3.5 text-[13px] font-semibold">
+              <span>9:41</span>
+              <span className="absolute left-1/2 top-2.5 h-[26px] w-[92px] -translate-x-1/2 rounded-full bg-ink" />
+              <span className="flex items-center gap-1">
+                <svg viewBox="0 0 18 12" className="h-3 w-4" fill="currentColor">
+                  <rect x="0" y="8" width="3" height="4" rx="1" />
+                  <rect x="5" y="5" width="3" height="7" rx="1" />
+                  <rect x="10" y="2" width="3" height="10" rx="1" />
+                  <rect x="15" y="0" width="3" height="12" rx="1" />
+                </svg>
+                <span className="inline-block h-3 w-6 rounded-[4px] border border-current p-[1.5px]">
+                  <span className="block h-full w-4/5 rounded-[2px] bg-current" />
+                </span>
+              </span>
+            </div>
+            {children}
+            <span className="absolute bottom-1.5 left-1/2 h-[5px] w-[34%] -translate-x-1/2 rounded-full bg-ink/80 dark:bg-white/80" />
+          </div>
         </div>
-        {children}
       </div>
     </div>
   );
 }
 
+/** The emails in the drawn inbox, each in its sender's colour, like the real cards (D69). */
 const STACK = [
-  { from: "Priya Natarajan", subject: "Contract redlines, need your yes by Thu", tag: "High priority", summary: "Legal flagged clause 4.2. Priya needs your approval before Thursday’s signing.", hot: true },
-  { from: "Flight desk", subject: "Gate change: now B14", tag: "FYI", summary: "Thursday’s flight now leaves at 7:45 PM from B14.", hot: false },
-  { from: "Weekly Digest", subject: "12 things we shipped", tag: "Low", summary: "Newsletter. One tap clears all of these.", hot: false },
+  { from: "Priya Natarajan", initial: "P", subject: "Contract redlines, need your yes by Thu", tag: "High priority", summary: "Legal flagged clause 4.2. She needs your approval before Thursday’s signing.", time: "9:12 AM", cover: "linear-gradient(180deg,#e0365a 0%,#c3123c 55%,#3a0712 100%)", hot: true },
+  { from: "Flight desk", initial: "✈", subject: "Gate change: now B14", tag: "FYI", summary: "Thursday’s flight now leaves at 7:45 PM from B14.", time: "8:40 AM", cover: "linear-gradient(180deg,#3d7bf0 0%,#1f56c8 55%,#0a1838 100%)", hot: false },
+  { from: "Weekly Digest", initial: "W", subject: "12 things we shipped", tag: "Low priority", summary: "A newsletter. One tap clears all of these.", time: "7:05 AM", cover: "linear-gradient(180deg,#f2a33a 0%,#d97a12 55%,#3a1f04 100%)", hot: false },
 ];
 
-/** The phone screen in the hero: Evok's own card stack, top card swiping on a loop. */
+const TABS = [
+  { label: "Inbox", d: "M4 13h4l1.5 2.5h5L16 13h4M4 13l2-7h12l2 7v5H4v-5Z", on: true },
+  { label: "Later", d: "M12 8v4l2.5 2.5M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" },
+  { label: "Mail", d: "M5 8h14M6 12h12M7 16h10" },
+  { label: "Search", d: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM20 20l-4-4" },
+  { label: "New", d: "M4 20h4L19 9l-4-4L4 16v4Z" },
+];
+
+/** The phone screen: Evok's inbox as it really looks, the top card swiping on a loop. */
 function PhoneStack() {
   return (
-    <div className="px-4 pb-6 pt-3 text-left">
-      <div className="flex items-center justify-between">
-        <Wordmark className="text-lg" />
-        <span className="rounded-full bg-zinc-200/70 px-2.5 py-1 text-[11px] font-bold dark:bg-zinc-800">3 to go</span>
+    <div className="flex min-h-0 flex-1 flex-col text-left">
+      <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-2">
+        <Wordmark className="text-xl" />
+        <span className="flex items-center gap-1.5">
+          <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">Clear 3 low</span>
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-cherry text-[11px] font-bold text-white">A</span>
+        </span>
       </div>
-      <div className="relative mt-4 h-[252px]">
+      <div className="relative mx-2.5 min-h-0 flex-1">
         {STACK.slice()
           .reverse()
           .map((c, i, all) => {
@@ -248,29 +308,46 @@ function PhoneStack() {
             return (
               <div
                 key={c.from}
-                className={`absolute inset-x-0 top-0 rounded-[1.6rem] bg-white p-4 shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800 ${
-                  depth === 0 ? "animate-demo-swipe" : ""
-                }`}
-                style={{ transform: depth ? `translateY(${depth * 12}px) scale(${1 - depth * 0.05})` : undefined, zIndex: 10 - depth }}
+                className={`absolute inset-0 flex flex-col overflow-hidden rounded-[1.6rem] p-3.5 text-white shadow-card ${depth === 0 ? "animate-demo-swipe" : ""}`}
+                style={{ backgroundImage: c.cover, transform: depth ? `scale(${1 - depth * 0.04})` : undefined, zIndex: 10 - depth }}
               >
-                <span
-                  className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
-                    c.hot ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
-                  }`}
-                >
-                  {c.tag}
+                <span className="h-[3px] rounded-full bg-white/80" />
+                <div className="mt-2.5 flex items-center justify-between text-[10px] font-semibold">
+                  <span className="rounded-full bg-white px-2 py-0.5 font-extrabold text-cherry">NEW</span>
+                  <span className="text-white/85">{c.time}</span>
+                </div>
+                <span className="mx-auto mt-[12%] grid aspect-square w-[34%] place-items-center rounded-full bg-white text-[2rem] font-bold text-zinc-800 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.35)] ring-4 ring-white/30">
+                  {c.initial}
                 </span>
-                <p className="mt-3 text-[13px] font-semibold text-zinc-500">{c.from}</p>
-                <p className="mt-0.5 text-[17px] font-bold leading-snug">{c.subject}</p>
-                <p className="mt-3 rounded-2xl bg-zinc-50 p-3 text-[13px] leading-snug text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">{c.summary}</p>
+                <div className="mt-auto">
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${c.hot ? "bg-white text-cherry" : "border border-white/40 text-white"}`}>
+                    {c.tag}
+                  </span>
+                  <p className="mt-1.5 text-[22px] font-bold leading-tight tracking-tight">{c.from}</p>
+                  <p className="mt-0.5 text-[13px] font-semibold leading-snug">{c.subject}</p>
+                  <div className="mt-1 flex items-end justify-between gap-2">
+                    <p className="text-[11px] leading-snug text-white/80">{c.summary}</p>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-ink">
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                        <path d="M7 17 17 7M9 7h8v8" />
+                      </svg>
+                    </span>
+                  </div>
+                </div>
               </div>
             );
           })}
       </div>
-      <div className="flex justify-center gap-5">
-        <span className="grid h-14 w-14 place-items-center rounded-full bg-white text-lg font-bold shadow-round dark:bg-zinc-900">←</span>
-        <span className="grid h-14 w-14 place-items-center rounded-full bg-cherry text-lg font-bold text-white shadow-round">✓</span>
-      </div>
+      <nav className="mx-2.5 mb-5 mt-2.5 flex shrink-0 justify-between rounded-[1.4rem] bg-white/90 p-1 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)] ring-1 ring-zinc-200/80 dark:bg-zinc-900/90 dark:ring-zinc-800">
+        {TABS.map((t) => (
+          <span key={t.label} className={`flex flex-1 flex-col items-center gap-0.5 rounded-[1.1rem] py-1.5 text-[9px] font-semibold ${t.on ? "bg-zinc-100 text-ink dark:bg-zinc-800 dark:text-white" : "text-zinc-500"}`}>
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d={t.d} />
+            </svg>
+            {t.label}
+          </span>
+        ))}
+      </nav>
     </div>
   );
 }
@@ -560,7 +637,7 @@ function Closing() {
           <p className="mx-auto mt-5 max-w-sm leading-relaxed text-zinc-600 lg:mx-0 dark:text-zinc-400">
             Your first ranked stack is ready a minute after you sign in.
           </p>
-          <a href={SIGN_IN} className="btn-ink mt-7 gap-3 px-6 py-3.5 text-base">
+          <a href={SIGN_IN} data-start className="btn-ink mt-7 gap-3 px-6 py-3.5 text-base">
             <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
               <GoogleMark />
             </span>
@@ -581,11 +658,11 @@ function Closing() {
 
 function BigWordmark({ footer }: { footer?: React.ReactNode }) {
   return (
-    <div className="overflow-hidden bg-zinc-100 dark:bg-zinc-950">
+    <div className="overflow-hidden bg-zinc-50 dark:bg-black">
       <div aria-hidden className="flex select-none justify-center px-4 pt-16">
         <Wordmark className="text-[clamp(5rem,22vw,19rem)]" />
       </div>
-      <div className="mt-10">{footer}</div>
+      <div data-start-end className="mt-10">{footer}</div>
     </div>
   );
 }
