@@ -78,6 +78,13 @@
       "when": 1797876124800,
       "tag": "0010_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798351781547,
+      "tag": "0011_groovy_loa",
+      "breakpoints": true
     }
   ]
 }

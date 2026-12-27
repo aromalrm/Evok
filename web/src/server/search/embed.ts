@@ -2,9 +2,12 @@ import "server-only";
 import { fetchWithBackoff } from "../google/fetch";
 import { OPENAI_BASE, openaiKey } from "../openai";
 
-/** OpenAI embeddings at 1,024 dimensions, the size the search index was built for (D55). */
+/**
+ * OpenAI embeddings at 512 dimensions, stored at half precision (D75): a quarter of the space of
+ * 1,024 full-precision numbers, for a very small loss in search quality.
+ */
 export const EMBED_MODEL = "text-embedding-3-small";
-export const EMBED_DIMENSIONS = 1024;
+export const EMBED_DIMENSIONS = 512;
 /** OpenAI accepts up to 2,048 texts per request. Our batches stay well under its token limit. */
 export const MAX_BATCH = 128;
 

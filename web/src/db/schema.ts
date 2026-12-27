@@ -13,7 +13,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
-  vector,
+  halfvec,
 } from "drizzle-orm/pg-core";
 
 /** Postgres full-text vector (PRD D3: built from body text; word-level, unlike the encrypted bodies). */
@@ -244,7 +244,8 @@ export const embeddings = pgTable(
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
-    embedding: vector("embedding", { dimensions: 1024 }).notNull(),
+    // Half precision, 512 numbers (D75).
+    embedding: halfvec("embedding", { dimensions: 512 }).notNull(),
     model: text("model").notNull(),
   },
   (t) => [primaryKey({ columns: [t.messageId, t.chunkIndex] }), index("embeddings_account").on(t.accountId)],

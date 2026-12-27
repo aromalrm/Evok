@@ -76,7 +76,7 @@ const embedder: Embedder = {
   model: "fake",
   async embed(texts) {
     await wait(DELAY.embed);
-    return { vectors: texts.map(() => Array.from({ length: 1024 }, () => 0.01)), tokens: texts.length * 50 };
+    return { vectors: texts.map(() => Array.from({ length: 512 }, () => 0.01)), tokens: texts.length * 50 };
   },
 };
 

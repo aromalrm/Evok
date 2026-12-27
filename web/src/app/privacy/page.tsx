@@ -98,7 +98,12 @@ export default function PrivacyPage() {
 
       <h2>How long we keep it</h2>
       <ul>
-        <li>As long as your account exists. Email you delete in Gmail is removed from Evok at the next sync.</li>
+        <li>
+          <strong>Full email bodies:</strong> 30 days. After that Evok keeps only a short text preview (up to 400 characters, encrypted) for
+          the inbox card; opening the email reads it from Gmail.
+        </li>
+        <li><strong>Search index:</strong> 90 days, so search covers your last 90 days of mail.</li>
+        <li>Everything else (senders, subjects, dates, labels, rankings, summaries): as long as your account exists. Email you delete in Gmail is removed from Evok at the next sync.</li>
         <li><strong>Disconnect an account</strong> (Settings) and its mail, rankings, drafts and search index are deleted.</li>
         <li><strong>Delete your account</strong> (Settings) and everything above, your profile photo included, is deleted at once and Evok&apos;s Google access is revoked. Copies in our database provider&apos;s encrypted backups expire within the provider&apos;s backup period.</li>
         <li>You can also remove Evok&apos;s access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
