@@ -11,7 +11,7 @@ import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 
 const { GET: getPhoto, PUT: putPhoto, DELETE: deletePhoto } = await import("@/app/api/me/avatar/route");
 const { GET: getMe } = await import("@/app/api/me/route");

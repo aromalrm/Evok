@@ -18,9 +18,25 @@ As production runs it: one function, one database connection, a 40-second budget
 | 1000 | 0 | 787 | 213 | 0 |
 | 1000 | 1 | 120 | 880 | 0 |
 
-Nothing failed, but with new mail it keeps up with about **120 inboxes a minute**, because each new
-email is ranked by the AI (about 1 s) inside the same loop. At 1000 busy inboxes each one is
-refreshed about every 8 minutes, and every run reports "skipped".
+Nothing failed, but with new mail it kept up with only about **120 inboxes a minute**, because each
+new email is ranked by the AI (about 1 s) inside the same loop. At 1000 busy inboxes each one was
+refreshed about every 8 minutes, and every run reported "skipped".
+
+### After the fix (D74): 60 inboxes at once, 8 database connections for the job
+
+| Inboxes | New email per inbox | Updated that minute | Left for later | Failed | Time |
+|---|---|---|---|---|---|
+| 100 | 0 | 100 | 0 | 0 | 0.6 s |
+| 100 | 1 | 100 | 0 | 0 | 3.7 s |
+| 500 | 0 | 500 | 0 | 0 | 2.4 s |
+| 500 | 1 | 500 | 0 | 0 | 15.8 s |
+| 1000 | 0 | 1000 | 0 | 0 | 4.6 s |
+| 1000 | 1 | 1000 | 0 | 0 | 30.3 s |
+
+All 1000 new emails were ranked. "One new email in every inbox every minute" is a worst case: a
+typical inbox gets far less. At that rate the job sends about 1000 AI requests a minute, so the
+OpenAI account's rate limit must allow it; when it does not, ranking fails for that minute and
+is retried the next.
 
 ## 2. 1000 people opening the app at once (`GET /api/feed`)
 

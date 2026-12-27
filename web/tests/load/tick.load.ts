@@ -11,7 +11,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import type { Db } from "@/db";
+import { JOB_POOL, type Db } from "@/db";
 import { accounts, users, type Account } from "@/db/schema";
 import { encrypt } from "@/server/crypto";
 import { gmailForAccount } from "@/server/accounts";
@@ -25,7 +25,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const DELAY = { gmail: 150, token: 100, rank: 1000, embed: 300 };
 
 function db(): { db: Db; end: () => Promise<void> } {
-  const client = postgres(URL_!, { prepare: false, max: 1, onnotice: () => {} });
+  // As production runs the job: JOB_POOL connections (D74).
+  const client = postgres(URL_!, { prepare: false, max: JOB_POOL, onnotice: () => {} });
   return { db: drizzle(client, { schema }) as unknown as Db, end: () => client.end() };
 }
 
