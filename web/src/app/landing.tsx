@@ -166,7 +166,7 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
         )}
       </div>
       {/* The phone fades out at the bottom of the hero instead of being cut off. */}
-      <div className="relative mx-auto mt-14 max-w-[340px] [mask-image:linear-gradient(to_bottom,black_72%,transparent)] sm:mt-16">
+      <div className="relative mx-auto mt-14 max-w-[340px] [mask-image:linear-gradient(to_bottom,black_86%,transparent)] sm:mt-16">
         <Phone>
           <PhoneStack />
         </Phone>
@@ -240,7 +240,7 @@ function PhoneStack() {
         <Wordmark className="text-lg" />
         <span className="rounded-full bg-zinc-200/70 px-2.5 py-1 text-[11px] font-bold dark:bg-zinc-800">3 to go</span>
       </div>
-      <div className="relative mt-4 h-[300px]">
+      <div className="relative mt-4 h-[252px]">
         {STACK.slice()
           .reverse()
           .map((c, i, all) => {
@@ -353,29 +353,29 @@ function Sorted() {
             Every thread gets a score, a category and a one-line summary before you open it. Later keeps what can wait in one list. Newsletters wait at the end.
           </p>
         </div>
-        <div aria-hidden className="relative -mr-20 sm:-mr-28">
-          <div className="grid grid-cols-3 gap-3">
+        <div aria-hidden className="relative pb-6">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             {COLUMNS.map((col, ci) => (
-              <div key={col.title} className={`rounded-3xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900 ${ci === 2 ? "opacity-60" : ""}`}>
-                <p className="text-lg font-semibold tracking-tight">{col.title}</p>
-                <p className="text-[11px] text-zinc-500">{col.sub}</p>
+              <div key={col.title} className={`min-w-0 rounded-2xl border border-zinc-200 bg-zinc-50 p-2 sm:rounded-3xl sm:p-3 dark:border-zinc-800 dark:bg-zinc-900 ${ci === 2 ? "opacity-60" : ""}`}>
+                <p className="text-sm font-semibold leading-tight tracking-tight sm:text-lg">{col.title}</p>
+                <p className="mt-0.5 text-[10px] leading-tight text-zinc-500 sm:text-[11px]">{col.sub}</p>
                 <div className="mt-3 space-y-2">
                   {col.cards.map((c) => (
-                    <div key={c.text} className="rounded-2xl bg-white p-2.5 shadow-sm ring-1 ring-zinc-200/70 dark:bg-zinc-950 dark:ring-zinc-800">
-                      <div className="flex items-center justify-between gap-2">
+                    <div key={c.text} className="rounded-xl bg-white p-2 shadow-sm sm:rounded-2xl sm:p-2.5 ring-1 ring-zinc-200/70 dark:bg-zinc-950 dark:ring-zinc-800">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${c.tag === "Action" ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
                           {c.tag}
                         </span>
                         {c.time && <span className="text-[10px] text-zinc-400">{c.time}</span>}
                       </div>
-                      <p className="mt-1.5 text-[12px] font-medium leading-snug">{c.text}</p>
+                      <p className="mt-1.5 break-words text-[11px] font-medium leading-snug sm:text-[12px]">{c.text}</p>
                     </div>
                   ))}
                 </div>
               </div>
             ))}
           </div>
-          <div className="absolute -bottom-5 left-0 flex max-w-[280px] items-start gap-2.5 rounded-2xl bg-white p-3 text-left shadow-float ring-1 ring-zinc-200/70 sm:-left-10 dark:bg-zinc-900 dark:ring-zinc-800">
+          <div className="absolute -bottom-5 left-0 flex max-w-[260px] items-start gap-2.5 rounded-2xl bg-white p-3 text-left shadow-float ring-1 ring-zinc-200/70 sm:-left-10 dark:bg-zinc-900 dark:ring-zinc-800">
             <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-bold text-white dark:bg-white dark:text-ink">e</span>
             <p className="text-[12px] leading-snug">
               <span className="font-bold">Evok</span>
