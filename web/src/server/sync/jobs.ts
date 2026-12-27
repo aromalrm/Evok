@@ -16,9 +16,14 @@ import { pubsubTopic, renewWatches } from "./watch";
 
 type GmailFor = (a: Account) => GmailClient;
 
-/** How long the tick may start new account work (the route has 60 s), and how many accounts run at once. */
+/**
+ * How long the tick may start new account work (the route has 60 s), and how many accounts run
+ * at once. Each inbox with new mail spends about 2 s, mostly waiting for the AI ranking, so 5 at
+ * a time kept up with only ~120 busy inboxes a minute; 60 keep up with 1000 (docs/LOAD-TEST.md).
+ * Gmail's limits are per user, so more inboxes at once costs no single user more quota (D74).
+ */
 export type TickBudget = { ms: number; concurrency: number };
-export const TICK_BUDGET: TickBudget = { ms: 40_000, concurrency: 5 };
+export const TICK_BUDGET: TickBudget = { ms: 40_000, concurrency: 60 };
 
 /** Handles one Gmail push notification: find the account by address and sync it. */
 export async function handlePush(db: Db, emailAddress: string, gmailFor: GmailFor, ranker: Ranker | null = null, notify: Notifier | null = null) {

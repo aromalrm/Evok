@@ -9,7 +9,7 @@ import { addAccount, createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 
 const { GET: getMailbox } = await import("@/app/api/mailbox/route");
 const { GET: getMailThread } = await import("@/app/api/mailbox/thread/route");

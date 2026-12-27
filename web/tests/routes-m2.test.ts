@@ -12,7 +12,7 @@ import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 // D70: opening a thread reads it fresh from Gmail. A fake Gmail: by default it fails, so the
 // saved copy is shown; a test can hand it a thread.
 const live = vi.hoisted(() => ({ thread: null as unknown }));

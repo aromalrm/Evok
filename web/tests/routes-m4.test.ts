@@ -14,7 +14,7 @@ import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 import { responseReply, withOpenAI } from "./helpers/openai";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 
 const { POST: postRank } = await import("@/app/api/threads/[id]/rank/route");
 const { POST: postBulk } = await import("@/app/api/actions/bulk/route");

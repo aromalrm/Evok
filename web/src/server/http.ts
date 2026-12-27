@@ -29,8 +29,8 @@ export async function requireSession(request: Request): Promise<Session> {
   return session;
 }
 
-export function requireDb(): Db {
-  const db = getDb();
+export function requireDb(pool = 1): Db {
+  const db = getDb(pool);
   if (!db) throw new HttpError(503, "database_not_configured");
   return db;
 }
