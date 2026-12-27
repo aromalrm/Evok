@@ -274,11 +274,35 @@ function Phone({ children, tilt = false }: { children: React.ReactNode; tilt?: b
   );
 }
 
-/** The emails in the drawn inbox, each in its sender's colour, like the real cards (D69). */
-const STACK = [
-  { from: "Priya Natarajan", initial: "P", subject: "Contract redlines, need your yes by Thu", tag: "High priority", summary: "Legal flagged clause 4.2. She needs your approval before Thursday’s signing.", time: "9:12 AM", cover: "linear-gradient(180deg,#e0365a 0%,#c3123c 55%,#3a0712 100%)", hot: true },
-  { from: "Flight desk", initial: "✈", subject: "Gate change: now B14", tag: "FYI", summary: "Thursday’s flight now leaves at 7:45 PM from B14.", time: "8:40 AM", cover: "linear-gradient(180deg,#3d7bf0 0%,#1f56c8 55%,#0a1838 100%)", hot: false },
-  { from: "Weekly Digest", initial: "W", subject: "12 things we shipped", tag: "Low priority", summary: "A newsletter. One tap clears all of these.", time: "7:05 AM", cover: "linear-gradient(180deg,#f2a33a 0%,#d97a12 55%,#3a1f04 100%)", hot: false },
+/**
+ * The emails in the drawn inbox, each in its sender's colour like the real cards (D69). The marks
+ * are simple icons Evok draws itself, not the companies' logos: this is Evok's page, and no one
+ * here endorses it.
+ */
+type DemoCard = { from: string; subject: string; tag: string; summary: string; time: string; cover: string; mark: string; ink?: boolean; hot?: boolean };
+const ICON = {
+  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
+  note: "M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  chat: "M4 5h16v11H9l-5 4V5Z",
+  play: "M8 5v14l11-7L8 5Z",
+  plane: "M3 13l7-2 4-7 2 1-2 6 6-1 1 2-6 2 2 6-2 1-4-7-7 1-1-2Z",
+  home: "M4 11l8-7 8 7v9h-5v-6H9v6H4v-9Z",
+  car: "M5 16h14M6 16l1.5-5h9L18 16M6 16v3M18 16v3M8 13.5h.01M16 13.5h.01",
+  bowl: "M4 11h16a8 8 0 0 1-16 0ZM8 7c0-1.5 1-1.5 1-3M12 7c0-1.5 1-1.5 1-3M16 7c0-1.5 1-1.5 1-3",
+  box: "M4 8l8-4 8 4v8l-8 4-8-4V8Zm0 0 8 4 8-4M12 12v8",
+  case: "M4 8h16v11H4V8Zm5 0V5h6v3M4 13h16",
+};
+const STACK: DemoCard[] = [
+  { from: "Priya Natarajan", subject: "Contract redlines, need your yes by Thu", tag: "High priority", summary: "Legal flagged clause 4.2. She needs your approval before Thursday’s signing.", time: "9:12 AM", cover: "linear-gradient(160deg,#ef4870 0%,#c3123c 50%,#3a0712 100%)", mark: ICON.person, hot: true },
+  { from: "Spotify", subject: "Your 2026 Wrapped is here", tag: "FYI", summary: "Your top artist, your top song and 41,280 minutes of listening.", time: "9:05 AM", cover: "linear-gradient(160deg,#3be477 0%,#169c46 48%,#04210f 100%)", mark: ICON.note },
+  { from: "Snapchat", subject: "You have 3 new Snaps", tag: "Low priority", summary: "From Ana, Rohan and one more. They disappear after you view them.", time: "8:58 AM", cover: "linear-gradient(160deg,#fffc3a 0%,#ffe500 55%,#f2b705 100%)", mark: ICON.chat, ink: true },
+  { from: "Netflix", subject: "New this week: three shows you’ll like", tag: "Low priority", summary: "Picked from what you finished last month. Starts streaming Friday.", time: "8:51 AM", cover: "linear-gradient(160deg,#3a3a3d 0%,#141414 45%,#5c0309 100%)", mark: ICON.play },
+  { from: "Flight desk", subject: "Gate change: now B14", tag: "FYI", summary: "Thursday’s flight now leaves at 7:45 PM from B14.", time: "8:40 AM", cover: "linear-gradient(160deg,#5b93ff 0%,#1f56c8 50%,#0a1838 100%)", mark: ICON.plane },
+  { from: "Airbnb", subject: "Your stay in Goa is confirmed", tag: "FYI", summary: "Check in Friday after 2 PM. Your host shared the door code.", time: "8:22 AM", cover: "linear-gradient(160deg,#ff8a8d 0%,#ff385c 50%,#6e0f22 100%)", mark: ICON.home },
+  { from: "Uber", subject: "Your Thursday trip receipt", tag: "Low priority", summary: "₹412 for 9.8 km. Rate your driver, or skip it.", time: "8:10 AM", cover: "linear-gradient(160deg,#4a4a4f 0%,#111113 55%,#000000 100%)", mark: ICON.car },
+  { from: "Swiggy", subject: "Your order is on the way", tag: "FYI", summary: "Arriving in 12 minutes. Your rider is two streets away.", time: "7:58 AM", cover: "linear-gradient(160deg,#ffae5c 0%,#fc8019 50%,#5a2200 100%)", mark: ICON.bowl },
+  { from: "Amazon", subject: "Your package arrives today", tag: "FYI", summary: "Out for delivery. Someone needs to sign for it.", time: "7:31 AM", cover: "linear-gradient(160deg,#37475a 0%,#232f3e 50%,#ff9900 140%)", mark: ICON.box },
+  { from: "LinkedIn", subject: "5 people viewed your profile", tag: "Low priority", summary: "A weekly round-up. One tap clears these with the other low ones.", time: "7:05 AM", cover: "linear-gradient(160deg,#3d8fe6 0%,#0a66c2 50%,#04213f 100%)", mark: ICON.case },
 ];
 
 const TABS = [
@@ -289,44 +313,90 @@ const TABS = [
   { label: "New", d: "M4 20h4L19 9l-4-4L4 16v4Z" },
 ];
 
-/** The phone screen: Evok's inbox as it really looks, the top card swiping on a loop. */
-function PhoneStack() {
+/** How long each card rests before it is swiped, and how long the swipe takes (ms). */
+const DEMO_REST = 2200;
+const DEMO_SWIPE = 520;
+
+/**
+ * The phone screen: Evok's inbox as it really looks. The cards take turns: each rests, then swipes
+ * right (done) or left (later) with a stamp, and the next one comes forward. With reduced motion
+ * set, the first card just stays.
+ */
+function PhoneStack({ start = 0 }: { start?: number }) {
+  const [top, setTop] = useState(start);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let t: ReturnType<typeof setTimeout>;
+    const rest = () => (t = setTimeout(swipe, DEMO_REST));
+    const swipe = () => {
+      setLeaving(true);
+      t = setTimeout(() => {
+        setLeaving(false);
+        setTop((n) => n + 1);
+        rest();
+      }, DEMO_SWIPE);
+    };
+    rest();
+    return () => clearTimeout(t);
+  }, []);
+  // Done to the right, later to the left, in turn.
+  const side = top % 2 === 0 ? 1 : -1;
+  const left = STACK.length - (top % STACK.length);
+  const shown = [0, 1, 2].map((d) => ({ d, card: STACK[(top + d) % STACK.length], key: top + d }));
   return (
     <div className="flex min-h-0 flex-1 flex-col text-left">
       <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-2">
         <Wordmark className="text-xl" />
         <span className="flex items-center gap-1.5">
-          <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">Clear 3 low</span>
+          <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold tabular-nums ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">{left} to go</span>
           <span className="grid h-7 w-7 place-items-center rounded-full bg-cherry text-[11px] font-bold text-white">A</span>
         </span>
       </div>
       <div className="relative mx-2.5 min-h-0 flex-1">
-        {STACK.slice()
+        {shown
+          .slice()
           .reverse()
-          .map((c, i, all) => {
-            const depth = all.length - 1 - i;
+          .map(({ d, card: c, key }) => {
+            const going = d === 0 && leaving;
+            const transform = going ? `translateX(${side * 135}%) rotate(${side * 10}deg)` : d ? `translateY(${d * 10}px) scale(${1 - d * 0.045})` : "none";
             return (
               <div
-                key={c.from}
-                className={`absolute inset-0 flex flex-col overflow-hidden rounded-[1.6rem] p-3.5 text-white shadow-card ${depth === 0 ? "animate-demo-swipe" : ""}`}
-                style={{ backgroundImage: c.cover, transform: depth ? `scale(${1 - depth * 0.04})` : undefined, zIndex: 10 - depth }}
+                key={key}
+                className={`absolute inset-0 flex flex-col overflow-hidden rounded-[1.6rem] p-3.5 shadow-card ${c.ink ? "text-ink" : "text-white"}`}
+                style={{
+                  backgroundImage: c.cover,
+                  transform,
+                  zIndex: 10 - d,
+                  transition: `transform ${going ? DEMO_SWIPE : 420}ms cubic-bezier(${going ? "0.5,0,0.75,0.2" : "0.2,0.9,0.3,1"})`,
+                }}
               >
-                <span className="h-[3px] rounded-full bg-white/80" />
-                <div className="mt-2.5 flex items-center justify-between text-[10px] font-semibold">
+                {/* The sender's mark, large and faint, behind the card's top half. */}
+                <svg viewBox="0 0 24 24" className={`pointer-events-none absolute -right-[18%] -top-[6%] w-[78%] ${c.ink ? "text-ink/[0.07]" : "text-white/[0.09]"}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={c.mark} />
+                </svg>
+                <span className={`relative h-[3px] rounded-full ${c.ink ? "bg-ink/70" : "bg-white/80"}`} />
+                <div className="relative mt-2.5 flex items-center justify-between text-[10px] font-semibold">
                   <span className="rounded-full bg-white px-2 py-0.5 font-extrabold text-cherry">NEW</span>
-                  <span className="text-white/85">{c.time}</span>
+                  <span className={c.ink ? "text-ink/70" : "text-white/85"}>{c.time}</span>
                 </div>
-                <span className="mx-auto mt-[12%] grid aspect-square w-[34%] place-items-center rounded-full bg-white text-[2rem] font-bold text-zinc-800 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.35)] ring-4 ring-white/30">
-                  {c.initial}
+                <span className="relative mx-auto mt-[11%] grid aspect-square w-[34%] place-items-center rounded-full bg-white text-zinc-800 shadow-[0_14px_34px_-8px_rgb(0_0_0/0.4)] ring-4 ring-white/30">
+                  <svg viewBox="0 0 24 24" className="w-[46%]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={c.mark} />
+                  </svg>
                 </span>
-                <div className="mt-auto">
-                  <span className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${c.hot ? "bg-white text-cherry" : "border border-white/40 text-white"}`}>
+                <div className="relative mt-auto">
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
+                      c.hot ? "bg-white text-cherry" : c.ink ? "border border-ink/30" : "border border-white/40"
+                    }`}
+                  >
                     {c.tag}
                   </span>
                   <p className="mt-1.5 text-[22px] font-bold leading-tight tracking-tight">{c.from}</p>
                   <p className="mt-0.5 text-[13px] font-semibold leading-snug">{c.subject}</p>
                   <div className="mt-1 flex items-end justify-between gap-2">
-                    <p className="text-[11px] leading-snug text-white/80">{c.summary}</p>
+                    <p className={`text-[11px] leading-snug ${c.ink ? "text-ink/75" : "text-white/80"}`}>{c.summary}</p>
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-ink">
                       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
                         <path d="M7 17 17 7M9 7h8v8" />
@@ -334,6 +404,17 @@ function PhoneStack() {
                     </span>
                   </div>
                 </div>
+                {/* The stamp: what this swipe did. */}
+                {d === 0 && (
+                  <span
+                    className={`absolute top-[30%] rounded-xl border-[3px] px-3 py-1 text-xl font-black tracking-wider transition-opacity duration-200 ${
+                      side === 1 ? "left-5 -rotate-12 border-emerald-400 text-emerald-400" : "right-5 rotate-12 border-sky-400 text-sky-400"
+                    } ${leaving ? "opacity-100" : "opacity-0"}`}
+                    style={{ backgroundColor: "rgb(0 0 0 / 0.25)" }}
+                  >
+                    {side === 1 ? "DONE" : "LATER"}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -646,7 +727,7 @@ function Closing() {
         </div>
         <div className="mx-auto -mb-24 w-full max-w-[300px] lg:-mb-32 lg:mt-12">
           <Phone tilt>
-            <PhoneStack />
+            <PhoneStack start={5} />
           </Phone>
         </div>
       </div>
