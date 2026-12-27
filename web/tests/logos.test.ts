@@ -8,7 +8,7 @@ import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 const found = vi.hoisted(() => ({ logo: null as { body: Uint8Array; type: string } | null, asked: [] as string[] }));
 vi.mock("@/server/logos", async (orig) => {
   const real = await orig<typeof import("@/server/logos")>();

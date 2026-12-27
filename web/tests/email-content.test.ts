@@ -11,7 +11,7 @@ import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 const fake = vi.hoisted(() => ({ image: null as { body: Uint8Array; type: string } | null, message: null as unknown, attachment: { data: "" } }));
 vi.mock("@/server/images", async (orig) => {
   const real = await orig<typeof import("@/server/images")>();

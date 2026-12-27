@@ -13,7 +13,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "cron:dev": "node scripts/dev-cron.mjs",
-    "eval:rank": "vitest run --config vitest.eval.mts"
+    "eval:rank": "vitest run --config vitest.eval.mts",
+    "test:load": "vitest run -c vitest.load.config.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

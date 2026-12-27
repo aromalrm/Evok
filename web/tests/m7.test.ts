@@ -20,7 +20,7 @@ import { fakeMessage } from "./helpers/gmail";
 import { noNetwork, responseReply, withOpenAI } from "./helpers/openai";
 
 let db: Db;
-vi.mock("@/db", () => ({ getDb: () => db, getDbPing: () => null }));
+vi.mock("@/db", () => ({ JOB_POOL: 8, getDb: () => db, getDbPing: () => null }));
 
 const fakes = vi.hoisted(() => ({ answerer: null as Answerer | null }));
 vi.mock("@/server/search/ai", async (orig) => {
