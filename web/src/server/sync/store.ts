@@ -2,7 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { messages, threads } from "@/db/schema";
-import { encryptOptional } from "../crypto";
+import { encryptCompressedOptional, encryptOptional } from "../crypto";
+import { keepsBody, keepsSearch, shortCopy } from "../retention";
 import { searchText, toTsvector } from "../search/text";
 import type { ParsedThread } from "./parse";
 
@@ -10,6 +11,9 @@ import type { ParsedThread } from "./parse";
  * Inserts or updates a thread and its messages. Safe to run any number of times. A message stored
  * from a headers-only fetch (D57, preview as body) gets its real body and search text when the
  * full message arrives; an update with no body never erases one.
+ *
+ * D75: full bodies are compressed, and kept only for recent mail; an older message keeps a short
+ * text copy for its card (src/server/retention.ts). Search text is kept for 90 days.
  */
 const hasBody = sql.raw("(excluded.body_text_enc is not null or excluded.body_html_enc is not null)");
 
@@ -46,11 +50,11 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread, o
           to: m.to,
           cc: m.cc,
           sentAt: m.sentAt,
-          bodyTextEnc: encryptOptional(m.bodyText),
-          bodyHtmlEnc: encryptOptional(m.bodyHtml),
+          bodyTextEnc: keepsBody(m.sentAt) ? encryptCompressedOptional(m.bodyText) : encryptOptional(shortCopy(m.bodyText, m.bodyHtml)),
+          bodyHtmlEnc: keepsBody(m.sentAt) ? encryptCompressedOptional(m.bodyHtml) : null,
           labels: m.labels,
           isSentByUser: m.isSentByUser,
-          searchTsv: toTsvector(searchText({ ...m, subject: m.subject ?? t.subject })),
+          searchTsv: keepsSearch(m.sentAt) ? toTsvector(searchText({ ...m, subject: m.subject ?? t.subject })) : null,
         })),
       );
     // A headers-only fetch never touches a message already stored (it may hold the full body).

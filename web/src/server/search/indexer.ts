@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { embeddings, messages, threads } from "@/db/schema";
 import { decrypt } from "../crypto";
 import { recordUsage } from "../limits";
+import { searchCutoff } from "../retention";
 import { chunkText, type Embedder } from "./embed";
 import { searchText, toTsvector } from "./text";
 
@@ -43,6 +44,8 @@ export async function indexPending(
       and(
         eq(messages.accountId, account.id),
         isNull(messages.indexedAt),
+        // Search reaches back SEARCH_DAYS (D75); older mail is not indexed.
+        gte(messages.sentAt, searchCutoff()),
         // With no embedder there is nothing to do for messages that already have words indexed.
         embedder ? undefined : isNull(messages.searchTsv),
       ),

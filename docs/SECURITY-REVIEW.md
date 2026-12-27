@@ -96,6 +96,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Nothing logged.** No reply text, subject or audio is logged.
 - **Tests and checks.** New API tests cover the written-reply path (exact text, no model, encrypted, send once, 400/404 cases). Browser checks covered dictation, edit and send on phone, tablet and PC, in light and dark.
 
+## Review, storage clean-up and compression (D75), 27 December 2026
+
+- Bodies are compressed and then encrypted with AES-256-GCM (`v2.`); compression happens before encryption, on the user's own data only, so no cross-user compression side channel exists. Tampering still fails the GCM tag (test).
+- The clean-up runs only behind `CRON_SECRET`, logs only counts, and never logs bodies. Unreadable values are dropped, not retried forever; Gmail still has the mail.
+- Less stored mail lowers the impact of a database leak: full bodies older than 30 days and search data older than 90 days are gone.
+
 ## Review, whole emails, pictures and files (D70), 24 December 2026
 
 - **Picture proxy** (`/api/img`): fetches only addresses signed for the signed-in user (HMAC-SHA256 from `SESSION_SECRET`, compared in constant time), so it is no open proxy and one user's links don't work for another. The fetch uses the shared guard in `guarded-fetch.ts` (moved from the logo code): public addresses only, the connection's own DNS answer checked (no rebinding), every redirect checked, 6-second timeout, plain http only on port 80. Only image types are passed on, capped at 4 MB, with `nosniff`, a `sandbox` policy (an SVG opened on its own can't run script; set in next.config too, as the site-wide header would win) and `private` caching. Session and rate limit (900 a minute) apply. Senders still learn that an email was opened, as with Gmail.

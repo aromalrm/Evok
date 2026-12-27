@@ -94,8 +94,8 @@ function topicEmbedder(): Embedder & { calls: { texts: string[]; type: string }[
     async embed(texts, type) {
       calls.push({ texts, type });
       const vectors = texts.map((t) => {
-        const v = new Array(1024).fill(0);
-        v[1023] = 0.01;
+        const v = new Array(512).fill(0);
+        v[511] = 0.01;
         for (const w of t.toLowerCase().match(/[a-z]+/g) ?? []) if (w in TOPICS) v[TOPICS[w]] += 1;
         return v;
       });
@@ -205,6 +205,28 @@ describe("POST /api/search", () => {
     expect(fake.calls[0].sources[0].text).toContain("TP1337");
   });
 
+  it("reads mail older than 30 days from Gmail for the answer (D75)", async () => {
+    const { user, account, threadIds } = await mailbox("a@example.com", TRAVEL);
+    const embedder = topicEmbedder();
+    await indexPending(db, account, embedder);
+    await db.update(messages).set({ sentAt: new Date(Date.now() - 45 * 86_400_000) });
+    const asked: string[] = [];
+    const liveBody = async (m: { gmailMessageId: string; accountId: string }) => {
+      asked.push(m.accountId);
+      return { text: "Full email from Gmail: gate B12", html: null };
+    };
+    const fake = fakeAnswerer();
+    const out = await searchInbox(db, user.id, "airplane", { answerer: fake.answerer, embedder, liveBody });
+    expect(out.found).toBe(true);
+    expect(out.sources[0].threadId).toBe(threadIds[0]);
+    expect(fake.calls[0].sources[0].text).toContain("gate B12");
+    expect(new Set(asked)).toEqual(new Set([account.id]));
+    // Gmail failing falls back to what Evok has.
+    const fake2 = fakeAnswerer();
+    await searchInbox(db, user.id, "airplane", { answerer: fake2.answerer, embedder, liveBody: async () => { throw new Error("down"); } });
+    expect(fake2.calls[0].sources[0].text).toContain("TP1337");
+  });
+
   it("ignores vectors made by another model (D55 provider switch)", async () => {
     const { user, account } = await mailbox("a@example.com", TRAVEL);
     await indexPending(db, account, topicEmbedder());
@@ -260,12 +282,12 @@ describe("OpenAI clients", () => {
     const ai = withOpenAI(noNetwork, (c) => {
       const n = (c.body as { input: string[] }).input.length;
       // Out of order on purpose: the client must sort by index.
-      return { data: Array.from({ length: n }, (_, i) => ({ index: n - 1 - i, embedding: new Array(1024).fill(n - 1 - i) })), usage: { total_tokens: 42 } };
+      return { data: Array.from({ length: n }, (_, i) => ({ index: n - 1 - i, embedding: new Array(512).fill(n - 1 - i) })), usage: { total_tokens: 42 } };
     });
     const out = await embedderFromEnv(ai.fetch)!.embed(["a", "b"], "document");
     expect(ai.calls[0].path).toBe("/v1/embeddings");
     expect(ai.calls[0].headers.get("authorization")).toBe("Bearer sk-test");
-    expect(ai.calls[0].body).toEqual({ input: ["a", "b"], model: "text-embedding-3-small", dimensions: 1024, encoding_format: "float" });
+    expect(ai.calls[0].body).toEqual({ input: ["a", "b"], model: "text-embedding-3-small", dimensions: 512, encoding_format: "float" });
     expect(out.vectors.map((v) => v[0])).toEqual([0, 1]);
     expect(out.tokens).toBe(42);
     const bad = withOpenAI(noNetwork, () => ({ data: [{ index: 0, embedding: [1, 2] }] }));

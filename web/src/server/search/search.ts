@@ -6,6 +6,7 @@ import { decrypt } from "../crypto";
 import { HttpError } from "../http";
 import { recordUsage, requireAiBudget } from "../limits";
 import type { SearchSource } from "../prompts/search-v1";
+import { keepsBody } from "../retention";
 import { parseAddress } from "../sync/parse";
 import type { Answerer } from "./ai";
 import type { Embedder } from "./embed";
@@ -74,6 +75,13 @@ const dec = (enc: string | null) => {
 };
 
 /**
+ * Reads one message's text from Gmail. Evok keeps only a short preview of mail older than 30 days
+ * (D75), so search answers about such mail read the email itself; null when Gmail fails.
+ */
+export type LiveBody = (m: { accountId: string; gmailThreadId: string; gmailMessageId: string }) => Promise<{ text: string | null; html: string | null } | null>;
+const LIVE_BODY_MS = 6_000;
+
+/**
  * PRD F6 / search pipeline: Postgres full-text and pgvector results for this user's account only,
  * fused; the top emails go to the model, which must cite them. An answer that cites nothing it was
  * given is reported as not found, so every claim the user sees links to a message.
@@ -82,7 +90,7 @@ export async function searchInbox(
   db: Db,
   userId: string,
   question: string,
-  deps: { answerer: Answerer | null; embedder: Embedder | null },
+  deps: { answerer: Answerer | null; embedder: Embedder | null; liveBody?: LiveBody | null },
 ): Promise<SearchResult> {
   if (!deps.answerer) throw new HttpError(503, "search_not_configured");
   // Every connected Gmail account (M10).
@@ -107,7 +115,7 @@ export async function searchInbox(
     const { vectors, tokens } = await deps.embedder.embed([question], "query");
     await recordUsage(db, userId, "embed", { inputTokens: tokens });
     const v = JSON.stringify(vectors[0]);
-    const distance = sql<number>`min(${embeddings.embedding} <=> ${v}::vector)`;
+    const distance = sql<number>`min(${embeddings.embedding} <=> ${v}::halfvec)`;
     const rows = await db
       .select({ id: embeddings.messageId, distance })
       .from(embeddings)
@@ -132,6 +140,9 @@ export async function searchInbox(
       bodyTextEnc: messages.bodyTextEnc,
       bodyHtmlEnc: messages.bodyHtmlEnc,
       subject: threads.subject,
+      accountId: messages.accountId,
+      gmailMessageId: messages.gmailMessageId,
+      gmailThreadId: threads.gmailThreadId,
     })
     .from(messages)
     .innerJoin(threads, eq(threads.id, messages.threadId))
@@ -139,13 +150,23 @@ export async function searchInbox(
   const byId = new Map(rows.map((r) => [r.id, r]));
   const ordered = top.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
 
+  const live = deps.liveBody;
+  const bodies = await Promise.all(
+    ordered.map(async (r) => {
+      const stored = { text: dec(r.bodyTextEnc), html: dec(r.bodyHtmlEnc) };
+      if (!live || keepsBody(r.sentAt)) return stored;
+      const timer = new Promise<null>((resolve) => setTimeout(() => resolve(null), LIVE_BODY_MS));
+      const fresh = await Promise.race([live(r).catch(() => null), timer]);
+      return fresh ?? stored;
+    }),
+  );
   const sources: SearchSource[] = ordered.map((r, i) => ({
     ref: `S${i + 1}`,
     from: r.from ?? "",
     to: r.to ?? "",
     date: r.sentAt.toISOString().slice(0, 16).replace("T", " "),
     subject: r.subject ?? "",
-    text: searchText({ subject: null, from: null, to: null, bodyText: dec(r.bodyTextEnc), bodyHtml: dec(r.bodyHtmlEnc) }),
+    text: searchText({ subject: null, from: null, to: null, bodyText: bodies[i].text, bodyHtml: bodies[i].html }),
   }));
 
   const out = await deps.answerer.answer(question, sources, (usage) => recordUsage(db, userId, "search", usage));
