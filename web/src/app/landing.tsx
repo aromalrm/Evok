@@ -449,7 +449,7 @@ function HowItWorks() {
   return (
     <section id="how" className="scroll-mt-24 px-6 pb-8 pt-28 text-center sm:pt-36">
       <h2 className="reveal mx-auto max-w-3xl text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-6xl">
-        One stack, <span className="text-zinc-400 dark:text-zinc-500">every inbox,</span> always ranked.
+        One stack, <span className="text-cherry dark:text-[#ff4d6d]">every inbox,</span> always ranked.
       </h2>
       <p className="reveal mx-auto mt-5 max-w-lg text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
         Up to three Gmail accounts in one card stack. Evok reads, ranks and summarises, so the most important email is always on top.
@@ -590,7 +590,7 @@ function PairPanels() {
           </div>
           <div aria-hidden className="mt-6 flex items-center justify-between rounded-full border border-zinc-200 bg-zinc-50 py-2 pl-5 pr-2 text-sm text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900">
             Ask your inbox…
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">↑</span>
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-cherry text-white">↑</span>
           </div>
         </article>
 
