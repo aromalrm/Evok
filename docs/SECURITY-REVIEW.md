@@ -131,6 +131,11 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - The new Esc helper (`useEscape`) only closes pop-ups. Closing still goes through each pop-up's own close, so "Discard this reply?" / "Discard this email?" still asks, and nothing closes while sending or drafting.
 - Layout changes only otherwise (toasts, background rings, tutorial spacing, search hint, scroll to top). No new server code, data, logging or dependency.
 
+## Review, fanned deck and tilt swipe (D77), 28 December 2026
+
+- Movement and layout only (`cardTilt`, `fanStyle`, the deck in `CardStack`). No server code, data, logging or dependency changes.
+- Cards behind the top one stay `inert` and hidden from screen readers, so they can't be clicked or tabbed to. Only the top card has no transform on its wrapper, so its pop-ups and menus are placed as before.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
