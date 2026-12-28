@@ -224,10 +224,13 @@ export function Highlight({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Soft cherry halo behind the hero, like light through frosted glass. */
+/**
+ * Soft cherry halo behind the hero, like light through frosted glass. Kept inside its page: the
+ * big rings used to reach below a short page (the inbox), so it scrolled with nothing to show.
+ */
 export function Glow() {
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[680px]">
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-0 overflow-hidden">
       <div className="absolute left-1/2 top-[-260px] h-[620px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(210_4_45/0.10),transparent)] dark:bg-[radial-gradient(closest-side,rgb(210_4_45/0.22),transparent)]" />
       <div className="absolute left-1/2 top-[120px] h-[900px] w-[900px] -translate-x-1/2 rounded-full border border-zinc-200/70 dark:border-zinc-800/60" />
       <div className="absolute left-1/2 top-[220px] h-[1300px] w-[1300px] -translate-x-1/2 rounded-full border border-zinc-200/50 dark:border-zinc-800/40" />

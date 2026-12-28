@@ -148,9 +148,9 @@ describe("GET /api/logo", () => {
     expect(found.asked).toEqual(["notion.so"]);
   });
 
-  it("404 when there's no logo; 400 for anything but a plain company domain; 401 signed out", async () => {
+  it("204 when there's no logo; 400 for anything but a plain company domain; 401 signed out", async () => {
     const { user } = await createUser(db, "me@example.com");
-    expect((await get("?d=example.com", user.id)).status).toBe(404);
+    expect((await get("?d=example.com", user.id)).status).toBe(204);
     for (const q of ["", "?d=gmail.com", "?d=mail.notion.so", "?d=127.0.0.1", "?d=localhost", "?d=a%2Fb.com"]) {
       expect((await get(q, user.id)).status).toBe(400);
     }

@@ -202,7 +202,11 @@ export function InboxApp({ signedIn = true, footer }: { signedIn?: boolean; foot
       {view.kind === "tutorial" && (
         <Tutorial
           initialTone={view.me.user.tonePreference ?? null}
-          onFinish={(tone) => setView({ kind: "inbox", me: { ...view.me, user: { ...view.me.user, tonePreference: tone } } })}
+          onFinish={(tone) => {
+            // The tutorial may have been scrolled down to its button; the inbox starts at the top.
+            window.scrollTo(0, 0);
+            setView({ kind: "inbox", me: { ...view.me, user: { ...view.me.user, tonePreference: tone } } });
+          }}
         />
       )}
       {view.kind === "inbox" && <Triage me={view.me} onSignOut={signOut} onError={onError} onReauth={onReauth} onDeleted={onDeleted} />}

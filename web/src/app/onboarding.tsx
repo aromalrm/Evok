@@ -124,7 +124,7 @@ function Shell({
         </div>
       </header>
       {side ? (
-        <main className="relative mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-12 pt-14 text-center sm:pt-20 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-center lg:gap-20 lg:px-10 lg:pb-20 lg:pt-10 lg:text-left">
+        <main className="relative mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-12 pt-8 text-center sm:pt-20 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-center lg:gap-20 lg:px-10 lg:pb-20 lg:pt-10 lg:text-left">
           <div className="flex flex-col lg:py-10">
             <Split.Provider value>{children}</Split.Provider>
           </div>
@@ -153,14 +153,15 @@ function Headline({ eyebrow, children }: { eyebrow?: string; children: React.Rea
           {eyebrow}
         </p>
       )}
-      <h1 className={`mt-5 animate-rise text-[2.6rem] font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl ${split ? "lg:text-[4.25rem] lg:leading-[1.02]" : ""}`}>{children}</h1>
+      {/* Two-part screens (the tutorial) are tighter on phones, so the card below shows without scrolling. */}
+      <h1 className={`animate-rise font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl ${split ? "mt-4 text-[2.25rem] sm:mt-5 lg:text-[4.25rem] lg:leading-[1.02]" : "mt-5 text-[2.6rem]"}`}>{children}</h1>
     </>
   );
 }
 
 function Lead({ children }: { children: React.ReactNode }) {
   const split = useContext(Split);
-  return <p className={`mx-auto mt-5 max-w-md animate-rise text-lg leading-relaxed text-zinc-600 dark:text-zinc-400 ${split ? "lg:mx-0 lg:text-xl" : ""}`}>{children}</p>;
+  return <p className={`mx-auto max-w-md animate-rise leading-relaxed text-zinc-600 dark:text-zinc-400 ${split ? "mt-3 text-base sm:mt-5 sm:text-lg lg:mx-0 lg:text-xl" : "mt-5 text-lg"}`}>{children}</p>;
 }
 
 function Note({ role, children }: { role: "status" | "alert"; children: React.ReactNode }) {
@@ -282,7 +283,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
       <PracticeCard key={step} direction={step === "done" ? "right" : "left"} onComplete={() => setStep(step === "done" ? "later" : "tone")} />
     ) : (
       <div className="flex flex-col">
-        <div className={`${PANEL} mt-10 animate-rise p-5 sm:p-6 lg:mt-0`}>
+        <div className={`${PANEL} mt-6 animate-rise p-5 sm:mt-10 sm:p-6 lg:mt-0`}>
           <label className="block">
             <span className="text-sm font-bold">Your writing tone</span>
             <textarea
@@ -461,7 +462,7 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
   const card = direction === "right" ? DEMO_CARDS[0] : DEMO_CARDS[1];
 
   return (
-    <div className="mt-8 animate-rise sm:mt-10 lg:mt-0">
+    <div className="mt-6 animate-rise sm:mt-10 lg:mt-0">
     <div className="relative mx-auto h-72 max-w-sm text-left sm:h-80 lg:h-96">
       <div
         className={`absolute -inset-3 grid rounded-[2.25rem] border-2 border-dashed px-6 ${
