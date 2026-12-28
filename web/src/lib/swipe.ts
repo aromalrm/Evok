@@ -95,6 +95,62 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** D77: how long a released inbox card takes to fly off or spring back (ms). */
+export const TILT_MS = 380;
+/** The most an inbox card leans while dragged (degrees). */
+const TILT_MAX = 14;
+
+/**
+ * D77: an inbox card leans with the finger, like a card picked off a deck: it moves with the
+ * finger and tips towards it, pivoting below its bottom edge. Let go early and it springs back
+ * upright; past the swipe point it flies off that side, tipping further. `turn` (0 to 1) says how
+ * far it is from leaving, so the deck behind can come forward. With reduced motion, it just slides.
+ */
+export function cardTilt(dx: number, opts: { width: number; dragging: boolean; leaving: boolean }) {
+  const w = Math.max(opts.width, 1);
+  const turn = opts.leaving ? 1 : Math.min(Math.abs(dx) / (w * 0.6), 1);
+  const ease = opts.leaving ? "cubic-bezier(0.2,0.7,0.3,1)" : "cubic-bezier(0.2,0.9,0.3,1.25)";
+  const transition = opts.dragging && !opts.leaving ? "none" : `transform ${TILT_MS}ms ${ease}`;
+  if (prefersReducedMotion()) {
+    return { turn, card: { transform: dx ? `translateX(${dx}px)` : undefined, transition } as React.CSSProperties };
+  }
+  const lean = Math.max(-1, Math.min(1, dx / w)) * TILT_MAX * (opts.leaving ? 1.6 : 1);
+  const card: React.CSSProperties = {
+    transformOrigin: "50% 120%",
+    transform: dx ? `translateX(${dx}px) rotate(${lean.toFixed(2)}deg)` : undefined,
+    transition,
+  };
+  return { turn, card };
+}
+
+/**
+ * D77: where each card behind the top one sits in the fanned deck: the next card leans out on the
+ * right, the one after on the left, each a little smaller and lower. As the top card is dragged
+ * away (`--turn` on the deck, 0 to 1) the next card swings in to the middle, so it is upright
+ * and full size by the time it is on top. Cards further back keep their place until they move up.
+ */
+export function fanStyle(depth: number, reducedMotion = prefersReducedMotion()): React.CSSProperties {
+  if (depth === 0) return { zIndex: 10 };
+  const side = depth % 2 === 1 ? 1 : -1;
+  const spread = Math.ceil(depth / 2);
+  const angle = side * 4.5 * spread;
+  const x = side * 7 * spread;
+  const scale = 1 - 0.05 * depth;
+  const y = 2.5 * depth;
+  const transition = reducedMotion ? undefined : `transform ${TILT_MS}ms cubic-bezier(0.2,0.9,0.3,1)`;
+  if (depth === 1) {
+    // (1 - turn) of the way from the middle to its place in the fan.
+    const rest = "(1 - var(--turn, 0))";
+    return {
+      zIndex: 9,
+      transformOrigin: "50% 100%",
+      transform: `translate(calc(${x}% * ${rest}), calc(${y}% * ${rest})) rotate(calc(${angle}deg * ${rest})) scale(calc(${scale} + ${1 - scale} * var(--turn, 0)))`,
+      transition,
+    };
+  }
+  return { zIndex: 10 - depth, transformOrigin: "50% 100%", transform: `translate(${x}%, ${y}%) rotate(${angle}deg) scale(${scale})`, transition };
+}
+
 /**
  * D71: a swipe turns the card like a page in a book. It hinges on the edge away from the finger,
  * and its free edge stays under the finger (the turn angle is worked out from how far it moved).
