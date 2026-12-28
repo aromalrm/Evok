@@ -142,6 +142,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Re-checked: the Gmail webhook (Pub/Sub token checked first), attachments and the image proxy (session, rate limit, input checks, own-account only, sandbox headers). No new issues.
 - Noted, low: a Gmail address connected to two Evok users is synced by push for only one of them (`handlePush` takes the first account); the every-minute poll still covers the other.
 
+## Review, alien reply button (D78), 28 December 2026
+
+- Layout and drawing only (`alien.tsx`, the reply bubble in `reply-sheet.tsx`, the floating button on the opened email). Sending, drafts and voice use the same code and endpoints as before: nothing is sent without tapping Send, and the audio is still discarded after transcription. No server change.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

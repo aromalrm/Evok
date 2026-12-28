@@ -282,6 +282,7 @@ export function FullEmail({
   actions,
   onSwipeRight,
   onSwipeLeft,
+  floating,
   children,
 }: {
   subject: string | null;
@@ -293,6 +294,8 @@ export function FullEmail({
   /** Swipe right / left anywhere on the email (D64): Done and Later in the inbox. */
   onSwipeRight?: SwipeAction;
   onSwipeLeft?: SwipeAction;
+  /** D78: a round button floating at the bottom right (the alien reply button). */
+  floating?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const swipe = useSwipe({ onRight: onSwipeRight, onLeft: onSwipeLeft });
@@ -324,8 +327,11 @@ export function FullEmail({
           {messages === null && failed && <p className="p-8 text-center text-zinc-500">Could not load this email. Check your connection.</p>}
           {messages && <MessageList messages={messages} swipe={swipes ? swipe.input : undefined} />}
           {children}
+          {/* Room under the last line, so the floating button never covers it. */}
+          {floating && <div aria-hidden className="h-16" />}
         </div>
       </div>
+      {floating && <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 z-40 sm:right-8">{floating}</div>}
     </div>
   );
 }
