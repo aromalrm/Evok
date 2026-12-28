@@ -21,6 +21,7 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
+import { AlienButton } from "./alien";
 import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
@@ -1247,23 +1248,8 @@ function SwipeCard({
                 <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
               </div>
               <span className="mb-1 flex shrink-0 items-center gap-2">
-              {/* Reply right from the card (D67): type, or tap the mic and talk */}
-              <button
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReply(item);
-                }}
-                aria-label="Reply"
-                title="Reply (R)"
-                className="flex h-10 w-10 items-center justify-center gap-1.5 rounded-full bg-white/15 text-sm font-semibold text-white ring-1 ring-white/30 backdrop-blur-md transition-transform hover:scale-105 hover:bg-white/25 active:scale-95 sm:w-auto sm:pl-2.5 sm:pr-3.5"
-              >
-                <svg viewBox="0 0 24 24" className="h-[1.1rem] w-[1.1rem]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <rect x="9" y="3" width="6" height="11" rx="3" />
-                  <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
-                </svg>
-                <span className="hidden sm:inline">Reply</span>
-              </button>
+              {/* D78: reply right from the card: the alien opens a bubble to type or talk */}
+              <AlienButton onClick={() => onReply(item)} />
               <button
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
@@ -1485,18 +1471,13 @@ function ThreadView({
       messages={thread?.messages ?? null}
       failed={failed}
       onClose={onClose}
-      // Swipe the opened email like the card (D64): right Done, left Later. Reply sits in the top bar.
+      // Swipe the opened email like the card (D64): right Done, left Later. D78: the alien reply
+      // button floats at the bottom right.
       onSwipeRight={inInbox ? onDone : undefined}
       onSwipeLeft={inInbox ? onLater : undefined}
+      floating={<AlienButton size="lg" onClick={onReply} />}
       actions={
         <>
-        <button onClick={onReply} aria-label="Reply" title="Reply (R)" className="flex items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold text-sky-600 hover:bg-zinc-100 dark:text-sky-400 dark:hover:bg-zinc-900">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M10 8 5 13l5 5" />
-            <path d="M5 13h9a5 5 0 0 0 5-5V6" />
-          </svg>
-          Reply
-        </button>
         {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
             swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
         {inInbox && (

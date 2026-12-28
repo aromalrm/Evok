@@ -1,6 +1,7 @@
 "use client";
 
 import { useEscape } from "./use-escape";
+import { Alien } from "./alien";
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
@@ -23,7 +24,7 @@ function message(err: unknown): string {
 }
 
 /**
- * Quick reply (D67): type, or tap the mic and talk. Your words go into the box exactly as you said
+ * Quick reply (D67, D78): a small bubble from the alien button. Type, or tap the alien and talk. Your words go into the box exactly as you said
  * them (filler words dropped), you can edit them, and nothing is sent until you tap Send.
  * "Draft with AI" hands what you wrote to the AI composer instead.
  */
@@ -109,13 +110,13 @@ export function ReplySheet({
 
   const busy = sending || transcribing;
   useEscape(close);
+  const level = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 0;
   return (
     <div
       role="dialog"
       aria-modal
       aria-label={`Reply to ${to}`}
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center"
-      style={keyboard ? { paddingBottom: keyboard } : undefined}
+      className="fixed inset-0 z-40"
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
@@ -123,35 +124,40 @@ export function ReplySheet({
         }
       }}
     >
-      <button aria-label="Close" tabIndex={-1} onClick={close} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
+      <button aria-label="Close" tabIndex={-1} onClick={close} className="absolute inset-0 bg-ink/20 backdrop-blur-[1px]" />
+      {/* D78: a small bubble that grows out of the alien's corner (bottom right), above the keyboard. */}
       <div
-        className="relative flex max-h-[92dvh] w-full max-w-lg animate-rise flex-col overflow-y-auto overscroll-contain rounded-t-[2rem] bg-paper p-5 pb-safe-6 shadow-float sm:rounded-[2rem] sm:pb-5 dark:bg-zinc-900"
-        style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}
+        className="animate-bubble absolute right-3 flex w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-y-auto overscroll-contain rounded-[1.75rem] bg-paper p-4 shadow-float ring-1 ring-black/5 sm:right-6 dark:bg-zinc-900 dark:ring-white/10"
+        style={{
+          bottom: `calc(${keyboard}px + env(safe-area-inset-bottom) + 0.75rem)`,
+          maxHeight: `calc(100dvh - ${keyboard}px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.5rem)`,
+        }}
       >
-        <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="mb-2 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="eyebrow">Reply to {to}</p>
-            <h2 className="truncate text-xl font-semibold leading-tight tracking-[-0.03em]">{subject ?? "(no subject)"}</h2>
+            <p className="eyebrow truncate">Reply to {to}</p>
+            <h2 className="truncate text-[15px] font-semibold leading-tight">{subject ?? "(no subject)"}</h2>
           </div>
-          <button onClick={close} disabled={sending} className="shrink-0 rounded-full px-3 py-1 text-sm text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800">
-            Cancel
+          <button onClick={close} disabled={sending} aria-label="Cancel" title="Cancel (Esc)" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg leading-none text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800">
+            ×
           </button>
         </div>
 
-        <div className="relative">
-          <textarea
-            ref={box}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={5}
-            maxLength={20000}
-            disabled={sending}
-            aria-label="Your reply"
-            placeholder="Type your reply, or tap the mic and talk"
-            className="block w-full resize-none rounded-[1.4rem] border border-zinc-200 bg-card px-4 py-3 pb-16 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400 focus:border-ink focus:ring-4 focus:ring-cherry/25 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-400"
-          />
-          <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2">
-            {/* Tap to talk, tap again to stop (like a dictation app) */}
+        <textarea
+          ref={box}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={4}
+          maxLength={20000}
+          disabled={sending}
+          aria-label="Your reply"
+          placeholder="Type your reply, or tap the alien and talk"
+          className="block w-full resize-none rounded-[1.25rem] border border-zinc-200 bg-card px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400 focus:border-ink focus:ring-4 focus:ring-cherry/25 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-400"
+        />
+
+        <div className="mt-3 flex items-center justify-between gap-2">
+          {/* Tap the alien to talk, tap again to stop (like a dictation app). */}
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -162,47 +168,25 @@ export function ReplySheet({
               disabled={busy}
               aria-pressed={recording}
               aria-label={recording ? "Stop recording" : "Talk to reply"}
-              className={`flex h-11 items-center gap-2 rounded-full pl-1 pr-4 text-sm font-semibold transition ${
-                recording ? "bg-cherry text-white shadow-[0_8px_24px_-6px_rgb(210_4_45/0.6)]" : "bg-zinc-100 text-ink hover:bg-zinc-200 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700"
-              } disabled:opacity-50`}
+              title={recording ? "Stop" : "Talk"}
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink text-cherry ring-1 ring-white/10 transition-[transform,box-shadow] duration-100 hover:scale-105 active:scale-95 disabled:opacity-60 dark:bg-black dark:text-[#ff3358]"
+              style={recording ? { boxShadow: `0 0 0 ${3 + level * 9}px rgb(210 4 45 / 0.28)` } : undefined}
             >
-              <span className={`grid h-9 w-9 place-items-center rounded-full ${recording ? "bg-white/20" : "bg-cherry text-white"}`}>
-                {recording ? (
-                  <span className="h-3 w-3 rounded-[3px] bg-white" />
-                ) : transcribing ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                ) : (
-                  <svg viewBox="0 0 24 24" className="h-[1.15rem] w-[1.15rem]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <rect x="9" y="3" width="6" height="11" rx="3" />
-                    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
-                  </svg>
-                )}
-              </span>
-              {recording ? (
-                <>
-                  <span aria-hidden className="flex h-4 items-center gap-[3px]">
-                    {levels.map((l, i) => (
-                      <span key={i} className="w-[3px] rounded-full bg-white transition-[height] duration-75" style={{ height: `${25 + l * 75}%` }} />
-                    ))}
-                  </span>
-                  <span className="font-mono tabular-nums">{clock}</span>
-                </>
-              ) : transcribing ? (
-                "Writing it down…"
-              ) : (
-                "Talk"
-              )}
+              <Alien mood={recording ? "listening" : transcribing ? "thinking" : "idle"} level={level} className="h-7 w-7" />
             </button>
-            <button
-              type="button"
-              onClick={() => void send()}
-              disabled={!text.trim() || busy || recording}
-              className="btn-cherry h-11 px-5 text-sm disabled:opacity-40"
-              title="Send (Ctrl+Enter)"
-            >
-              {sending ? "Sending…" : "Send"}
-            </button>
+            <span className="truncate text-sm font-medium text-zinc-500" aria-live="polite">
+              {recording ? <span className="font-mono tabular-nums text-cherry">{clock}</span> : transcribing ? "Writing it down…" : "Tap to talk"}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => void send()}
+            disabled={!text.trim() || busy || recording}
+            className="btn-cherry h-11 shrink-0 px-5 text-sm disabled:opacity-40"
+            title="Send (Ctrl+Enter)"
+          >
+            {sending ? "Sending…" : "Send"}
+          </button>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-zinc-500">
