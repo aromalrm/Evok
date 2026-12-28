@@ -55,8 +55,10 @@ const dec = (v: string | null) => {
 export async function enforceRetention(db: Db, now = new Date(), budgetMs = 40_000, batch = 200): Promise<RetentionResult> {
   const deadline = Date.now() + budgetMs;
   const out: RetentionResult = { trimmed: 0, search: 0, vectors: 0, recompressed: 0, done: false };
-  const body = bodyCutoff(now);
-  const search = searchCutoff(now);
+  // Dates go into SQL as text: the production driver (postgres.js under Drizzle) rejects a Date
+  // inside a raw sql`` template, though the test database (PGlite) accepts it.
+  const body = sql`${bodyCutoff(now).toISOString()}::timestamptz`;
+  const search = sql`${searchCutoff(now).toISOString()}::timestamptz`;
   const time = () => Date.now() < deadline;
 
   // 1. Search entries past 90 days (plain SQL, large batches). Old messages are also marked
