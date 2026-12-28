@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscape } from "./use-escape";
 import { SenderAvatar } from "./sender-avatar";
 import { appendWords, useDictation } from "@/lib/dictation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -349,6 +350,7 @@ export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; o
     if (dirty && !window.confirm("Discard this email?")) return;
     onClose();
   };
+  useEscape(close);
 
   const send = async () => {
     setSending(true);

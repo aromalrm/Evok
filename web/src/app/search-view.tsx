@@ -58,7 +58,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask your inbox, e.g. when is my flight?"
+          placeholder="e.g. When is my flight?"
           aria-label="Ask your inbox"
           maxLength={500}
           className="min-w-0 flex-1 bg-transparent px-4 py-2 text-[15px] outline-none placeholder:text-zinc-400"

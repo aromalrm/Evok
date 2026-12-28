@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscape } from "./use-escape";
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
@@ -162,6 +163,7 @@ export function Composer({
   };
 
   const busy = phase === "drafting" || phase === "sending";
+  useEscape(() => !busy && onClose());
   return (
     <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" style={keyboard ? { paddingBottom: keyboard } : undefined}>
       <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
