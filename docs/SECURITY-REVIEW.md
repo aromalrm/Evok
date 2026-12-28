@@ -136,6 +136,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Movement and layout only (`cardTilt`, `fanStyle`, the deck in `CardStack`). No server code, data, logging or dependency changes.
 - Cards behind the top one stay `inert` and hidden from screen readers, so they can't be clicked or tabbed to. Only the top card has no transform on its wrapper, so its pop-ups and menus are placed as before.
 
+## Full review and 10,000-user check, 28 December 2026
+
+- **Fixed: the daily clean-up (D75) never ran in production.** Its raw SQL passed JavaScript `Date` values, which the production driver (postgres.js under Drizzle) rejects ("Received an instance of Date"); the unit tests use PGlite, which accepts them. Every run failed on the first query, so 30-day bodies and 90-day search data were never trimmed (production still held full copies back to August). Dates now go in as text (`::timestamptz`), like the rest of the code. New check `tests/load/retention.load.ts` runs the clean-up on a real Postgres with the production driver; it fails without the fix.
+- Re-checked: the Gmail webhook (Pub/Sub token checked first), attachments and the image proxy (session, rate limit, input checks, own-account only, sandbox headers). No new issues.
+- Noted, low: a Gmail address connected to two Evok users is synced by push for only one of them (`handlePush` takes the first account); the every-minute poll still covers the other.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
