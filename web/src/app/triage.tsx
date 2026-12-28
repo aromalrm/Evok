@@ -27,7 +27,7 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { flickTracker, haptic, pageTurn, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
+import { cardTilt, fanStyle, flickTracker, haptic, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -828,17 +828,17 @@ function loadThread(id: string): Promise<ThreadDetail> {
   return p;
 }
 
-/** The third card, deeper in the stack (D71: the next one is a whole SwipeCard), in its brand colour. */
-function PeekCard({ item, depth }: { item: FeedItem; depth: number }) {
+/** A card further back in the fan (D71: the next one is a whole SwipeCard), in its brand colour. */
+function PeekCard({ item }: { item: FeedItem }) {
   const brand = useBrandColor(item.from?.email, item.from?.name);
   return (
     <div
       aria-hidden
       className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card"
-      style={{ backgroundImage: coverOf(item), transform: `scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }}
+      style={{ backgroundImage: coverOf(item) }}
     >
       <BrandLayer brand={brand} />
-      <div className="absolute inset-0 bg-black/25" />
+      <div className="absolute inset-0 bg-black/30" />
     </div>
   );
 }
@@ -864,7 +864,8 @@ function CardStack({
   onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
-  const visible = items.slice(0, 3);
+  // D77: four cards make the fan: the top one, then two leaning out on the right and one on the left.
+  const visible = items.slice(0, 4);
   // D70: the next cards' logos and colours are ready before they come up.
   const upcoming = items.slice(0, 10).map((i) => `${i.from?.email ?? ""}\n${i.from?.name ?? ""}`).join("\n");
   useEffect(() => {
@@ -876,17 +877,21 @@ function CardStack({
   const [firstId] = useState(() => items[0]?.id);
   return (
     <div className="flex flex-1 flex-col items-center">
-      <div className={`relative w-full sm:max-w-[40rem] ${CARD_HEIGHT}`}>
+      {/* D77: a fanned deck. Narrower than the screen so the cards behind show on both sides. */}
+      <div data-deck className={`relative w-[84%] sm:w-[86%] sm:max-w-[36rem] ${CARD_HEIGHT}`}>
         {visible
           .map((item, depth) => ({ item, depth }))
           .reverse()
-          .map(({ item, depth }) =>
-            depth <= 1 ? (
-              <SwipeCard key={item.id} behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
-            ) : (
-              <PeekCard key={item.id} item={item} depth={depth} />
-            ),
-          )}
+          .map(({ item, depth }) => (
+            // Each card keeps its wrapper as it moves up the deck, so it glides to its new place.
+            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0" style={fanStyle(depth)}>
+              {depth <= 1 ? (
+                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
+              ) : (
+                <PeekCard item={item} />
+              )}
+            </div>
+          ))}
       </div>
       <ShortcutLegend className="mt-6" />
     </div>
@@ -1036,8 +1041,7 @@ function SwipeCard({
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  // D71: the page turn: the side it hinges from and the card's width, taken when a drag starts.
-  const [side, setSide] = useState<1 | -1>(1);
+  // D77: the card's width, taken when a drag starts (how far it leans depends on it).
   const [width, setWidth] = useState(360);
   const cardRef = useRef<HTMLElement>(null);
   // D69: a company's card takes its brand colour (dark text on light ones like Snapchat yellow).
@@ -1133,7 +1137,6 @@ function SwipeCard({
     flick.move(e.clientX, e.timeStamp);
     offset.current = d;
     setDx(d);
-    if (d) setSide(d > 0 ? 1 : -1);
   };
   const onPointerUp = (e: React.PointerEvent) => {
     down.current.delete(e.pointerId);
@@ -1162,11 +1165,12 @@ function SwipeCard({
 
   const name = senderName(item);
   const segments = Math.min(Math.max(item.messageCount, 1), 8);
-  const turn = pageTurn(dx, { width, dragging, leaving, side });
-  // The next card grows and brightens as this one turns away (read by PeekCard, no re-render).
+  const turn = cardTilt(dx, { width, dragging, leaving });
+  // D77: the next card swings in from the fan and brightens as this one is dragged away (read
+  // through --turn on the deck, no re-render).
   useLayoutEffect(() => {
     if (behind) return;
-    const stack = cardRef.current?.parentElement;
+    const stack = cardRef.current?.closest<HTMLElement>("[data-deck]");
     stack?.style.setProperty("--turn", String(turn.turn));
     return () => stack?.style.setProperty("--turn", "0");
   }, [turn.turn, behind]);
@@ -1188,13 +1192,13 @@ function SwipeCard({
         setDx(0);
       }}
       className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden rounded-[1.75rem] bg-white text-white shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 dark:bg-zinc-950 dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-white/10`}
-      // Behind: it comes forward and brightens as the top card turns away (--turn, set by the top card).
-      style={behind ? { transform: "scale(calc(0.96 + 0.04 * var(--turn, 0)))" } : turn.card}
+      // Behind: its place in the fan is on the wrapper (fanStyle); it brightens as the top card goes.
+      style={behind ? undefined : turn.card}
     >
       <div
         aria-hidden
         className={`pointer-events-none absolute inset-0 z-20 ${behind ? "bg-black" : ""}`}
-        style={behind ? { opacity: "calc(0.3 * (1 - var(--turn, 0)))" } : turn.shade}
+        style={behind ? { opacity: "calc(0.3 * (1 - var(--turn, 0)))" } : undefined}
       />
       {/* No words or tint while swiping (D67): the card just follows the finger. */}
       {/* D70: no bounce past either end, which showed a white gap above the cover or below the email. */}
