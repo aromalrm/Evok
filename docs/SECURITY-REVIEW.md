@@ -125,6 +125,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Voice in New email.** It uses the same recorder as the quick reply: one recording at a time, and the mic is released on stop, failure or close.
 - **Tests.** New tests cover the logo lookup (BIMI, website icon, favicon, private-address and redirect refusal, size and type limits, cache), the route (400/401/404, headers) and the batch check (ownership, bad input, 401).
 
+## Review, MVP walkthrough fixes (D76), 28 December 2026
+
+- `GET /api/logo` now answers 204 instead of 404 when there is no logo. Still behind the session, the rate limit and the domain/app check; nothing new is sent, and the miss is still cached for a day.
+- The new Esc helper (`useEscape`) only closes pop-ups. Closing still goes through each pop-up's own close, so "Discard this reply?" / "Discard this email?" still asks, and nothing closes while sending or drafting.
+- Layout changes only otherwise (toasts, background rings, tutorial spacing, search hint, scroll to top). No new server code, data, logging or dependency.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

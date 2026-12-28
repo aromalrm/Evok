@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscape } from "./use-escape";
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
@@ -107,6 +108,7 @@ export function ReplySheet({
   };
 
   const busy = sending || transcribing;
+  useEscape(close);
   return (
     <div
       role="dialog"
@@ -115,10 +117,6 @@ export function ReplySheet({
       className="fixed inset-0 z-40 flex items-end justify-center sm:items-center"
       style={keyboard ? { paddingBottom: keyboard } : undefined}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          close();
-        }
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
           void send();

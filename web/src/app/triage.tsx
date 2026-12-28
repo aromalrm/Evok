@@ -673,7 +673,7 @@ export function Triage({
         />
       )}
       {toastMessage && !toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "" : "sm:pl-[5.5rem] lg:pl-64"} ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
+        <div role="status" className={openThread ? TOAST_OVER_EMAIL : TOAST_SPOT}>
           <div className="animate-rise rounded-full bg-ink px-5 py-3 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">{toastMessage}</div>
         </div>
       )}
@@ -706,7 +706,7 @@ export function Triage({
         />
       )}
       {toast && (
-        <div role="status" className={`fixed inset-x-0 z-50 flex justify-center px-4 ${openThread ? "" : "sm:pl-[5.5rem] lg:pl-64"} ${openThread ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] sm:bottom-6"}`}>
+        <div role="status" className={openThread ? TOAST_OVER_EMAIL : TOAST_SPOT}>
           <div key={toast.id} className="flex animate-rise items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm text-paper shadow-float dark:bg-zinc-100 dark:text-ink">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cherry" />
             <span className="max-w-[16rem] truncate">{toast.text}</span>
@@ -769,6 +769,15 @@ function Avatar({ name, email }: { name: string; email?: string | null }) {
 }
 
 // --- card stack -------------------------------------------------------------------
+
+/**
+ * Where the Undo and limit messages appear. On phones the card fills the space down to the tab
+ * bar, so a message at the bottom covered the card's last line; it shows over the header instead,
+ * like a phone notification. On PC it stays at the bottom.
+ */
+const TOAST_SPOT = "fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 flex justify-center px-4 sm:top-auto sm:bottom-6 sm:pl-[5.5rem] lg:pl-64";
+/** An open email has no tab bar and its Back button sits at the top, so there it stays at the bottom. */
+const TOAST_OVER_EMAIL = "fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] z-50 flex justify-center px-4 sm:bottom-24";
 
 /** Phones: the whole screen between the Evok bar and the tab bar (D62). */
 const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9.5rem)] min-h-[26rem] sm:h-[min(48rem,calc(100dvh-11rem))] sm:min-h-[34rem]";
