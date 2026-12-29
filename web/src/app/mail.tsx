@@ -95,13 +95,16 @@ export function MailView({
   accounts,
   onPickFolder,
   onAuthError,
+  initialAccountId,
 }: {
   folder: FolderId;
   accounts: Account[];
   onPickFolder: () => void;
   onAuthError: (e: unknown) => void;
+  /** D85: the account picked in the phone menu. */
+  initialAccountId?: string | null;
 }) {
-  const [accountId, setAccountId] = useState<string | null>(accounts[0]?.id ?? null);
+  const [accountId, setAccountId] = useState<string | null>(initialAccountId ?? accounts[0]?.id ?? null);
   const key = `${accountId}:${folder}`;
   const [page, setPage] = useState<{ key: string; items: MailItem[]; cursor: string | null } | null>(null);
   // An error belongs to the folder it happened in, so switching folders clears it.
