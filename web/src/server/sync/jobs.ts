@@ -9,7 +9,7 @@ import type { Ranker } from "../ranking/ai";
 import type { Notifier } from "../notify";
 import { rankHook, rankPending } from "../ranking/rank";
 import { deepBackfillStep, isRateLimit } from "./backfill";
-import { clearCooldown, cooldowns, startCooldown } from "./cooldown";
+import { clearCooldown, cooldowns, startCooldown, waiting } from "./cooldown";
 import type { Embedder } from "../search/embed";
 import { indexPending } from "../search/indexer";
 import { syncAccount } from "./incremental";
@@ -47,10 +47,13 @@ export async function runTick(
   extra: { notify?: Notifier | null; embedder?: Embedder | null } = {},
   budget: TickBudget = TICK_BUDGET,
 ) {
-  const snoozes = await restoreDueSnoozes(db, gmailFor, now);
+  // D82/D83: accounts Gmail rate-limited recently get no Gmail calls from this run at all.
+  const cooling = await cooldowns(db);
+  const resting = waiting(cooling, now);
+  const snoozes = await restoreDueSnoozes(db, gmailFor, now, 50, resting);
 
   const topic = pubsubTopic();
-  const watches = topic ? await renewWatches(db, gmailFor, topic, new Date(now.getTime() + 24 * 3_600_000)) : null;
+  const watches = topic ? await renewWatches(db, gmailFor, topic, new Date(now.getTime() + 24 * 3_600_000), resting) : null;
 
   let synced = 0;
   let failed = 0;
@@ -63,7 +66,6 @@ export async function runTick(
   // Each account is synced, ranked and indexed on its own, a few at a time, so one slow inbox
   // cannot hold up the rest. The start point rotates every minute and new work stops near the
   // time limit, so when there are too many accounts for one run, a different one waits each time.
-  const cooling = await cooldowns(db, list);
   const order = rotate(list, Math.floor(now.getTime() / 60_000));
   const deadline = Date.now() + budget.ms;
   let skipped = 0;
