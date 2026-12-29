@@ -161,6 +161,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Found: the production OpenAI key is refused (401). The developer must replace it in Vercel's environment settings. It was never printed or copied here.
 - To-do and Search changes are layout only.
 
+## Review, Gmail cool-down (D82), 29 December 2026
+
+- Only cuts calls to Google. The new log line `gmail cooldown` carries a number of minutes and nothing else.
+- Rows go in `rate_limits` under the account owner's user id, so they are removed with the user (cascade). The bucket holds only the account's id, built in code; the `like` pattern has no user input.
+- A wrong row can at most delay one account's background sync by 30 minutes; it never blocks the user's own actions.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

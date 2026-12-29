@@ -212,7 +212,7 @@ describe("tick", () => {
     google = fakeGoogle(mail, { history: [{ historyId: "150", history: [{ id: "120", messagesAdded: [added("n1", "new1")] }] }] });
     await account("a@example.com");
     const r = await runTick(db, gmailFor, new Date("2026-12-13T10:00:00Z"));
-    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0 });
+    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0 });
     expect(r.watches).toBeNull(); // no topic configured
     expect(await db.select().from(threads)).toHaveLength(1);
   });
@@ -222,7 +222,7 @@ describe("tick", () => {
     await account("a@example.com");
     const expired = (async () => Response.json({ error: "invalid_grant" }, { status: 400 })) as typeof fetch;
     const r = await runTick(db, (a) => gmailForAccount(a, expired), new Date());
-    expect(r.accounts).toEqual({ synced: 0, failed: 0, needsReauth: 1 });
+    expect(r.accounts).toEqual({ synced: 0, failed: 0, needsReauth: 1, cooled: 0 });
   });
 
   it("loads days 8-30 in the background, one page per tick, after the quick import", async () => {
