@@ -26,7 +26,9 @@ export function getDb(pool = 1): Db | null {
   const url = process.env.DATABASE_URL;
   if (!url) return null;
   // Supabase's transaction pooler (port 6543) does not support prepared statements.
-  const client = postgres(url, { prepare: false, max: pool });
+  // onnotice: Postgres notices such as "word is too long to be indexed" (a long link in an email)
+  // are not errors, and printed one per long word they buried real warnings in the logs (D88).
+  const client = postgres(url, { prepare: false, max: pool, onnotice: () => {} });
   const db = drizzle(client, { schema }) as unknown as Db;
   cached.set(pool, db);
   return db;

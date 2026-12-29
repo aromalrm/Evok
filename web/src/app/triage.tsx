@@ -27,6 +27,7 @@ import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./send
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { Drawer, LABELS, type Category } from "./drawer";
+import { TodoCalendar } from "./calendar";
 import { TaskList } from "./tasks";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
@@ -666,6 +667,7 @@ export function Triage({
             <LaterList
               items={later}
               tasks={tasks}
+              inbox={items ?? []}
               onToggleTask={toggleTask}
               onOpenTask={(t) => openById(t.threadId, { subject: t.subject, from: t.from, sentAt: t.sentAt })}
               onOpen={setOpenThread}
@@ -1475,6 +1477,7 @@ function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean
 function LaterList({
   items,
   tasks,
+  inbox,
   onToggleTask,
   onOpenTask,
   onOpen,
@@ -1482,6 +1485,7 @@ function LaterList({
 }: {
   items: FeedItem[] | null;
   tasks: TaskItem[];
+  inbox: FeedItem[];
   onToggleTask: (t: TaskItem) => void;
   onOpenTask: (t: TaskItem) => void;
   onOpen: (i: FeedItem) => void;
@@ -1490,8 +1494,12 @@ function LaterList({
   const [now] = useState(() => new Date());
   const groups = useMemo(() => (items ? groupLater(items, now) : []), [items, now]);
   if (items === null) return <Centered>Loading…</Centered>;
+  // D89: the calendar of what's due, above the list.
+  const calendar = <TodoCalendar tasks={tasks} later={items} inbox={inbox} onToggleTask={onToggleTask} onOpenTask={onOpenTask} onOpen={onOpen} />;
   if (items.length === 0 && tasks.length === 0)
     return (
+      <div className="mb-8 animate-rise pt-4">
+        {calendar}
       <Centered>
         <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-cherry shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800">
           {TAB_ICONS.later}
@@ -1499,6 +1507,7 @@ function LaterList({
         <p className="mt-5 text-[1.6rem] font-semibold tracking-[-0.025em]">Your To-do is clear</p>
         <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">Swipe a card left to keep it here. Things your email asks you to do show up here too.</p>
       </Centered>
+      </div>
     );
   return (
     <div className="mb-8 animate-rise">
@@ -1510,6 +1519,7 @@ function LaterList({
           {items.length} {items.length === 1 ? "email" : "emails"}
         </p>
       </header>
+      {calendar}
       <div className="space-y-7">
         {tasks.length > 0 && <TaskList tasks={tasks} onToggle={onToggleTask} onOpen={onOpenTask} />}
         {groups.map((g) => (
