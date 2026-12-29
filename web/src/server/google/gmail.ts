@@ -1,6 +1,6 @@
 import "server-only";
 import { GMAIL_COST, type GmailBudget } from "./budget";
-import { fetchWithBackoff, toGoogleError, type Sleep } from "./fetch";
+import { fetchWithBackoff, isGmailRateLimit, toGoogleError, type GoogleApiError, type Sleep } from "./fetch";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
@@ -47,7 +47,14 @@ export class GmailClient {
     private token: TokenProvider,
     /** `retries`: how many times a busy answer from Gmail is retried (default 4, about 8 s). */
     /** `budget` (D84): counts each call's quota units first, and refuses once this inbox's minute is used. */
-    private opts: { fetch?: typeof fetch; sleep?: Sleep; retries?: number; budget?: GmailBudget } = {},
+    private opts: {
+      fetch?: typeof fetch;
+      sleep?: Sleep;
+      retries?: number;
+      budget?: GmailBudget;
+      /** D87: told when Gmail says "too many requests", so the inbox cools down. */
+      onRateLimit?: (err: GoogleApiError) => Promise<void>;
+    } = {},
   ) {}
 
   private async request<T>(
@@ -74,7 +81,11 @@ export class GmailClient {
         retries === undefined ? this.opts : { ...this.opts, retries },
       );
       if (res.status === 401 && attempt === 0) continue;
-      if (!res.ok) throw await toGoogleError(res);
+      if (!res.ok) {
+        const err = await toGoogleError(res);
+        if (isGmailRateLimit(err)) await this.opts.onRateLimit?.(err).catch(() => undefined);
+        throw err;
+      }
       const text = await res.text();
       return (text ? JSON.parse(text) : {}) as T;
     }

@@ -5,6 +5,7 @@ import { accounts, users, type Account } from "@/db/schema";
 import { decrypt, encrypt } from "./crypto";
 import { getDb } from "@/db";
 import { gmailBudget } from "./google/budget";
+import { noteRefusal } from "./sync/cooldown";
 import { GmailClient } from "./google/gmail";
 import { refreshAccessToken, type GoogleIdentity } from "./google/oauth";
 import { HttpError } from "./http";
@@ -120,6 +121,12 @@ export function gmailForAccount(
       tokenCache.set(account.id, { token: accessToken, expiresAt });
       return accessToken;
     },
-    { fetch: f, retries, budget: db ? gmailBudget(db, account.userId, account.id, kind) : undefined },
+    {
+      fetch: f,
+      retries,
+      budget: db ? gmailBudget(db, account.userId, account.id, kind) : undefined,
+      // The minute job keeps its own count of refusals; screens start the cool-down here (D87).
+      onRateLimit: db && kind === "screen" ? (err) => noteRefusal(db, account, new Date(), err.retryAt) : undefined,
+    },
   );
 }

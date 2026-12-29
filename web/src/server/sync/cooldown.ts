@@ -36,7 +36,7 @@ export function waiting(rows: Map<string, Date>, now: Date): string[] {
  * Records one more refusal in a row and returns how long the account now waits: our doubling
  * wait, or Gmail's own retry time when it gave one and that is later (D84), up to a day.
  */
-export async function startCooldown(db: Db, account: Account, now: Date, gmailRetryAt: Date | null = null): Promise<number> {
+export async function startCooldown(db: Db, account: Pick<Account, "id" | "userId">, now: Date, gmailRetryAt: Date | null = null): Promise<number> {
   const bucket = cooldownBucket(account.id);
   const [prev] = await db
     .select({ count: rateLimits.count })
@@ -50,6 +50,20 @@ export async function startCooldown(db: Db, account: Account, now: Date, gmailRe
     .values({ userId: account.userId, bucket, windowStart: until, count: strikes })
     .onConflictDoUpdate({ target: [rateLimits.userId, rateLimits.bucket], set: { windowStart: until, count: strikes } });
   return ms;
+}
+
+/**
+ * D87: Gmail refused a call made for a screen (a swipe, opening mail, All Mail). Starts the
+ * cool-down unless one is already running, so several refusals at once count as one.
+ */
+export async function noteRefusal(db: Db, account: Pick<Account, "id" | "userId">, now: Date, gmailRetryAt: Date | null): Promise<void> {
+  const [row] = await db
+    .select({ until: rateLimits.windowStart })
+    .from(rateLimits)
+    .where(and(eq(rateLimits.userId, account.userId), eq(rateLimits.bucket, cooldownBucket(account.id))));
+  if (row && new Date(row.until).getTime() > now.getTime()) return;
+  const ms = await startCooldown(db, account, now, gmailRetryAt);
+  console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000), from: "screen" }));
 }
 
 /** A good sync: forget earlier refusals. */
