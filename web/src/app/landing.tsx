@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { FooterWordmark } from "./footer-wordmark";
 import { GoogleMark, Wordmark } from "./onboarding";
 import { ThemeToggle } from "./theme-switch";
 
@@ -743,9 +744,8 @@ function Closing() {
 function BigWordmark({ footer }: { footer?: React.ReactNode }) {
   return (
     <div className="overflow-hidden bg-zinc-50 dark:bg-black">
-      <div aria-hidden className="flex select-none justify-center px-4 pt-16">
-        <Wordmark className="text-[clamp(5rem,22vw,19rem)]" />
-      </div>
+      {/* D90: the alien beams the letters up as the cursor passes over them. */}
+      <FooterWordmark />
       <div data-start-end className="mt-10">{footer}</div>
     </div>
   );
