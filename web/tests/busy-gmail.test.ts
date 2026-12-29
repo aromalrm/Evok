@@ -32,7 +32,7 @@ describe("a refused AI key", () => {
     const refused: Ranker = { model: "m", promptVersion: "v", rank: vi.fn(async () => Promise.reject(new Error("openai request failed: 401"))) };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const r = await runTick(db, (a: Account) => gmailForAccount(a, google.fetch), new Date(), refused, {}, { ms: 10_000, concurrency: 1 });
-    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0 });
+    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0 });
     expect(refused.rank).toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith("ranking paused", "Error");
     expect(log).not.toHaveBeenCalledWith("poll sync failed", expect.anything());
@@ -54,5 +54,51 @@ describe("a busy Gmail", () => {
 
   it("gets its own plain message", () => {
     expect(limitMessage(new ApiError(429, "gmail_rate_limited", 10))).toBe("Gmail is busy right now. Try again in a few seconds.");
+  });
+});
+
+describe("Gmail cool-down (D82)", () => {
+  const busy = (async () =>
+    new Response(JSON.stringify({ error: { errors: [{ reason: "rateLimitExceeded" }] } }), { status: 429 })) as typeof fetch;
+
+  it("doubles the wait up to 30 minutes", async () => {
+    const { cooldownMs } = await import("@/server/sync/cooldown");
+    expect([1, 2, 3, 4, 5, 6].map((n) => cooldownMs(n) / 60_000)).toEqual([2, 4, 8, 16, 30, 30]);
+  });
+
+  it("leaves a rate-limited account alone until the wait is over, then clears it after a good sync", async () => {
+    const { account } = await createUser(db, "me@example.com");
+    await db.update(accounts).set({ historyId: "100", backfillCompletedAt: new Date(), deepBackfillCompletedAt: new Date() }).where(eq(accounts.id, account.id));
+    const google = fakeGoogle([]);
+    let calls = 0;
+    const counting = (f: typeof fetch) => (async (i: RequestInfo | URL, init?: RequestInit) => {
+      if (String(i).includes("gmail.googleapis.com")) calls++;
+      return f(i, init);
+    }) as typeof fetch;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const t0 = new Date("2026-12-29T10:00:00Z");
+    const tick = (at: Date, f: typeof fetch) =>
+      runTick(db, () => new GmailClient(async () => "token", { fetch: counting(f), sleep: async () => {} }), at, null, {}, { ms: 10_000, concurrency: 1 });
+
+    let r = await tick(t0, busy);
+    expect(r.accounts).toMatchObject({ synced: 0, failed: 0, cooled: 1 });
+    expect(warn).toHaveBeenCalledWith("gmail cooldown", JSON.stringify({ minutes: 2 }));
+
+    // A minute later: Gmail is not asked at all.
+    calls = 0;
+    r = await tick(new Date(t0.getTime() + 60_000), google.fetch);
+    expect(calls).toBe(0);
+    expect(r.accounts).toMatchObject({ synced: 0, cooled: 1 });
+
+    // Busy again after the wait: the wait doubles.
+    r = await tick(new Date(t0.getTime() + 3 * 60_000), busy);
+    expect(warn).toHaveBeenLastCalledWith("gmail cooldown", JSON.stringify({ minutes: 4 }));
+
+    // After that wait a good sync clears it, so the next refusal starts at 2 minutes again.
+    r = await tick(new Date(t0.getTime() + 8 * 60_000), google.fetch);
+    expect(r.accounts).toMatchObject({ synced: 1, cooled: 0 });
+    await tick(new Date(t0.getTime() + 9 * 60_000), busy);
+    expect(warn).toHaveBeenLastCalledWith("gmail cooldown", JSON.stringify({ minutes: 2 }));
+    warn.mockRestore();
   });
 });
