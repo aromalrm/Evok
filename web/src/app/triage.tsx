@@ -26,6 +26,7 @@ import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
+import { Drawer, LABELS, type Category } from "./drawer";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
 import { cardTilt, fanStyle, flickTracker, haptic, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
@@ -93,6 +94,10 @@ export function Triage({
   const [tab, setTab] = useState<Tab>("inbox");
   const [folder, setFolder] = useState<FolderId>("all");
   const [folderMenu, setFolderMenu] = useState(false);
+  // D85: the phone menu, the AI label filtering the cards, and the account a folder opens for.
+  const [drawer, setDrawer] = useState(false);
+  const [label, setLabel] = useState<Category | null>(null);
+  const [mailAccount, setMailAccount] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   // D79: a new email opened from the floating alien starts listening.
   const [composeListen, setComposeListen] = useState(false);
@@ -526,8 +531,13 @@ export function Triage({
   );
 
 
+  const categoryOf = (i: FeedItem): Category => i.rank?.category ?? "fyi";
+  const shown = items && label ? items.filter((i) => categoryOf(i) === label) : items;
+  const labelCounts = { action: 0, reply: 0, fyi: 0, promo: 0 } as Record<Category, number>;
+  for (const i of items ?? []) labelCounts[categoryOf(i)]++;
+
   // D79: phones show the top card edge to edge, under the floating bar and the tab bar.
-  const fullCard = tab === "inbox" && !!items && items.length > 0;
+  const fullCard = tab === "inbox" && !!shown && shown.length > 0;
 
   return (
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
@@ -557,13 +567,35 @@ export function Triage({
         }
       >
         <div className="mx-auto flex h-14 w-full items-center justify-between gap-4">
-          <Wordmark className="text-[1.45rem]" />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              onClick={() => setDrawer(true)}
+              aria-label="Open menu"
+              aria-expanded={drawer}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${fullCard ? "bg-black/25 text-white backdrop-blur-md" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </button>
+            <Wordmark className="text-[1.45rem]" />
+            {tab === "inbox" && label && (
+              <button
+                onClick={() => setLabel(null)}
+                aria-label={`Show all mail, not only ${LABELS.find((l) => l.id === label)?.label}`}
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${fullCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+              >
+                <span className="truncate">{LABELS.find((l) => l.id === label)?.label}</span>
+                <span aria-hidden>×</span>
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-2 text-sm text-zinc-500">
-            {tab === "inbox" && lowCount > 0 && (
+            {tab === "inbox" && lowCount > 0 && !label && (
               <button
                 onClick={clearLowPriority}
                 title="Mark every low-priority thread as done (you can undo)"
-                className="rounded-full border border-zinc-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 active:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
+                className="whitespace-nowrap rounded-full border border-zinc-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 active:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
               >
                 Clear {lowCount} low
               </button>
@@ -580,6 +612,13 @@ export function Triage({
               <CardSkeleton />
             ) : items.length === 0 && !cursor ? (
               <InboxClear cleared={cleared} />
+            ) : label && shown && shown.length === 0 ? (
+              <Centered>
+                <p className="text-[1.4rem] font-semibold tracking-[-0.02em]">Nothing in {LABELS.find((l) => l.id === label)?.label}</p>
+                <button onClick={() => setLabel(null)} className="btn-ghost mt-4 px-4 py-2 text-sm">
+                  Show all mail
+                </button>
+              </Centered>
             ) : (
               <>
                 <div className="mx-auto mb-5 hidden w-full max-w-[40rem] items-center justify-between sm:flex">
@@ -597,13 +636,20 @@ export function Triage({
                     </button>
                   )}
                 </div>
-                <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} />
+                <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} />
               </>
             )
           ) : tab === "later" ? (
             <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
           ) : tab === "mail" ? (
-            <MailView folder={folder} accounts={me.accounts ?? []} onPickFolder={() => setFolderMenu(true)} onAuthError={onError} />
+            <MailView
+              key={mailAccount ?? "first"}
+              folder={folder}
+              accounts={me.accounts ?? []}
+              initialAccountId={mailAccount}
+              onPickFolder={() => setFolderMenu(true)}
+              onAuthError={onError}
+            />
           ) : (
             <SearchView onOpen={(src) => openById(src.threadId, src)} onAuthError={onError} />
           )}
@@ -618,7 +664,7 @@ export function Triage({
           place="bottom-[calc(env(safe-area-inset-bottom)+6.6rem)] right-4 sm:bottom-8 sm:right-8"
           label={fullCard ? "Reply" : "New email by voice"}
           onClick={() => {
-            if (fullCard && items) return setReplyTo(items[0]);
+            if (fullCard && shown) return setReplyTo(shown[0]);
             setComposeListen(true);
             setComposing(true);
           }}
@@ -635,6 +681,30 @@ export function Triage({
         inboxCount={items?.length ?? null}
         more={!!cursor}
         laterCount={later?.length ?? 0}
+      />
+      <Drawer
+        open={drawer}
+        onClose={() => setDrawer(false)}
+        where={{ tab, folder, accountId: mailAccount, label }}
+        accounts={me.accounts ?? []}
+        inboxCount={items?.length ?? null}
+        laterCount={later?.length ?? 0}
+        labelCounts={labelCounts}
+        onInbox={() => {
+          setLabel(null);
+          setTab("inbox");
+        }}
+        onTodo={() => setTab("later")}
+        onFolder={(f, accountId) => {
+          setFolder(f);
+          if (accountId) setMailAccount(accountId);
+          setTab("mail");
+        }}
+        onLabel={(l) => {
+          setLabel(l);
+          setTab("inbox");
+        }}
+        onSettings={() => setSettingsOpen(true)}
       />
       {folderMenu && (
         <FolderMenu
@@ -1731,7 +1801,7 @@ function TabBar({
   const tabs: { id: Tab; label: string; badge?: string; icon: React.ReactNode }[] = [
     { id: "inbox", label: "Inbox", badge: countBadge(inboxCount, more), icon: TAB_ICONS.inbox },
     { id: "later", label: "To-do", badge: countBadge(laterCount, false), icon: TAB_ICONS.later },
-    { id: "mail", label: "Mail", icon: TAB_ICONS.mail },
+    // D85: Mail left the bottom bar; All Mail and the folders are in the menu at the top left.
     { id: "search", label: "Search", icon: TAB_ICONS.search },
   ];
   const item = (key: string, label: string, icon: React.ReactNode, active: boolean, onClick: () => void, badge?: string) => (
@@ -1765,7 +1835,7 @@ function TabBar({
       aria-label="Views"
       className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] z-20 mx-auto max-w-md rounded-[2.1rem] border border-white/70 bg-white/65 p-1.5 shadow-[0_18px_40px_-14px_rgb(10_10_11/0.35),inset_0_1px_0_rgb(255_255_255/0.6)] backdrop-blur-2xl backdrop-saturate-150 sm:hidden dark:border-white/10 dark:bg-zinc-900/60 dark:shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),inset_0_1px_0_rgb(255_255_255/0.08)]"
     >
-      <div className="grid h-[3.9rem] grid-cols-5 gap-1">
+      <div className="grid h-[3.9rem] grid-cols-4 gap-1">
         {tabs.map((t) => item(t.id, t.label, t.icon, tab === t.id, () => onTab(t.id), t.badge))}
         {item("new", "New", TAB_ICONS.new, false, onCompose)}
       </div>
