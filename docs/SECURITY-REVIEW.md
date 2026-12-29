@@ -201,6 +201,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Account removal still works while cooling:** stopping Gmail's push is best-effort and the Google grant is revoked anyway, so deleting or disconnecting an account is not blocked by the gate.
 - **No new input or data:** the gate reads the existing `rate_limits` row; `Retry-After` is clamped to 10 s–30 min, so a bad Gmail retry time can't stall the phone for long.
 
+## Review, ranking from the stored copy (D88), 29 December 2026
+
+- Stored bodies are decrypted on the server only for the AI call, exactly as the import already does; nothing new is sent anywhere, and nothing about the mail is logged.
+- The new log fields are Gmail's retry time and `errorRef` (error class and Google reason code), with no address, subject or body.
+- Hiding Postgres notices hides only notices: errors and warnings from the database still throw and are logged as before.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

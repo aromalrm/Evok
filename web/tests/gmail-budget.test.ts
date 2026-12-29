@@ -148,7 +148,7 @@ describe("Gmail's own retry time", () => {
     const t0 = new Date();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await runTick(db, (a: Account) => gmailForAccount(a, busyUntil(new Date(t0.getTime() + 50 * 60_000))), t0, null, {}, { ms: 10_000, concurrency: 1 });
-    expect(warn).toHaveBeenCalledWith("gmail cooldown", JSON.stringify({ minutes: 50 }));
+    expect(warn).toHaveBeenCalledWith("gmail cooldown", expect.stringContaining('"minutes":50,"gmailRetryAt":"'));
     warn.mockRestore();
     expect(await longLimited(db, [account], t0)).toEqual(new Set([account.id]));
   });

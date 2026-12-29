@@ -88,6 +88,17 @@ export async function runTick(
       const until = cooling.get(account.id);
       if (until && until.getTime() > now.getTime()) {
         cooled++;
+        // D88: mail Evok already has still gets ranked and indexed, with no Gmail call.
+        try {
+          ranked += await rankPending(db, account, account.email, null, ranker, 20, extra.notify ?? null);
+        } catch (err) {
+          console.error("ranking paused", errorRef(err));
+        }
+        try {
+          indexed += (await indexPending(db, account, extra.embedder ?? null)).indexed;
+        } catch (err) {
+          console.error("indexing failed", errorRef(err));
+        }
         continue;
       }
       try {
@@ -115,7 +126,8 @@ export async function runTick(
           cooled++;
           const retryAt = err instanceof GoogleApiError ? err.retryAt : null;
           const ms = await startCooldown(db, account, now, retryAt).catch(() => 0);
-          console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000) }));
+          // D88: Gmail's own retry time (a time, no personal data), to see how long Google wants.
+          console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000), gmailRetryAt: retryAt?.toISOString() ?? null, ref: errorRef(err) }));
         } else {
           failed++;
           console.error("poll sync failed", errorRef(err));

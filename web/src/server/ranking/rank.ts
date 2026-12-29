@@ -3,6 +3,8 @@ import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, actions, annotations, messages, senderStats, tasks, threads } from "@/db/schema";
 import { decrypt, encrypt } from "../crypto";
+import { GmailBudgetError } from "../google/budget";
+import { isGmailRateLimit } from "../google/fetch";
 import type { GmailClient } from "../google/gmail";
 import { overTokenCap, recordUsage } from "../limits";
 import { buildNotice, NOTIFY_MAX_AGE_MS, notifyThreshold, type Notifier } from "../notify";
@@ -176,7 +178,8 @@ export async function rankPending(
   db: Db,
   account: { id: string },
   userEmail: string,
-  gmail: GmailClient,
+  /** null: Gmail is cooling this inbox down, so rank from Evok's stored copy only (D88). */
+  gmail: GmailClient | null,
   ranker: Ranker | null,
   limit = 10,
   notify: Notifier | null = null,
@@ -185,7 +188,7 @@ export async function rankPending(
   const userId = await userIdForAccount(db, account.id);
   if (!userId || (await overTokenCap(db, userId))) return 0;
   const pending = await db
-    .select({ gmailThreadId: threads.gmailThreadId })
+    .select({ id: threads.id, gmailThreadId: threads.gmailThreadId })
     .from(threads)
     .leftJoin(annotations, eq(annotations.messageId, newestMessageId(threads.id)))
     .where(and(eq(threads.accountId, account.id), eq(threads.state, "inbox"), sql`${annotations.messageId} is null`))
@@ -196,10 +199,20 @@ export async function rankPending(
   // A few at a time (D57): AI calls take seconds each, and the tick has under a minute.
   const worker = async () => {
     while (next < pending.length) {
-      const { gmailThreadId } = pending[next++];
-      const parsed = parseThread(await gmail.getThread(gmailThreadId));
+      const { id, gmailThreadId } = pending[next++];
+      let parsed: ParsedThread | null = null;
+      if (gmail) {
+        try {
+          parsed = parseThread(await gmail.getThread(gmailThreadId));
+          if (parsed) await upsertThread(db, account.id, parsed);
+        } catch (err) {
+          // D88: Gmail is busy. Rank from the stored copy instead of leaving the card unranked.
+          if (!(err instanceof GmailBudgetError || isGmailRateLimit(err))) throw err;
+          gmail = null;
+        }
+      }
+      if (!gmail && !parsed) parsed = await storedThread(db, id);
       if (!parsed) continue;
-      await upsertThread(db, account.id, parsed);
       const status = await rankThread(db, account.id, userEmail, parsed, ranker, notify);
       if (status === "ai" || status === "rules" || status === "invalid") ranked++;
     }
@@ -221,4 +234,36 @@ export async function saveTasks(db: Db, accountId: string, messageId: string, li
       .onConflictDoUpdate({ target: [tasks.messageId, tasks.position], set });
   }
   await db.delete(tasks).where(and(eq(tasks.messageId, messageId), gte(tasks.position, list.length), isNull(tasks.doneAt)));
+}
+
+/**
+ * D88: a thread rebuilt from Evok's own copy, so ranking does not need Gmail. Gmail's newsletter
+ * headers (List-Unsubscribe and the like) are not stored, so those rules don't apply here; the
+ * Promotions label and no-reply senders still do, and the AI places the rest.
+ */
+export async function storedThread(db: Db, threadId: string): Promise<ParsedThread | null> {
+  const [t] = await db.select({ gmailThreadId: threads.gmailThreadId, subject: threads.subject, lastMessageAt: threads.lastMessageAt }).from(threads).where(eq(threads.id, threadId));
+  if (!t) return null;
+  const rows = await db.select().from(messages).where(eq(messages.threadId, threadId)).orderBy(messages.sentAt);
+  if (rows.length === 0) return null;
+  const noBulk = { listUnsubscribe: false, listId: false, precedence: null, autoSubmitted: null };
+  return {
+    gmailThreadId: t.gmailThreadId,
+    subject: t.subject,
+    lastMessageAt: t.lastMessageAt,
+    state: "inbox",
+    messages: rows.map((m) => ({
+      gmailMessageId: m.gmailMessageId,
+      from: m.from,
+      to: m.to,
+      cc: m.cc,
+      subject: t.subject,
+      sentAt: m.sentAt,
+      bodyText: m.bodyTextEnc ? decrypt(m.bodyTextEnc) : null,
+      bodyHtml: m.bodyHtmlEnc ? decrypt(m.bodyHtmlEnc) : null,
+      labels: m.labels,
+      isSentByUser: m.isSentByUser,
+      bulkHeaders: noBulk,
+    })),
+  };
 }

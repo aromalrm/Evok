@@ -82,7 +82,7 @@ describe("Gmail cool-down (D82)", () => {
 
     let r = await tick(t0, busy);
     expect(r.accounts).toMatchObject({ synced: 0, failed: 0, cooled: 1 });
-    expect(warn).toHaveBeenCalledWith("gmail cooldown", JSON.stringify({ minutes: 2 }));
+    expect(warn).toHaveBeenCalledWith("gmail cooldown", expect.stringContaining('{"minutes":2,'));
 
     // A minute later: Gmail is not asked at all.
     calls = 0;
@@ -92,13 +92,13 @@ describe("Gmail cool-down (D82)", () => {
 
     // Busy again after the wait: the wait doubles.
     r = await tick(new Date(t0.getTime() + 3 * 60_000), busy);
-    expect(warn).toHaveBeenLastCalledWith("gmail cooldown", JSON.stringify({ minutes: 4 }));
+    expect(warn).toHaveBeenLastCalledWith("gmail cooldown", expect.stringContaining('{"minutes":4,'));
 
     // After that wait a good sync clears it, so the next refusal starts at 2 minutes again.
     r = await tick(new Date(t0.getTime() + 8 * 60_000), google.fetch);
     expect(r.accounts).toMatchObject({ synced: 1, cooled: 0, paced: 0 });
     await tick(new Date(t0.getTime() + 9 * 60_000), busy);
-    expect(warn).toHaveBeenLastCalledWith("gmail cooldown", JSON.stringify({ minutes: 2 }));
+    expect(warn).toHaveBeenLastCalledWith("gmail cooldown", expect.stringContaining('{"minutes":2,'));
     warn.mockRestore();
   });
 });
