@@ -1386,71 +1386,91 @@ function LaterList({
   if (items.length === 0)
     return (
       <Centered>
-        <p className="text-5xl font-semibold leading-[1.04] tracking-[-0.045em]">
-          Nothing <Highlight>waiting</Highlight>
-        </p>
-        <p className="mt-2 max-w-sm text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">Swipe left on a card and it waits here until you move it back to your inbox.</p>
+        <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-cherry shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800">
+          {TAB_ICONS.later}
+        </span>
+        <p className="mt-5 text-[1.6rem] font-semibold tracking-[-0.025em]">Your To-do is clear</p>
+        <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">Swipe a card left to keep it here until you&apos;re ready for it.</p>
       </Centered>
     );
   return (
-    <div className="mb-8 animate-rise space-y-8">
-      <div className="flex items-end justify-between">
-        <h1 className="text-5xl font-semibold leading-none tracking-[-0.045em]">To-do</h1>
-        <p className="text-sm text-zinc-500">
-          <span className="font-bold text-ink dark:text-white">{items.length}</span> snoozed
+    <div className="mb-8 animate-rise">
+      {/* D81: a calmer, more even type scale. */}
+      <header className="mb-7 flex items-baseline justify-between gap-4 pt-1">
+        <h1 className="text-[1.9rem] font-bold leading-tight tracking-[-0.025em] sm:text-[2.25rem]">To-do</h1>
+        <p className="text-[13px] font-medium text-zinc-500 tabular-nums dark:text-zinc-400">
+          {items.length} {items.length === 1 ? "email" : "emails"}
         </p>
+      </header>
+      <div className="space-y-7">
+        {groups.map((g) => (
+          <section key={g.id} aria-labelledby={`later-${g.id}`}>
+            <div className="mb-2.5 flex items-center gap-2 px-1">
+              <span
+                aria-hidden
+                className={`h-1.5 w-1.5 rounded-full ${g.id === "overdue" || g.id === "today" ? "bg-cherry" : g.id === "follow_up" ? "bg-ink dark:bg-white" : "bg-zinc-400 dark:bg-zinc-500"}`}
+              />
+              <h2 id={`later-${g.id}`} className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-200">
+                {g.title}
+              </h2>
+              <span className="text-[13px] text-zinc-400 tabular-nums">{g.items.length}</span>
+              <span className="ml-auto hidden text-xs text-zinc-400 sm:inline">{g.hint}</span>
+            </div>
+            <ul
+              className={`overflow-hidden rounded-[1.4rem] border border-zinc-200/80 bg-white/90 backdrop-blur-sm dark:border-zinc-800/80 dark:bg-zinc-950/70 ${g.id === "overdue" ? "ring-2 ring-cherry/25" : ""}`}
+            >
+              {g.items.map((item) => (
+                <li key={item.id} className="group flex items-center gap-3.5 border-b border-zinc-100 px-4 py-3.5 transition-colors last:border-0 hover:bg-zinc-50 sm:px-5 dark:border-zinc-900 dark:hover:bg-zinc-900/70">
+                  <Avatar name={senderName(item)} email={item.from?.email} />
+                  <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
+                    <span className="flex items-baseline gap-3">
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">{senderName(item)}</span>
+                      <span className="shrink-0 text-xs text-zinc-400 tabular-nums">{formatDate(item.lastMessageAt)}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-[14px] text-zinc-500 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
+                    {(item.rank?.dueDate || g.id === "follow_up" || item.snoozeUntil) && (
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        {item.rank?.dueDate && (
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                              g.id === "overdue" || g.id === "today" ? "bg-cherry/10 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                            }`}
+                          >
+                            {g.id === "overdue" ? "Was due" : "Due"} {formatDue(item.rank.dueDate)}
+                          </span>
+                        )}
+                        {g.id === "follow_up" && (
+                          <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                            Replied {formatDate(item.lastMessageAt)} · no answer
+                          </span>
+                        )}
+                        {item.snoozeUntil && (
+                          <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                            Back {formatSnooze(new Date(item.snoozeUntil))}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => onMoveToInbox(item)}
+                    aria-label="Move to inbox"
+                    title="Move to inbox"
+                    className="grid h-9 shrink-0 place-items-center rounded-full border border-zinc-200 px-3 text-[13px] font-medium text-zinc-600 transition hover:border-ink hover:text-ink sm:px-3.5 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-white"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M4 13h4l1.5 3h5L16 13h4M4 13l2.5-7h11L20 13v6H4z" />
+                      </svg>
+                      <span className="hidden sm:inline">Move to inbox</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
-      {groups.map((g) => (
-        <section key={g.id} aria-labelledby={`later-${g.id}`}>
-          <div className="mb-3 flex items-center gap-2">
-            <span
-              aria-hidden
-              className={`h-2 w-2 rounded-full ${g.id === "overdue" || g.id === "today" ? "bg-cherry" : g.id === "follow_up" ? "bg-ink dark:bg-white" : "bg-zinc-300 dark:bg-zinc-600"}`}
-            />
-            <h2 id={`later-${g.id}`} className="eyebrow text-ink dark:text-white">
-              {g.title}
-            </h2>
-            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{g.items.length}</span>
-            <span className="ml-auto hidden text-xs text-zinc-400 sm:inline">{g.hint}</span>
-          </div>
-          <ul className={`panel divide-y divide-zinc-200/80 overflow-hidden dark:divide-zinc-800 ${g.id === "overdue" ? "border-cherry/50 ring-2 ring-cherry/20" : ""}`}>
-            {g.items.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900">
-                <Avatar name={senderName(item)} email={item.from?.email} />
-                <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
-                  <span className="block truncate font-bold">{senderName(item)}</span>
-                  <span className="block truncate text-sm text-zinc-600 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
-                  <span className="mt-1.5 flex flex-wrap gap-1.5">
-                    {item.rank?.dueDate && (
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          g.id === "overdue" || g.id === "today" ? "bg-cherry text-white" : "bg-ink text-white dark:bg-white dark:text-ink"
-                        }`}
-                      >
-                        {g.id === "overdue" ? "Was due" : "Due"} {formatDue(item.rank.dueDate)}
-                      </span>
-                    )}
-                    {g.id === "follow_up" && (
-                      <span className="rounded-full border border-zinc-300 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
-                        Replied {formatDate(item.lastMessageAt)} · no answer
-                      </span>
-                    )}
-                    {item.snoozeUntil && (
-                      <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                        Back {formatSnooze(new Date(item.snoozeUntil))}
-                      </span>
-                    )}
-                  </span>
-                </button>
-                <button onClick={() => onMoveToInbox(item)} className="btn-ghost shrink-0 px-4 py-1.5">
-                  <span className="hidden sm:inline">Move to inbox</span>
-                  <span className="sm:hidden">Inbox</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
     </div>
   );
 }

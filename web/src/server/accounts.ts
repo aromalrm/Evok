@@ -97,7 +97,8 @@ export function forgetAccessToken(accountId: string) {
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
-export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">, f: typeof fetch = fetch): GmailClient {
+/** `retries`: fewer for screens someone is waiting on, so a busy Gmail answers in a second, not ten. */
+export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">, f: typeof fetch = fetch, retries?: number): GmailClient {
   return new GmailClient(
     async (forceRefresh) => {
       const cached = tokenCache.get(account.id);
@@ -106,6 +107,6 @@ export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">
       tokenCache.set(account.id, { token: accessToken, expiresAt });
       return accessToken;
     },
-    { fetch: f },
+    { fetch: f, retries },
   );
 }

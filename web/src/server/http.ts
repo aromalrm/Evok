@@ -44,8 +44,11 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
       unstable_rethrow(err); // let Next.js internal signals (e.g. "this route is dynamic") through
       if (err instanceof HttpError) return jsonError(err.status, err.code, err.retryAfter);
       if (err instanceof GoogleAuthExpiredError) return jsonError(401, "google_reauth");
-      if (err instanceof GoogleApiError && (err.status === 429 || (err.status === 403 && RATE_LIMIT_REASONS.has(err.reason))))
+      if (err instanceof GoogleApiError && (err.status === 429 || (err.status === 403 && RATE_LIMIT_REASONS.has(err.reason)))) {
+        // Google's reason code only (D81), so a busy Gmail can be told apart in the logs.
+        console.warn("gmail busy", errorRef(err));
         return jsonError(429, "gmail_rate_limited", 10);
+      }
       if (err instanceof ConfigError) {
         console.error("server not configured:", err.message);
         return jsonError(503, "server_not_configured");

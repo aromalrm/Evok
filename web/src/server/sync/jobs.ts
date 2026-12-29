@@ -3,6 +3,7 @@ import { eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, type Account } from "@/db/schema";
 import { GoogleAuthExpiredError } from "../google/oauth";
+import { errorRef } from "../http";
 import type { GmailClient } from "../google/gmail";
 import type { Ranker } from "../ranking/ai";
 import type { Notifier } from "../notify";
@@ -75,8 +76,14 @@ export async function runTick(
       try {
         const gmail = gmailFor(account);
         await syncAccount(db, account, gmail, { onThread: rankHook(db, account.id, account.email, ranker, extra.notify ?? null) });
-        // Retry threads whose ranking failed earlier (or arrived before the key was set).
-        ranked += await rankPending(db, account, account.email, gmail, ranker, 20, extra.notify ?? null);
+        // Retry threads whose ranking failed earlier (or arrived before the key was set). An AI
+        // failure (a bad key, an outage) pauses ranking only: the sync and the import go on.
+        try {
+          ranked += await rankPending(db, account, account.email, gmail, ranker, 20, extra.notify ?? null);
+        } catch (err) {
+          if (err instanceof GoogleAuthExpiredError) throw err;
+          console.error("ranking paused", errorRef(err));
+        }
         // Background import of days 8-30, one page a minute, after the quick 7-day import (D56).
         if (!account.deepBackfillCompletedAt && Date.now() < deadline) {
           imported += (await deepBackfillStep(db, account, gmail, { pageSize: 20 })).threadsSynced;
@@ -86,14 +93,14 @@ export async function runTick(
         if (err instanceof GoogleAuthExpiredError) needsReauth++;
         else {
           failed++;
-          console.error("poll sync failed", (err as Error)?.name);
+          console.error("poll sync failed", errorRef(err));
         }
       }
       // Search index: embed messages not yet indexed (new mail, and the import after sign-in).
       try {
         indexed += (await indexPending(db, account, extra.embedder ?? null)).indexed;
       } catch (err) {
-        console.error("indexing failed", (err as Error)?.name);
+        console.error("indexing failed", errorRef(err));
       }
     }
   };
