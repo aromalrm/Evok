@@ -150,6 +150,33 @@ export const annotations = pgTable("annotations", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
+/**
+ * D86: tasks the AI found in an email ("Sign the contract by Friday"), shown in To-do with a
+ * checkbox. Up to 3 per message, from the same AI call that ranks it. The title is encrypted like
+ * summaries. Ticking a task only sets done_at; the email stays where it is.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    /** 0, 1 or 2: the task's place in the AI's list, so re-ranking a message updates, not duplicates. */
+    position: integer("position").notNull(),
+    titleEnc: text("title_enc").notNull(),
+    dueDate: date("due_date", { mode: "string" }),
+    /** "high" when the email makes it urgent, else "normal". */
+    priority: text("priority").notNull().default("normal"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("tasks_message_position").on(t.messageId, t.position), index("tasks_account_open").on(t.accountId, t.doneAt)],
+).enableRLS();
+
 /** How often the user replies to or dismisses a sender. Recomputed from messages and actions, so it is idempotent. */
 export const senderStats = pgTable(
   "sender_stats",
