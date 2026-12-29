@@ -146,6 +146,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Layout and drawing only (`alien.tsx`, the reply bubble in `reply-sheet.tsx`, the floating button on the opened email). Sending, drafts and voice use the same code and endpoints as before: nothing is sent without tapping Send, and the audio is still discarded after transcription. No server change.
 
+## Review, full-screen card, floating alien and To-do (D79), 29 December 2026
+
+- Layout and wording only; no server or data change. The alien that opens New email starts the microphone only after your tap, the browser still asks for microphone permission, the audio is still discarded after transcription, and nothing is sent until you tap Send. The Gmail label name is unchanged, so no labels are renamed or created for existing users.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

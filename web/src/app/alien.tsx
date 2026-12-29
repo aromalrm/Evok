@@ -72,10 +72,12 @@ export function Alien({ mood = "idle", level = 0, className = "" }: { mood?: Ali
 export function AlienButton({
   onClick,
   size = "md",
+  label = "Reply",
   className = "",
 }: {
   onClick: () => void;
   size?: "md" | "lg";
+  label?: string;
   className?: string;
 }) {
   const box = size === "lg" ? "h-14 w-14" : "h-11 w-11";
@@ -88,8 +90,8 @@ export function AlienButton({
         e.stopPropagation();
         onClick();
       }}
-      aria-label="Reply"
-      title="Reply (R): type or talk"
+      aria-label={label}
+      title={label === "Reply" ? "Reply (R): type or talk" : label}
       className={`grid ${box} shrink-0 place-items-center rounded-full bg-[#16060a]/85 text-[#ff3358] shadow-[0_10px_28px_-8px_rgb(210_4_45/0.55)] ring-1 ring-white/15 backdrop-blur-md transition-transform hover:scale-105 active:scale-95 ${className}`}
     >
       <Alien className={art} />
