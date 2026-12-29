@@ -17,6 +17,11 @@ export class GoogleApiError extends Error {
 /** Gmail reports its per-user rate limits as 403 with these reasons; they clear in seconds. */
 export const RATE_LIMIT_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
 
+/** Gmail said "too many requests" (429, or 403 with a rate-limit reason). */
+export function isGmailRateLimit(err: unknown): err is GoogleApiError {
+  return err instanceof GoogleApiError && (err.status === 429 || (err.status === 403 && RATE_LIMIT_REASONS.has(err.reason)));
+}
+
 type ErrorBody = { error?: string | { status?: string; message?: string; errors?: { reason?: string; message?: string }[] } };
 
 /**

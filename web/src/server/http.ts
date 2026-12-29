@@ -5,7 +5,7 @@ import { getDb, type Db } from "@/db";
 import { getSession, type Session } from "./session";
 import { ConfigError } from "./env";
 import { GoogleAuthExpiredError } from "./google/oauth";
-import { GoogleApiError, RATE_LIMIT_REASONS } from "./google/fetch";
+import { GoogleApiError, isGmailRateLimit } from "./google/fetch";
 
 export class HttpError extends Error {
   constructor(
@@ -47,10 +47,12 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
       if (err instanceof GoogleAuthExpiredError) return jsonError(401, "google_reauth");
       // D84: Evok's own Gmail allowance for this inbox is used for this minute.
       if (err instanceof GmailBudgetError) return jsonError(429, "gmail_rate_limited", err.retryAfter);
-      if (err instanceof GoogleApiError && (err.status === 429 || (err.status === 403 && RATE_LIMIT_REASONS.has(err.reason)))) {
+      if (isGmailRateLimit(err)) {
         // Google's reason code only (D81), so a busy Gmail can be told apart in the logs.
         console.warn("gmail busy", errorRef(err));
-        return jsonError(429, "gmail_rate_limited", 10);
+        // D87: Gmail's own retry time when it gave one (between 10 s and 30 min), else 60 s.
+        const wait = err.retryAt ? Math.ceil((err.retryAt.getTime() - Date.now()) / 1000) : 60;
+        return jsonError(429, "gmail_rate_limited", Math.min(Math.max(wait, 10), 1800));
       }
       if (err instanceof ConfigError) {
         console.error("server not configured:", err.message);

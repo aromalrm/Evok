@@ -1,7 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { rateLimits } from "@/db/schema";
+import { cooldownBucket } from "../sync/cooldown";
 
 /**
  * D84: Evok's own Gmail allowance per inbox, so it stays well under Google's per-user limit
@@ -46,6 +47,20 @@ export function gmailBudget(db: Db, userId: string, accountId: string, kind: "sc
   const bucket = `gmail_units:${accountId}`;
   return async (units) => {
     const now = Date.now();
+    // D87: while Gmail is cooling this inbox down, no call goes out for it, from any screen or
+    // job. Swipes, opening mail and All Mail kept poking a blocked inbox, which kept the block on.
+    let until: Date | null = null;
+    try {
+      const [c] = await db
+        .select({ until: rateLimits.windowStart })
+        .from(rateLimits)
+        .where(and(eq(rateLimits.userId, userId), eq(rateLimits.bucket, cooldownBucket(accountId))));
+      until = c ? new Date(c.until) : null;
+    } catch (err) {
+      console.warn("gmail cooldown check failed", (err as Error)?.name);
+    }
+    // Told in pieces of at most 30 minutes; a longer cool-down simply answers again.
+    if (until && until.getTime() > now) throw new GmailBudgetError(Math.min(Math.ceil((until.getTime() - now) / 1000), 1800));
     const windowStart = new Date(Math.floor(now / WINDOW_MS) * WINDOW_MS);
     // One atomic upsert: a new minute starts again at these units, otherwise they add up.
     let row: { count: number } | undefined;

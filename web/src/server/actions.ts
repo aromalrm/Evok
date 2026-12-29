@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, actions, threads, type Account } from "@/db/schema";
-import { GoogleApiError } from "./google/fetch";
+import { GoogleApiError, isGmailRateLimit } from "./google/fetch";
 import type { GmailClient } from "./google/gmail";
 import { HttpError } from "./http";
 
@@ -124,7 +124,8 @@ export async function applyAction(
       state = "done"; // deleted in Gmail: nothing left to triage
     } else {
       await db.update(actions).set({ status: "failed" }).where(eq(actions.clientActionId, input.clientActionId));
-      if (err instanceof GoogleApiError) throw new HttpError(502, "gmail_error");
+      // D87: "too many requests" goes back as 429 with a wait, so the phone slows down.
+      if (err instanceof GoogleApiError && !isGmailRateLimit(err)) throw new HttpError(502, "gmail_error");
       throw err;
     }
   }

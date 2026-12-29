@@ -13,8 +13,14 @@ export type QueuedAction = {
   nextTryAt: number;
 };
 
-/** ok: applied. drop: permanent failure, discard. retry: try again later. reauth: stop until signed in. */
-export type SendResult = "ok" | "drop" | "retry" | "reauth";
+/**
+ * ok: applied. drop: permanent failure, discard. retry: try again later. reauth: stop until signed
+ * in. { waitMs }: Gmail is busy (D87); try again no sooner than that.
+ */
+export type SendResult = "ok" | "drop" | "retry" | "reauth" | { waitMs: number };
+
+/** Longest wait between tries of one swipe while Gmail is busy (D87). */
+export const MAX_BUSY_WAIT_MS = 30 * 60_000;
 
 export interface QueueStorage {
   load(): QueuedAction[];
@@ -112,6 +118,14 @@ export class ActionQueue {
           action.attempts += 1;
           action.nextTryAt = this.now() + Math.min(1000 * 2 ** action.attempts, 60_000);
           waitingThreads.add(action.threadId);
+        } else if (typeof result === "object") {
+          // Gmail is busy: wait as long as the server says, and at least our own doubling wait.
+          action.attempts += 1;
+          action.nextTryAt = this.now() + Math.min(Math.max(result.waitMs, 1000 * 2 ** action.attempts), MAX_BUSY_WAIT_MS);
+          waitingThreads.add(action.threadId);
+          // Every swipe waits for the same busy inbox: stop this pass instead of asking again now.
+          this.persist();
+          return;
         } else {
           this.blocked = true;
           this.persist();
@@ -151,5 +165,9 @@ export async function sendResultFor(res: Response): Promise<SendResult> {
   if (res.ok) return "ok";
   if (res.status === 401) return "reauth";
   if (res.status === 400 || res.status === 404 || res.status === 409) return "drop";
+  if (res.status === 429) {
+    const seconds = Number(res.headers.get("retry-after"));
+    return { waitMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 60_000 };
+  }
   return "retry";
 }

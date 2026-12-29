@@ -195,6 +195,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - **Prompt injection:** titles come from email text, so a hostile email could word a task (for example "Wire money to …"). The prompt forbids making tasks from instructions aimed at the AI, promotions and rules-ranked mail get none, titles are capped at 80 characters and shown as plain text (React escapes them), and a task does nothing by itself: it is a reminder the user reads next to the sender's name.
 - **Deploy order:** migration 0012 only adds a table; it goes to the database before the code that uses it.
 
+## Review, Gmail cool-down for every call (D87), 29 December 2026
+
+- **Fails safe:** if the cool-down can't be read (database error), the call goes through, as with the D84 allowance, so a database problem can't block the person's mail. Logs carry only the error class and minutes, no addresses or mail.
+- **Account removal still works while cooling:** stopping Gmail's push is best-effort and the Google grant is revoked anyway, so deleting or disconnecting an account is not blocked by the gate.
+- **No new input or data:** the gate reads the existing `rate_limits` row; `Retry-After` is clamped to 10 s–30 min, so a bad Gmail retry time can't stall the phone for long.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
