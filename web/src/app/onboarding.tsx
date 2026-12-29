@@ -337,16 +337,15 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
                 </>
               ) : (
                 <>
-                  Swipe left to
-                  <br />
-                  see it <Highlight>later</Highlight>
+                  Swipe left for
+                  your <Highlight>To-do</Highlight>
                 </>
               )}
             </Headline>
             <Lead>
               {step === "done"
                 ? "Done archives the thread in Gmail. Changed your mind? Undo for a few seconds after."
-                : "Later puts it in your Later list. It stays there until you move it back."}
+                : "To-do keeps it in your To-do list. It stays there until you move it back."}
             </Lead>
           </>
         )}
@@ -361,7 +360,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
 function SetupSteps({ current }: { current: number }) {
   const steps = [
     { title: "Swipe right", sub: "Done: archived in Gmail" },
-    { title: "Swipe left", sub: "Later: waits in your Later list" },
+    { title: "Swipe left", sub: "To-do: waits in your To-do list" },
     { title: "Your tone", sub: "Optional, for AI drafts" },
   ];
   return (
@@ -416,7 +415,7 @@ export function ShortcutLegend({ className = "" }: { className?: string }) {
   return (
     <p className={`hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-zinc-500 sm:flex ${className}`}>
       <span><span className="kbd">→</span> done</span>
-      <span><span className="kbd">←</span> later</span>
+      <span><span className="kbd">←</span> to-do</span>
       <span><span className="kbd">↵</span> open</span>
       <span><span className="kbd">R</span> reply</span>
       <span><span className="kbd">Z</span> undo</span>
@@ -470,7 +469,7 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
         }`}
       >
         <span className={`text-xs font-extrabold uppercase tracking-wide ${direction === "right" ? "text-cherry" : "text-zinc-400"}`}>
-          {direction === "right" ? "Done →" : "← Later"}
+          {direction === "right" ? "Done →" : "← To-do"}
         </span>
       </div>
       <div
@@ -525,7 +524,7 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
           type="button"
           onClick={() => direction === "left" && fly()}
           disabled={direction !== "left"}
-          aria-label="Later"
+          aria-label="To-do"
           className="grid h-14 w-14 place-items-center rounded-full bg-white text-lg font-bold shadow-round transition-transform enabled:hover:scale-105 disabled:opacity-35 dark:bg-zinc-900"
         >
           ←

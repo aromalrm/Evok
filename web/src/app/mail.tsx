@@ -3,6 +3,7 @@
 import { useEscape } from "./use-escape";
 import { SenderAvatar } from "./sender-avatar";
 import { appendWords, useDictation } from "@/lib/dictation";
+import { Alien } from "./alien";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { useKeyboardInset } from "@/lib/keyboard";
@@ -337,7 +338,7 @@ export function FullEmail({
 }
 
 /** A new email from scratch (D61). Nothing is sent until the user taps Send. */
-export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; onClose: () => void; onSent: (to: string) => void }) {
+export function NewEmail({ accounts, onClose, onSent, listen = false }: { accounts: Account[]; onClose: () => void; onSent: (to: string) => void; listen?: boolean }) {
   const keyboard = useKeyboardInset();
   const [from, setFrom] = useState(accounts[0]?.id ?? "");
   const [to, setTo] = useState("");
@@ -350,6 +351,12 @@ export function NewEmail({ accounts, onClose, onSent }: { accounts: Account[]; o
   const dirty = Boolean(to.trim() || subject.trim() || body.trim());
   // D68: talk and your words go into the message.
   const voice = useDictation({ onText: (words) => setBody((b) => appendWords(b, words)), onAuthError: () => {} });
+  // D79: opened from the floating alien, it starts listening straight away (tap the alien to stop).
+  const startVoice = voice.start;
+  useEffect(() => {
+    if (listen) void startVoice();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+  }, []);
 
   const close = () => {
     if (sending) return;
@@ -514,25 +521,12 @@ function TalkButton({ voice, disabled }: { voice: ReturnType<typeof useDictation
         if (voice.recording) voice.stop();
         else void voice.start();
       }}
-      className={`relative grid h-14 w-14 shrink-0 touch-none select-none place-items-center rounded-full text-white transition-transform [-webkit-touch-callout:none] disabled:opacity-50 ${
-        voice.recording ? "scale-110 bg-cherry-deep shadow-[0_0_0_8px_rgb(210_4_45/0.18),0_12px_30px_-8px_rgb(210_4_45/0.7)]" : "bg-cherry shadow-[0_12px_30px_-10px_rgb(210_4_45/0.7)] hover:scale-105 active:scale-95"
+      // D79: Evok's alien, as in the reply bubble: it listens, bounces with your voice and wiggles while writing.
+      className={`relative grid h-14 w-14 shrink-0 touch-none select-none place-items-center rounded-full bg-[#16060a] text-[#ff3358] ring-1 ring-[#ff3358]/30 transition-transform [-webkit-touch-callout:none] disabled:opacity-50 ${
+        voice.recording ? "scale-110 shadow-[0_0_0_8px_rgb(255_51_88/0.18),0_12px_30px_-8px_rgb(255_51_88/0.7)]" : "shadow-[0_12px_30px_-10px_rgb(210_4_45/0.6)] hover:scale-105 active:scale-95"
       }`}
     >
-      {voice.recording && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-cherry/40" />}
-      {voice.transcribing ? (
-        <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-      ) : voice.recording ? (
-        <span aria-hidden className="relative flex h-5 items-center gap-[3px]">
-          {voice.levels.map((l, i) => (
-            <span key={i} className="w-[3px] rounded-full bg-white transition-[height] duration-75" style={{ height: `${30 + l * 70}%` }} />
-          ))}
-        </span>
-      ) : (
-        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <rect x="9" y="3" width="6" height="11" rx="3" />
-          <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
-        </svg>
-      )}
+      <Alien mood={voice.recording ? "listening" : voice.transcribing ? "thinking" : "idle"} level={voice.levels.length ? voice.levels.reduce((x, y) => x + y, 0) / voice.levels.length : 0} className="h-8 w-8" />
     </button>
   );
 }
