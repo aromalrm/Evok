@@ -53,6 +53,7 @@ export async function listTasks(db: Db, userId: string, now = new Date()): Promi
       threadId: r.threadId,
       accountId: r.accountId,
       from: from.name ?? from.email,
+      fromEmail: from.email,
       subject: r.subject,
       sentAt: r.sentAt.toISOString(),
     };

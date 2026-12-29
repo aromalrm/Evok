@@ -41,6 +41,8 @@ export type TaskItem = {
   threadId: string;
   accountId: string;
   from: string | null;
+  /** The sender's address, for their logo (D89). */
+  fromEmail?: string | null;
   subject: string | null;
   sentAt: string;
 };

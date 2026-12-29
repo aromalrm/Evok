@@ -207,6 +207,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - The new log fields are Gmail's retry time and `errorRef` (error class and Google reason code), with no address, subject or body.
 - Hiding Postgres notices hides only notices: errors and warnings from the database still throw and are logged as before.
 
+## Review, To-do calendar (D89), 29 December 2026
+
+- Display only: built in the browser from the feed and task lists the user already receives. No new endpoint, table or Google permission.
+- `/api/tasks` now also returns the sender's address for each of the user's own tasks (already scoped to their accounts); it is shown only to them, as the feed already does.
+- Sender logos go through Evok's existing logo proxy, as everywhere else. Nothing new is logged.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
