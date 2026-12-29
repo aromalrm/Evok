@@ -44,7 +44,8 @@ export type GmailHistoryPage = { history?: GmailHistoryRecord[]; nextPageToken?:
 export class GmailClient {
   constructor(
     private token: TokenProvider,
-    private opts: { fetch?: typeof fetch; sleep?: Sleep } = {},
+    /** `retries`: how many times a busy answer from Gmail is retried (default 4, about 8 s). */
+    private opts: { fetch?: typeof fetch; sleep?: Sleep; retries?: number } = {},
   ) {}
 
   private async request<T>(

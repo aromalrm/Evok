@@ -15,6 +15,7 @@ export const GET = handle(async (request: Request) => {
   const db = requireDb();
   await rateLimit(db, session.userId, "mailbox");
   const account = await senderAccount(db, session.userId, url.searchParams.get("account"));
-  const page = await listMailbox(gmailForAccount(account), box, url.searchParams.get("cursor"));
+  // D81: one quick retry. A busy Gmail answers "try again shortly" in about a second, not ten.
+  const page = await listMailbox(gmailForAccount(account, fetch, 1), box, url.searchParams.get("cursor"));
   return Response.json(page, { headers: { "Cache-Control": "no-store" } });
 });
