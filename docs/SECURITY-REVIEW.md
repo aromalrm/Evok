@@ -154,6 +154,13 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Front end only. The only thing stored is the button's spot on screen (two numbers in the browser's local storage, checked and kept between 0 and 1 when read back). No server or data change.
 
+## Review, busy Gmail and refused AI key (D81), 29 December 2026
+
+- New log lines carry only `errorRef` codes: an error class plus Google's HTTP status and reason code (letters, digits and _ only, 40 characters at most). No subjects, bodies, addresses or tokens.
+- Retrying less on the All Mail screen sends fewer calls to Google, not more. The background job is unchanged apart from carrying on when the AI fails.
+- Found: the production OpenAI key is refused (401). The developer must replace it in Vercel's environment settings. It was never printed or copied here.
+- To-do and Search changes are layout only.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

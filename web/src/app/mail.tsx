@@ -114,8 +114,13 @@ export function MailView({
   const url = (cursor: string | null) =>
     `/api/mailbox?box=${folder}${accountId ? `&account=${accountId}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
 
+  // D81: when Gmail says it's busy, try again by itself a few times before showing an error.
+  const [attempt, setAttempt] = useState({ key, n: 0 });
+  const tries = attempt.key === key ? attempt.n : 0;
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     api<{ items: MailItem[]; nextCursor: string | null }>(url(null))
       .then((r) => {
         if (cancelled) return;
@@ -124,14 +129,19 @@ export function MailView({
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) onAuthError(err);
-        else setError({ key, message: limitMessage(err) ?? "Couldn't load this folder from Gmail. Check your connection and try again." });
+        if (err instanceof ApiError && err.status === 401) return onAuthError(err);
+        if (err instanceof ApiError && err.code === "gmail_rate_limited" && tries < 3) {
+          timer = setTimeout(() => setAttempt({ key, n: tries + 1 }), Math.min(err.retryAfter ?? 5, 10) * 1000);
+          return;
+        }
+        setError({ key, message: limitMessage(err) ?? "Couldn't load this folder from Gmail. Check your connection and try again." });
       });
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- url() is derived from these
-  }, [key, onAuthError]);
+  }, [key, onAuthError, tries, reload]);
 
   const loadMore = async () => {
     if (!page?.cursor || more) return;
@@ -178,9 +188,21 @@ export function MailView({
       </div>
 
       {failed && (
-        <p role="alert" className="mb-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">
-          {failed}
-        </p>
+        <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">
+          <span>{failed}</span>
+          {items === null && (
+            <button
+              onClick={() => {
+                setError(null);
+                setAttempt({ key, n: 0 });
+                setReload((r) => r + 1);
+              }}
+              className="shrink-0 rounded-full bg-cherry px-3 py-1.5 text-xs font-bold text-white"
+            >
+              Try again
+            </button>
+          )}
+        </div>
       )}
       {items === null && !failed && (
         <div className="space-y-2" aria-label="Loading folder">

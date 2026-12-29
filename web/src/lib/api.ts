@@ -17,6 +17,7 @@ export class ApiError extends Error {
 export function limitMessage(err: unknown): string | null {
   if (!(err instanceof ApiError) || err.status !== 429) return null;
   if (err.code === "ai_cap_reached") return "You've reached today's AI limit. It resets at midnight UTC.";
+  if (err.code === "gmail_rate_limited") return "Gmail is busy right now. Try again in a few seconds.";
   const s = err.retryAfter ?? 60;
   return `Too many requests. Try again in ${s < 60 ? `${s} seconds` : `${Math.ceil(s / 60)} minutes`}.`;
 }
