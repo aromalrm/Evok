@@ -1,6 +1,6 @@
 # Plan: move the app from Vercel to Cloudflare Workers
 
-Status: **proposal, not agreed.** This is a stack change, so the decision needs your OK and an entry in the PRD's Decisions log first.
+Status: **approved in principle, on hold** (29 December 2026). The move starts after the next design changes and fixes; a PRD Decisions row is added when it starts. The Next.js upgrade (item 1) is already done.
 
 ## Scope
 
