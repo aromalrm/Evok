@@ -20,10 +20,10 @@ export default function PrivacyPage() {
 
       <h2>The short version</h2>
       <ul>
-        <li>Evok reads your Gmail only to rank it, summarise it, search it and help you reply. It does nothing else with it.</li>
+        <li>Evok reads your Gmail only to rank it, summarise it, list the tasks it asks of you, search it and help you reply. It does nothing else with it.</li>
         <li>We never sell your data, never use it for advertising, and never use it to train AI models.</li>
         <li>Nobody reads your email, unless you ask us to for support, or the law or a security investigation requires it.</li>
-        <li>Email bodies, summaries, drafts and your Google sign-in token are encrypted in our database.</li>
+        <li>Email bodies, summaries, tasks, drafts and your Google sign-in token are encrypted in our database.</li>
         <li>Deleting your account in Settings erases your data from our database and revokes Evok&apos;s access to Google.</li>
       </ul>
 
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Account:</strong> your name, email address, each connected Gmail address, your settings (reply tone, notification level), your profile photo if you upload one, and your Google refresh token (encrypted).</li>
         <li><strong>Email you received or sent</strong> in the last 30 days when you join, then new mail as it arrives: sender, recipients, subject, dates and Gmail labels; the message bodies are encrypted (AES-256-GCM).</li>
-        <li><strong>What Evok works out:</strong> a priority score, category, due date and an encrypted one-line summary per thread; your corrections to the ranking; counts of how often you reply to or dismiss each sender.</li>
+        <li><strong>What Evok works out:</strong> a priority score, category, due date and an encrypted one-line summary per thread; up to 3 encrypted tasks per email (such as &ldquo;Sign the contract&rdquo;), with their due dates and whether you ticked them; your corrections to the ranking; counts of how often you reply to or dismiss each sender.</li>
         <li><strong>Search index:</strong> a word index and numeric &ldquo;embeddings&rdquo; computed from message text, used only to answer your own searches.</li>
         <li><strong>Replies:</strong> the points you dictated or typed and the draft (encrypted). Voice recordings are turned into text and not kept.</li>
         <li><strong>Devices:</strong> browser push-notification addresses, if you turn notifications on.</li>

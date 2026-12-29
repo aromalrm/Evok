@@ -66,7 +66,7 @@ describe("OpenAI ranker", () => {
       userEmail: "me@example.com", from: "a@example.com", to: "me@example.com", cc: null, subject: "Contract",
       sentAt: new Date("2026-12-01T10:00:00Z"), body: "Please sign.", messageCount: 1, userRepliedInThread: false,
     });
-    expect(out).toEqual({ category: "action", score: 88, summary: "Sign the contract by Friday.", dueDate: "2026-12-04", needsReply: false });
+    expect(out).toEqual({ category: "action", score: 88, summary: "Sign the contract by Friday.", dueDate: "2026-12-04", needsReply: false, tasks: [] });
     const call = ai.calls[0];
     const body = call.body as Record<string, unknown>;
     expect(call.path).toBe("/v1/responses");

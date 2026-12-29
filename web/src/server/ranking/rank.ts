@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts, actions, annotations, messages, senderStats, threads } from "@/db/schema";
+import { accounts, actions, annotations, messages, senderStats, tasks, threads } from "@/db/schema";
 import { decrypt, encrypt } from "../crypto";
 import type { GmailClient } from "../google/gmail";
 import { overTokenCap, recordUsage } from "../limits";
@@ -9,7 +9,7 @@ import { buildNotice, NOTIFY_MAX_AGE_MS, notifyThreshold, type Notifier } from "
 import { toPreview } from "../sanitize";
 import { parseAddress, parseThread, type ParsedThread } from "../sync/parse";
 import { upsertThread } from "../sync/store";
-import type { Ranker } from "./ai";
+import type { Ranker, RankTask } from "./ai";
 import { applyRules, clampScore, senderAdjustment } from "./rules";
 
 export const RULES_VERSION = "rules-v1";
@@ -85,6 +85,7 @@ export async function rankThread(
 
   let values: Omit<typeof annotations.$inferInsert, "messageId" | "userScoreOverride">;
   let status: RankStatus;
+  let found: RankTask[] = [];
   if (rule) {
     values = { category: rule.category, score: rule.score, summaryEnc: null, dueDate: null, needsReply: false, model: "rules", promptVersion: `${RULES_VERSION}:${rule.reason}` };
     status = "rules";
@@ -110,6 +111,8 @@ export async function rankThread(
       status = "invalid";
     } else {
       const stats = sender ? await refreshSenderStats(db, accountId, sender) : null;
+      // Mail the user sent themselves holds no tasks for them.
+      found = newest.isSentByUser ? [] : (out.tasks ?? []);
       values = {
         category: out.category,
         score: clampScore(out.score + senderAdjustment(stats)),
@@ -127,6 +130,7 @@ export async function rankThread(
     .insert(annotations)
     .values({ messageId: row.id, ...values })
     .onConflictDoUpdate({ target: annotations.messageId, set: values });
+  if (status === "ai") await saveTasks(db, accountId, row.id, found);
 
   // PRD F7: a push for new, high-score mail. Each message is ranked once, so it notifies once.
   if (notify && status === "ai" && !row.annotationModel && !newest.isSentByUser && Date.now() - newest.sentAt.getTime() < NOTIFY_MAX_AGE_MS) {
@@ -202,4 +206,19 @@ export async function rankPending(
   };
   await Promise.all(Array.from({ length: Math.min(RANK_CONCURRENCY, pending.length) }, worker));
   return ranked;
+}
+
+/**
+ * D86: stores a message's tasks. Keyed by message and position, so ranking the same message again
+ * updates them in place and keeps any the user already ticked; extra old ones not ticked go.
+ */
+export async function saveTasks(db: Db, accountId: string, messageId: string, list: RankTask[]): Promise<void> {
+  for (const [position, t] of list.entries()) {
+    const set = { titleEnc: encrypt(t.title), dueDate: t.dueDate, priority: t.priority };
+    await db
+      .insert(tasks)
+      .values({ accountId, messageId, position, ...set })
+      .onConflictDoUpdate({ target: [tasks.messageId, tasks.position], set });
+  }
+  await db.delete(tasks).where(and(eq(tasks.messageId, messageId), gte(tasks.position, list.length), isNull(tasks.doneAt)));
 }

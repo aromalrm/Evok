@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LOW_PRIORITY_BELOW, UNRANKED_SCORE, type FeedItem, type FeedPage } from "@/lib/feed-types";
+import { LOW_PRIORITY_BELOW, UNRANKED_SCORE, type FeedItem, type FeedPage, type TaskItem } from "@/lib/feed-types";
 import type { ThreadDetail } from "@/server/threads";
 import {
   ActionQueue,
@@ -27,6 +27,7 @@ import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./send
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { Drawer, LABELS, type Category } from "./drawer";
+import { TaskList } from "./tasks";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
 import { cardTilt, fanStyle, flickTracker, haptic, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
@@ -105,6 +106,8 @@ export function Triage({
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [later, setLater] = useState<FeedItem[] | null>(null);
+  // D86: the AI's tasks, shown at the top of To-do.
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [openThread, setOpenThread] = useState<FeedItem | null>(null);
   const [replyTo, setReplyTo] = useState<FeedItem | null>(null);
   const [threadVersion, setThreadVersion] = useState(0);
@@ -281,6 +284,26 @@ export function Triage({
       })
       .catch((err) => (navigator.onLine ? onError(err) : undefined));
   }, [tab, queue, onError, localLater]);
+
+  // D86: tasks load with the app (for the To-do count) and again each time To-do opens.
+  useEffect(() => {
+    api<{ items: TaskItem[] }>("/api/tasks")
+      .then((r) => setTasks(r.items))
+      .catch(() => undefined);
+  }, [tab]);
+
+  const toggleTask = useCallback(
+    (t: TaskItem) => {
+      const doneAt = t.doneAt ? null : new Date().toISOString();
+      setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, doneAt } : x)));
+      api(`/api/tasks/${t.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: !!doneAt }) }).catch((err) => {
+        setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, doneAt: t.doneAt } : x)));
+        onError(err);
+      });
+    },
+    [onError],
+  );
+  const openTasks = tasks.filter((t) => !t.doneAt).length;
 
   // --- actions ------------------------------------------------------------------
   const showToast = useCallback((t: Omit<Toast, "id">) => {
@@ -551,7 +574,7 @@ export function Triage({
         onCompose={() => setComposing(true)}
         inboxCount={items?.length ?? null}
         more={!!cursor}
-        laterCount={later?.length ?? 0}
+        laterCount={(later?.length ?? 0) + openTasks}
         cleared={cleared}
         total={total}
         pendingCount={pendingCount}
@@ -640,7 +663,14 @@ export function Triage({
               </>
             )
           ) : tab === "later" ? (
-            <LaterList items={later} onOpen={setOpenThread} onMoveToInbox={moveToInbox} />
+            <LaterList
+              items={later}
+              tasks={tasks}
+              onToggleTask={toggleTask}
+              onOpenTask={(t) => openById(t.threadId, { subject: t.subject, from: t.from, sentAt: t.sentAt })}
+              onOpen={setOpenThread}
+              onMoveToInbox={moveToInbox}
+            />
           ) : tab === "mail" ? (
             <MailView
               key={mailAccount ?? "first"}
@@ -680,7 +710,7 @@ export function Triage({
         onCompose={() => setComposing(true)}
         inboxCount={items?.length ?? null}
         more={!!cursor}
-        laterCount={later?.length ?? 0}
+        laterCount={(later?.length ?? 0) + openTasks}
       />
       <Drawer
         open={drawer}
@@ -688,7 +718,7 @@ export function Triage({
         where={{ tab, folder, accountId: mailAccount, label }}
         accounts={me.accounts ?? []}
         inboxCount={items?.length ?? null}
-        laterCount={later?.length ?? 0}
+        laterCount={(later?.length ?? 0) + openTasks}
         labelCounts={labelCounts}
         onInbox={() => {
           setLabel(null);
@@ -1444,24 +1474,30 @@ function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean
 
 function LaterList({
   items,
+  tasks,
+  onToggleTask,
+  onOpenTask,
   onOpen,
   onMoveToInbox,
 }: {
   items: FeedItem[] | null;
+  tasks: TaskItem[];
+  onToggleTask: (t: TaskItem) => void;
+  onOpenTask: (t: TaskItem) => void;
   onOpen: (i: FeedItem) => void;
   onMoveToInbox: (i: FeedItem) => void;
 }) {
   const [now] = useState(() => new Date());
   const groups = useMemo(() => (items ? groupLater(items, now) : []), [items, now]);
   if (items === null) return <Centered>Loading…</Centered>;
-  if (items.length === 0)
+  if (items.length === 0 && tasks.length === 0)
     return (
       <Centered>
         <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-cherry shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800">
           {TAB_ICONS.later}
         </span>
         <p className="mt-5 text-[1.6rem] font-semibold tracking-[-0.025em]">Your To-do is clear</p>
-        <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">Swipe a card left to keep it here until you&apos;re ready for it.</p>
+        <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">Swipe a card left to keep it here. Things your email asks you to do show up here too.</p>
       </Centered>
     );
   return (
@@ -1470,10 +1506,12 @@ function LaterList({
       <header className="mb-7 flex items-baseline justify-between gap-4 pt-1">
         <h1 className="text-[1.9rem] font-bold leading-tight tracking-[-0.025em] sm:text-[2.25rem]">To-do</h1>
         <p className="text-[13px] font-medium text-zinc-500 tabular-nums dark:text-zinc-400">
+          {tasks.length > 0 && `${tasks.filter((t) => !t.doneAt).length} ${tasks.filter((t) => !t.doneAt).length === 1 ? "task" : "tasks"} · `}
           {items.length} {items.length === 1 ? "email" : "emails"}
         </p>
       </header>
       <div className="space-y-7">
+        {tasks.length > 0 && <TaskList tasks={tasks} onToggle={onToggleTask} onOpen={onOpenTask} />}
         {groups.map((g) => (
           <section key={g.id} aria-labelledby={`later-${g.id}`}>
             <div className="mb-2.5 flex items-center gap-2 px-1">
