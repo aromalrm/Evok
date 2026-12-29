@@ -8,7 +8,8 @@ import type { GmailClient } from "../google/gmail";
 import type { Ranker } from "../ranking/ai";
 import type { Notifier } from "../notify";
 import { rankHook, rankPending } from "../ranking/rank";
-import { deepBackfillStep } from "./backfill";
+import { deepBackfillStep, isRateLimit } from "./backfill";
+import { clearCooldown, cooldowns, startCooldown } from "./cooldown";
 import type { Embedder } from "../search/embed";
 import { indexPending } from "../search/indexer";
 import { syncAccount } from "./incremental";
@@ -62,15 +63,23 @@ export async function runTick(
   // Each account is synced, ranked and indexed on its own, a few at a time, so one slow inbox
   // cannot hold up the rest. The start point rotates every minute and new work stops near the
   // time limit, so when there are too many accounts for one run, a different one waits each time.
+  const cooling = await cooldowns(db, list);
   const order = rotate(list, Math.floor(now.getTime() / 60_000));
   const deadline = Date.now() + budget.ms;
   let skipped = 0;
+  let cooled = 0;
   let next = 0;
   const worker = async () => {
     while (next < order.length) {
       const account = order[next++];
       if (Date.now() > deadline) {
         skipped++;
+        continue;
+      }
+      // D82: Gmail rate-limited this account recently; leave it alone until the wait is over.
+      const until = cooling.get(account.id);
+      if (until && until.getTime() > now.getTime()) {
+        cooled++;
         continue;
       }
       try {
@@ -89,9 +98,14 @@ export async function runTick(
           imported += (await deepBackfillStep(db, account, gmail, { pageSize: 20 })).threadsSynced;
         }
         synced++;
+        if (until) await clearCooldown(db, account).catch(() => {});
       } catch (err) {
         if (err instanceof GoogleAuthExpiredError) needsReauth++;
-        else {
+        else if (isRateLimit(err)) {
+          cooled++;
+          const ms = await startCooldown(db, account, now).catch(() => 0);
+          console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000) }));
+        } else {
           failed++;
           console.error("poll sync failed", errorRef(err));
         }
@@ -106,7 +120,7 @@ export async function runTick(
   };
   await Promise.all(Array.from({ length: Math.min(budget.concurrency, order.length) }, worker));
   if (failed > 0 || skipped > 0) console.error("evok_alert tick", JSON.stringify({ failed, skipped, accounts: order.length }));
-  return { snoozes, watches, accounts: { synced, failed, needsReauth }, skipped, ranked, indexed, imported };
+  return { snoozes, watches, accounts: { synced, failed, needsReauth, cooled }, skipped, ranked, indexed, imported };
 }
 
 /** The list starting at position `by` (mod its length), wrapping round. */

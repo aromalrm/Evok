@@ -132,7 +132,7 @@ describe("cron endpoints", () => {
     await importedAccount();
     const res = await tick(cronReq("/api/cron/tick", `Bearer ${SECRET}`));
     expect(res.status).toBe(200);
-    expect((await res.json()).accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0 });
+    expect((await res.json()).accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0 });
     expect(await db.select().from(threads)).toHaveLength(1);
   });
 
