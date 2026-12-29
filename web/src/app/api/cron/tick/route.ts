@@ -13,7 +13,7 @@ export const maxDuration = 60;
 export const GET = handle(async (request: Request) => {
   requireCronSecret(request);
   const db = requireDb(JOB_POOL);
-  const result = await runTick(db, (a) => gmailForAccount(a), new Date(), rankerFromEnv(), {
+  const result = await runTick(db, (a) => gmailForAccount(a, fetch, undefined, "background"), new Date(), rankerFromEnv(), {
     notify: notifier(db, await pushSendFromEnv()),
     embedder: embedderFromEnv(),
   });

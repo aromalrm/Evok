@@ -22,7 +22,7 @@ function inbox(n: number) {
 }
 
 async function runToEnd(db: Db, accountId: string, google: ReturnType<typeof fakeGoogle>) {
-  const gmail = gmailForAccount({ id: accountId, refreshTokenEnc: (await db.select().from(accounts).where(eq(accounts.id, accountId)))[0].refreshTokenEnc }, google.fetch);
+  const gmail = gmailForAccount((await db.select().from(accounts).where(eq(accounts.id, accountId)))[0], google.fetch);
   let cursor: string | null = null;
   let pages = 0;
   for (;;) {
@@ -154,7 +154,7 @@ describe("first screen: newest cards from headers only (D57)", () => {
   beforeEach(async () => {
     db = await createTestDb();
   });
-  const gmailOf = (account: { id: string; refreshTokenEnc: string }, google: ReturnType<typeof fakeGoogle>) => gmailForAccount(account, google.fetch);
+  const gmailOf = (account: { id: string; refreshTokenEnc: string; userId: string }, google: ReturnType<typeof fakeGoogle>) => gmailForAccount(account, google.fetch);
   const bodyOf = async (id: string) => (await db.select().from(messages).where(eq(messages.gmailMessageId, id)))[0];
 
   it("stores the newest threads with Gmail's preview; the full import then fills in the bodies", async () => {

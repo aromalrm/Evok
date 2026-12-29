@@ -15,6 +15,12 @@ export type SyncResult = {
 };
 
 const MAX_PAGES = 10;
+/**
+ * D84: threads fetched per sync. After a long gap there can be thousands of changes; taking 100
+ * at a time (1,000 Gmail units, well inside the inbox's allowance) catches up over a few minutes
+ * instead of tripping Gmail's limit again. The rest follow on the next run.
+ */
+export const MAX_THREADS_PER_SYNC = 100;
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
   let i = 0;
@@ -70,10 +76,16 @@ export async function syncAccount(
   try {
     for (let page = 0; page < MAX_PAGES; page++) {
       const res = await gmail.listHistory(account.historyId, pageToken);
+      let full = false;
       for (const record of res.history ?? []) {
+        if (changed.size >= MAX_THREADS_PER_SYNC) {
+          full = true;
+          break;
+        }
         threadIdsIn(record).forEach((id) => changed.add(id));
         lastRecordId = record.id;
       }
+      if (full) break;
       newHistoryId = res.historyId;
       pageToken = res.nextPageToken;
       if (!pageToken) {

@@ -19,6 +19,6 @@ export const GET = handle(async (request: Request) => {
   if (!topic) return Response.json({ retention, skipped: "GMAIL_PUBSUB_TOPIC not set" }, { headers: { "Cache-Control": "no-store" } });
   // D83: an account Gmail is rate-limiting is renewed by the minute job once its wait is over.
   const resting = waiting(await cooldowns(db), new Date());
-  const result = await renewWatches(db, (a) => gmailForAccount(a), topic, new Date(Date.now() + 8 * 86_400_000), resting);
+  const result = await renewWatches(db, (a) => gmailForAccount(a, fetch, undefined, "background"), topic, new Date(Date.now() + 8 * 86_400_000), resting);
   return Response.json({ retention, ...result }, { headers: { "Cache-Control": "no-store" } });
 });

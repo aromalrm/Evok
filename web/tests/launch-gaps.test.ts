@@ -45,7 +45,7 @@ describe("tick: accounts run side by side within a time budget", () => {
       return google.fetch(input, init);
     }) as typeof fetch;
     const r = await runTick(db, (a: Account) => gmailForAccount(a, slow), new Date(), null, {}, { ms: 10_000, concurrency: 2 });
-    expect(r.accounts).toEqual({ synced: 4, failed: 0, needsReauth: 0, cooled: 0 });
+    expect(r.accounts).toEqual({ synced: 4, failed: 0, needsReauth: 0, cooled: 0, paced: 0 });
     expect(r.skipped).toBe(0);
     expect(most).toBe(2);
   });
@@ -58,7 +58,7 @@ describe("tick: accounts run side by side within a time budget", () => {
       (a: Account) => gmailForAccount(a, a.email === "bad@x.com" ? ((async () => new Response("boom", { status: 500 })) as typeof fetch) : google.fetch),
       new Date(),
     );
-    expect(r.accounts).toEqual({ synced: 1, failed: 1, needsReauth: 0, cooled: 0 });
+    expect(r.accounts).toEqual({ synced: 1, failed: 1, needsReauth: 0, cooled: 0, paced: 0 });
   });
 
   it("stops starting new accounts once the time budget is used, and logs an alert", async () => {

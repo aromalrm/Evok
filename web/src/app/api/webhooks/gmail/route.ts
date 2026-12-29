@@ -22,7 +22,7 @@ export const POST = handle(async (request: Request) => {
   // Pub/Sub time out and resend the event. If the background work fails, the poll catches up.
   await inBackground("push sync failed", async () => {
     const db = requireDb();
-    await handlePush(db, push.emailAddress, (a) => gmailForAccount(a), rankerFromEnv(), notifier(db, await pushSendFromEnv()));
+    await handlePush(db, push.emailAddress, (a) => gmailForAccount(a, fetch, undefined, "background"), rankerFromEnv(), notifier(db, await pushSendFromEnv()));
   });
   return new Response(null, { status: 204 });
 });

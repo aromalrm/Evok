@@ -1,4 +1,5 @@
 import "server-only";
+import { GmailBudgetError } from "../google/budget";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, threads } from "@/db/schema";
@@ -55,7 +56,7 @@ async function importThreads(db: Db, accountId: string, gmail: GmailClient, ids:
     } catch (err) {
       if (err instanceof GoogleAuthExpiredError) throw err;
       // Still rate-limited after retries: stop the page so it is retried, rather than skip mail.
-      if (isRateLimit(err)) throw err;
+      if (isRateLimit(err) || err instanceof GmailBudgetError) throw err;
       failed++;
       console.error("import thread failed", (err as Error)?.name);
       return 0;
