@@ -3,6 +3,8 @@ import { and, asc, count, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, users, type Account } from "@/db/schema";
 import { decrypt, encrypt } from "./crypto";
+import { getDb } from "@/db";
+import { gmailBudget } from "./google/budget";
 import { GmailClient } from "./google/gmail";
 import { refreshAccessToken, type GoogleIdentity } from "./google/oauth";
 import { HttpError } from "./http";
@@ -97,8 +99,19 @@ export function forgetAccessToken(accountId: string) {
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
-/** `retries`: fewer for screens someone is waiting on, so a busy Gmail answers in a second, not ten. */
-export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">, f: typeof fetch = fetch, retries?: number): GmailClient {
+/**
+ * `retries`: fewer for screens someone is waiting on, so a busy Gmail answers in a second, not ten.
+ * `kind` (D84): background jobs get a smaller share of this inbox's Gmail allowance than screens.
+ * The allowance is counted in the database, so it holds across every server; without a database
+ * (tests) nothing is counted.
+ */
+export function gmailForAccount(
+  account: Pick<Account, "id" | "refreshTokenEnc" | "userId">,
+  f: typeof fetch = fetch,
+  retries?: number,
+  kind: "screen" | "background" = "screen",
+): GmailClient {
+  const db = getDb();
   return new GmailClient(
     async (forceRefresh) => {
       const cached = tokenCache.get(account.id);
@@ -107,6 +120,6 @@ export function gmailForAccount(account: Pick<Account, "id" | "refreshTokenEnc">
       tokenCache.set(account.id, { token: accessToken, expiresAt });
       return accessToken;
     },
-    { fetch: f, retries },
+    { fetch: f, retries, budget: db ? gmailBudget(db, account.userId, account.id, kind) : undefined },
   );
 }

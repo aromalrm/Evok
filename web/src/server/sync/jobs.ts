@@ -2,6 +2,8 @@ import "server-only";
 import { eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, type Account } from "@/db/schema";
+import { GmailBudgetError } from "../google/budget";
+import { GoogleApiError } from "../google/fetch";
 import { GoogleAuthExpiredError } from "../google/oauth";
 import { errorRef } from "../http";
 import type { GmailClient } from "../google/gmail";
@@ -31,6 +33,9 @@ export const TICK_BUDGET: TickBudget = { ms: 40_000, concurrency: 60 };
 export async function handlePush(db: Db, emailAddress: string, gmailFor: GmailFor, ranker: Ranker | null = null, notify: Notifier | null = null) {
   const [row] = await db.select({ account: accounts }).from(accounts).where(eq(accounts.email, emailAddress)).limit(1);
   if (!row) return { synced: false as const };
+  // D84: Gmail is rate-limiting this inbox; the minute job picks the change up after the wait.
+  const until = (await cooldowns(db)).get(row.account.id);
+  if (until && until.getTime() > Date.now()) return { synced: false as const, cooling: true as const };
   const onThread = rankHook(db, row.account.id, row.account.email, ranker, notify);
   return { synced: true as const, result: await syncAccount(db, row.account, gmailFor(row.account), { onThread }) };
 }
@@ -70,6 +75,7 @@ export async function runTick(
   const deadline = Date.now() + budget.ms;
   let skipped = 0;
   let cooled = 0;
+  let paced = 0;
   let next = 0;
   const worker = async () => {
     while (next < order.length) {
@@ -92,7 +98,7 @@ export async function runTick(
         try {
           ranked += await rankPending(db, account, account.email, gmail, ranker, 20, extra.notify ?? null);
         } catch (err) {
-          if (err instanceof GoogleAuthExpiredError) throw err;
+          if (err instanceof GoogleAuthExpiredError || err instanceof GmailBudgetError || isRateLimit(err)) throw err;
           console.error("ranking paused", errorRef(err));
         }
         // Background import of days 8-30, one page a minute, after the quick 7-day import (D56).
@@ -103,9 +109,12 @@ export async function runTick(
         if (until) await clearCooldown(db, account).catch(() => {});
       } catch (err) {
         if (err instanceof GoogleAuthExpiredError) needsReauth++;
+        // D84: Evok's own allowance for this inbox is used for this minute; carry on next minute.
+        else if (err instanceof GmailBudgetError) paced++;
         else if (isRateLimit(err)) {
           cooled++;
-          const ms = await startCooldown(db, account, now).catch(() => 0);
+          const retryAt = err instanceof GoogleApiError ? err.retryAt : null;
+          const ms = await startCooldown(db, account, now, retryAt).catch(() => 0);
           console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000) }));
         } else {
           failed++;
@@ -122,7 +131,7 @@ export async function runTick(
   };
   await Promise.all(Array.from({ length: Math.min(budget.concurrency, order.length) }, worker));
   if (failed > 0 || skipped > 0) console.error("evok_alert tick", JSON.stringify({ failed, skipped, accounts: order.length }));
-  return { snoozes, watches, accounts: { synced, failed, needsReauth, cooled }, skipped, ranked, indexed, imported };
+  return { snoozes, watches, accounts: { synced, failed, needsReauth, cooled, paced }, skipped, ranked, indexed, imported };
 }
 
 /** The list starting at position `by` (mod its length), wrapping round. */
