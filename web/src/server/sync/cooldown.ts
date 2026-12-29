@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import type { Db } from "@/db";
 import { rateLimits, type Account } from "@/db/schema";
 
@@ -21,14 +21,15 @@ export function cooldownMs(strikes: number): number {
   return Math.min(FIRST_MS * 2 ** Math.max(0, strikes - 1), MAX_MS);
 }
 
-/** Cool-down rows of the given accounts: account id → when it may be tried again. */
-export async function cooldowns(db: Db, list: Account[]): Promise<Map<string, Date>> {
-  if (list.length === 0) return new Map();
-  const rows = await db
-    .select({ bucket: rateLimits.bucket, until: rateLimits.windowStart })
-    .from(rateLimits)
-    .where(and(like(rateLimits.bucket, `${PREFIX}%`), inArray(rateLimits.userId, [...new Set(list.map((a) => a.userId))])));
+/** Every cool-down row: account id → when it may be tried again (a row per refused account). */
+export async function cooldowns(db: Db): Promise<Map<string, Date>> {
+  const rows = await db.select({ bucket: rateLimits.bucket, until: rateLimits.windowStart }).from(rateLimits).where(like(rateLimits.bucket, `${PREFIX}%`));
   return new Map(rows.map((r) => [r.bucket.slice(PREFIX.length), new Date(r.until)]));
+}
+
+/** Ids of accounts still waiting at `now`. */
+export function waiting(rows: Map<string, Date>, now: Date): string[] {
+  return [...rows].filter(([, until]) => until.getTime() > now.getTime()).map(([id]) => id);
 }
 
 /** Records one more refusal in a row and returns how long the account now waits. */

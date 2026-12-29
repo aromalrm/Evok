@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, notInArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, threads, type Account } from "@/db/schema";
 import { applyAction } from "../actions";
@@ -14,12 +14,16 @@ export async function restoreDueSnoozes(
   gmailFor: (a: Account) => GmailClient,
   now = new Date(),
   limit = 50,
+  /** D83: accounts Gmail is rate-limiting; their snoozes wait for the next run after the cool-down. */
+  skipAccounts: string[] = [],
 ): Promise<{ restored: number; failed: number }> {
   const due = await db
     .select({ threadId: threads.id, snoozeUntil: threads.snoozeUntil, userId: accounts.userId })
     .from(threads)
     .innerJoin(accounts, eq(accounts.id, threads.accountId))
-    .where(and(eq(threads.state, "later"), lte(threads.snoozeUntil, now)))
+    .where(
+      and(eq(threads.state, "later"), lte(threads.snoozeUntil, now), skipAccounts.length ? notInArray(threads.accountId, skipAccounts) : undefined),
+    )
     .orderBy(asc(threads.snoozeUntil))
     .limit(limit);
 

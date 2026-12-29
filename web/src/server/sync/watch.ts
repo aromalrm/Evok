@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, isNull, lt, or } from "drizzle-orm";
+import { and, eq, isNull, lt, notInArray, or } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, type Account } from "@/db/schema";
 import type { GmailClient } from "../google/gmail";
@@ -24,11 +24,15 @@ export async function renewWatches(
   gmailFor: (a: Account) => GmailClient,
   topic: string,
   before: Date,
+  /** D83: accounts Gmail is rate-limiting; their watch is renewed after the cool-down. */
+  skipAccounts: string[] = [],
 ): Promise<{ renewed: number; failed: number }> {
   const due = await db
     .select()
     .from(accounts)
-    .where(or(isNull(accounts.watchExpiresAt), lt(accounts.watchExpiresAt, before)));
+    .where(
+      and(or(isNull(accounts.watchExpiresAt), lt(accounts.watchExpiresAt, before)), skipAccounts.length ? notInArray(accounts.id, skipAccounts) : undefined),
+    );
   let renewed = 0;
   let failed = 0;
   for (const account of due) {

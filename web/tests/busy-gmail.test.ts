@@ -102,3 +102,36 @@ describe("Gmail cool-down (D82)", () => {
     warn.mockRestore();
   });
 });
+
+describe("snoozes and watches wait during a cool-down (D83)", () => {
+  it("skips a cooling account's snooze restore and watch renewal, then does both once the wait is over", async () => {
+    const { startCooldown } = await import("@/server/sync/cooldown");
+    const { threads } = await import("@/db/schema");
+    const { account } = await createUser(db, "me@example.com");
+    await db.update(accounts).set({ historyId: "100", backfillCompletedAt: new Date(), deepBackfillCompletedAt: new Date() }).where(eq(accounts.id, account.id));
+    const google = fakeGoogle([{ id: "s1", messages: [fakeMessage({ id: "s1m", threadId: "s1" })] }]);
+    await backfillPage(db, account.id, new GmailClient(async () => "token", { fetch: google.fetch }), null);
+    const t0 = new Date("2026-12-29T10:00:00Z");
+    await db.update(threads).set({ state: "later", snoozeUntil: new Date(t0.getTime() - 60_000) });
+    await startCooldown(db, account, t0); // waits 2 minutes
+
+    const prev = process.env.GMAIL_PUBSUB_TOPIC;
+    process.env.GMAIL_PUBSUB_TOPIC = "projects/p/topics/t";
+    try {
+      google.requests.length = 0;
+      const tick = (at: Date) =>
+        runTick(db, (a: Account) => gmailForAccount(a, google.fetch), at, null, {}, { ms: 10_000, concurrency: 1 });
+      let r = await tick(new Date(t0.getTime() + 60_000));
+      expect(r.snoozes).toEqual({ restored: 0, failed: 0 });
+      expect(r.watches).toEqual({ renewed: 0, failed: 0 });
+      expect(google.requests.filter((q) => q.url.includes("gmail.googleapis.com"))).toHaveLength(0);
+
+      r = await tick(new Date(t0.getTime() + 3 * 60_000));
+      expect(r.snoozes).toEqual({ restored: 1, failed: 0 });
+      expect(r.watches?.renewed).toBe(1);
+    } finally {
+      if (prev === undefined) delete process.env.GMAIL_PUBSUB_TOPIC;
+      else process.env.GMAIL_PUBSUB_TOPIC = prev;
+    }
+  });
+});

@@ -167,6 +167,11 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Rows go in `rate_limits` under the account owner's user id, so they are removed with the user (cascade). The bucket holds only the account's id, built in code; the `like` pattern has no user input.
 - A wrong row can at most delay one account's background sync by 30 minutes; it never blocks the user's own actions.
 
+## Review, snoozes and watches during a cool-down (D83), 29 December 2026
+
+- Only removes calls to Google. Account ids for the skip list come from our own `rate_limits` rows and are passed as query parameters (Drizzle `notInArray`), never as text in the SQL.
+- Worst case: a snoozed email comes back up to 30 minutes late for a rate-limited account.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
