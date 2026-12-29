@@ -46,7 +46,7 @@ export const POST = handle(async (request: Request) => {
   const onThread: typeof rank = async (t) => {
     if (Date.now() - started < RANK_WINDOW_MS) await rank(t);
   };
-  const r = await backfillPage(db, account.id, gmailForAccount(account), cursor, { onThread });
+  const r = await backfillPage(db, account.id, gmailForAccount(account, fetch, undefined, "background"), cursor, { onThread });
   const result = { nextCursor: r.nextCursor, threadsSynced: r.threadsSynced, done: r.done };
   const pendingAccounts = all.filter((a) => a.id !== account.id && !a.backfillCompletedAt).length;
   return Response.json({ ...result, accountId: account.id, pendingAccounts }, { headers: { "Cache-Control": "no-store" } });

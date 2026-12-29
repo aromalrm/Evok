@@ -32,7 +32,7 @@ describe("a refused AI key", () => {
     const refused: Ranker = { model: "m", promptVersion: "v", rank: vi.fn(async () => Promise.reject(new Error("openai request failed: 401"))) };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const r = await runTick(db, (a: Account) => gmailForAccount(a, google.fetch), new Date(), refused, {}, { ms: 10_000, concurrency: 1 });
-    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0 });
+    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0, paced: 0 });
     expect(refused.rank).toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith("ranking paused", "Error");
     expect(log).not.toHaveBeenCalledWith("poll sync failed", expect.anything());
@@ -96,7 +96,7 @@ describe("Gmail cool-down (D82)", () => {
 
     // After that wait a good sync clears it, so the next refusal starts at 2 minutes again.
     r = await tick(new Date(t0.getTime() + 8 * 60_000), google.fetch);
-    expect(r.accounts).toMatchObject({ synced: 1, cooled: 0 });
+    expect(r.accounts).toMatchObject({ synced: 1, cooled: 0, paced: 0 });
     await tick(new Date(t0.getTime() + 9 * 60_000), busy);
     expect(warn).toHaveBeenLastCalledWith("gmail cooldown", JSON.stringify({ minutes: 2 }));
     warn.mockRestore();

@@ -172,6 +172,16 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Only removes calls to Google. Account ids for the skip list come from our own `rate_limits` rows and are passed as query parameters (Drizzle `notInArray`), never as text in the SQL.
 - Worst case: a snoozed email comes back up to 30 minutes late for a rate-limited account.
 
+## Review, Gmail allowance per inbox (D84), 29 December 2026
+
+- Only limits and delays calls to Google; it never sends, deletes or changes mail.
+- The allowance row's bucket is built in code from the account id; the user id comes from the account row, not the request. Counts are added in one atomic upsert, so servers running at once cannot both slip past the limit by more than one call each.
+- From Gmail's error message only an ISO timestamp is read, by a fixed pattern, and only if it falls within the next day. The message is never logged or stored.
+- New log lines: `gmail budget check failed <error class>` and the existing `gmail cooldown {"minutes":n}`. No mail data, addresses or tokens.
+- `gmailLimited` in `/api/me` covers only the signed-in user's own accounts; the notice shows only their own addresses.
+- Failing open when the database is unreachable is deliberate: the allowance is a safety margin, and Gmail's own limit still applies.
+- Accepted: the allowance adds one small database write per Gmail call.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

@@ -4,6 +4,7 @@ import { listAccounts } from "@/server/accounts";
 import { avatarUrl, storageConfig } from "@/server/avatar";
 import { handle, HttpError, requireDb, requireSession } from "@/server/http";
 import { vapidPublicKey } from "@/server/notify";
+import { longLimited } from "@/server/sync/cooldown";
 
 export const GET = handle(async (request: Request) => {
   const session = await requireSession(request);
@@ -14,6 +15,7 @@ export const GET = handle(async (request: Request) => {
   if (all.length === 0) throw new HttpError(404, "account_not_found");
   // Ready once every connected account has its quick 7-day import (days 8-30 follow in the tick, D56).
   const pending = all.some((a) => !a.backfillCompletedAt);
+  const limited = await longLimited(db, all);
   const latest = all.reduce((t, a) => Math.max(t, a.backfillCompletedAt?.getTime() ?? 0), 0);
   return Response.json(
     {
@@ -21,7 +23,8 @@ export const GET = handle(async (request: Request) => {
       // False when the server has no storage key: the app then hides photo upload (D60).
       photoUpload: storageConfig() !== null,
       account: { backfillCompletedAt: pending ? null : new Date(latest).toISOString() },
-      accounts: all.map((a) => ({ id: a.id, email: a.email, backfillCompletedAt: a.backfillCompletedAt?.toISOString() ?? null })),
+      // gmailLimited (D84): Gmail has refused this inbox for half an hour or more; the app says so.
+      accounts: all.map((a) => ({ id: a.id, email: a.email, backfillCompletedAt: a.backfillCompletedAt?.toISOString() ?? null, gmailLimited: limited.has(a.id) })),
       // Null when the server has no VAPID keys: the app then hides the notifications switch.
       push: { publicKey: vapidPublicKey() },
     },

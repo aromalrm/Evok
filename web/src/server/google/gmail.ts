@@ -1,4 +1,5 @@
 import "server-only";
+import { GMAIL_COST, type GmailBudget } from "./budget";
 import { fetchWithBackoff, toGoogleError, type Sleep } from "./fetch";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -45,10 +46,12 @@ export class GmailClient {
   constructor(
     private token: TokenProvider,
     /** `retries`: how many times a busy answer from Gmail is retried (default 4, about 8 s). */
-    private opts: { fetch?: typeof fetch; sleep?: Sleep; retries?: number } = {},
+    /** `budget` (D84): counts each call's quota units first, and refuses once this inbox's minute is used. */
+    private opts: { fetch?: typeof fetch; sleep?: Sleep; retries?: number; budget?: GmailBudget } = {},
   ) {}
 
   private async request<T>(
+    units: number,
     method: "GET" | "POST",
     path: string,
     params: Record<string, string | string[] | undefined> = {},
@@ -60,6 +63,7 @@ export class GmailClient {
       for (const one of Array.isArray(v) ? v : v === undefined ? [] : [v]) qs.append(k, one);
     }
     const url = `${BASE}${path}${qs.size ? `?${qs}` : ""}`;
+    await this.opts.budget?.(units);
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token(attempt > 0);
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
@@ -77,16 +81,16 @@ export class GmailClient {
     throw new Error("unreachable");
   }
 
-  private get<T>(path: string, params: Record<string, string | undefined> = {}): Promise<T> {
-    return this.request<T>("GET", path, params);
+  private get<T>(units: number, path: string, params: Record<string, string | undefined> = {}): Promise<T> {
+    return this.request<T>(units, "GET", path, params);
   }
 
   getProfile() {
-    return this.get<{ emailAddress: string; historyId: string }>("/profile");
+    return this.get<{ emailAddress: string; historyId: string }>(GMAIL_COST.getProfile, "/profile");
   }
 
   listThreads(params: { q?: string; pageToken?: string; maxResults?: number; labelId?: string; includeSpamTrash?: boolean }) {
-    return this.get<{ threads?: { id: string }[]; nextPageToken?: string }>("/threads", {
+    return this.get<{ threads?: { id: string }[]; nextPageToken?: string }>(GMAIL_COST.listThreads, "/threads", {
       q: params.q,
       pageToken: params.pageToken,
       maxResults: params.maxResults?.toString(),
@@ -96,17 +100,17 @@ export class GmailClient {
   }
 
   getThread(id: string) {
-    return this.get<GmailThread>(`/threads/${encodeURIComponent(id)}`, { format: "full" });
+    return this.get<GmailThread>(GMAIL_COST.getThread, `/threads/${encodeURIComponent(id)}`, { format: "full" });
   }
 
   /** One message, every part (D70: to find an attachment). */
   getFullMessage(id: string) {
-    return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}`, { format: "full" });
+    return this.get<GmailMessage>(GMAIL_COST.getMessage, `/messages/${encodeURIComponent(id)}`, { format: "full" });
   }
 
   /** An attachment's bytes, base64url in `data` (D70). */
   getAttachment(messageId: string, attachmentId: string) {
-    return this.get<{ size?: number; data?: string }>(`/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`);
+    return this.get<{ size?: number; data?: string }>(GMAIL_COST.getAttachment, `/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`);
   }
 
   /**
@@ -114,7 +118,7 @@ export class GmailClient {
    * first screen of cards can be shown within seconds of sign-in.
    */
   getThreadHeaders(id: string) {
-    return this.request<GmailThread>("GET", `/threads/${encodeURIComponent(id)}`, {
+    return this.request<GmailThread>(GMAIL_COST.getThread, "GET", `/threads/${encodeURIComponent(id)}`, {
       format: "metadata",
       metadataHeaders: ["From", "To", "Cc", "Subject", "List-Unsubscribe", "List-Id", "Precedence", "Auto-Submitted"],
     });
@@ -122,22 +126,22 @@ export class GmailClient {
 
   /** Changes since `startHistoryId`. Throws GoogleApiError 404 when that id is too old. */
   listHistory(startHistoryId: string, pageToken?: string) {
-    return this.get<GmailHistoryPage>("/history", { startHistoryId, pageToken, maxResults: "500" });
+    return this.get<GmailHistoryPage>(GMAIL_COST.listHistory, "/history", { startHistoryId, pageToken, maxResults: "500" });
   }
 
   /** Starts (or renews) push notifications to a Pub/Sub topic. */
   watch(topicName: string) {
-    return this.request<{ historyId: string; expiration: string }>("POST", "/watch", {}, { topicName });
+    return this.request<{ historyId: string; expiration: string }>(GMAIL_COST.watch, "POST", "/watch", {}, { topicName });
   }
 
   /** Stops push notifications (account deletion). */
   stopWatch() {
-    return this.request<Record<string, never>>("POST", "/stop", {}, {}, 0);
+    return this.request<Record<string, never>>(GMAIL_COST.stop, "POST", "/stop", {}, {}, 0);
   }
 
   /** Only the headers a reply needs. */
   getMessageHeaders(id: string) {
-    return this.request<GmailMessage>("GET", `/messages/${encodeURIComponent(id)}`, {
+    return this.request<GmailMessage>(GMAIL_COST.getMessage, "GET", `/messages/${encodeURIComponent(id)}`, {
       format: "metadata",
       metadataHeaders: ["Message-ID", "References", "Reply-To", "From", "To", "Cc", "Subject"],
     });
@@ -145,7 +149,7 @@ export class GmailClient {
 
   /** The unsubscribe headers of one message (M9: read when the user taps Unsubscribe). */
   getUnsubscribeHeaders(id: string) {
-    return this.request<GmailMessage>("GET", `/messages/${encodeURIComponent(id)}`, {
+    return this.request<GmailMessage>(GMAIL_COST.getMessage, "GET", `/messages/${encodeURIComponent(id)}`, {
       format: "metadata",
       metadataHeaders: ["List-Unsubscribe", "List-Unsubscribe-Post", "From"],
     });
@@ -157,6 +161,7 @@ export class GmailClient {
    */
   sendMessage(raw: string, threadId?: string) {
     return this.request<{ id: string; threadId: string; labelIds?: string[] }>(
+      GMAIL_COST.send,
       "POST",
       "/messages/send",
       {},
@@ -166,15 +171,15 @@ export class GmailClient {
   }
 
   modifyThread(id: string, change: { addLabelIds?: string[]; removeLabelIds?: string[] }) {
-    return this.request<GmailThread>("POST", `/threads/${encodeURIComponent(id)}/modify`, {}, change);
+    return this.request<GmailThread>(GMAIL_COST.modifyThread, "POST", `/threads/${encodeURIComponent(id)}/modify`, {}, change);
   }
 
   async listLabels(): Promise<GmailLabel[]> {
-    return (await this.get<{ labels?: GmailLabel[] }>("/labels")).labels ?? [];
+    return (await this.get<{ labels?: GmailLabel[] }>(GMAIL_COST.listLabels, "/labels")).labels ?? [];
   }
 
   createLabel(name: string) {
-    return this.request<GmailLabel>("POST", "/labels", {}, {
+    return this.request<GmailLabel>(GMAIL_COST.createLabel, "POST", "/labels", {}, {
       name,
       labelListVisibility: "labelShow",
       messageListVisibility: "show",

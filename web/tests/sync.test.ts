@@ -16,7 +16,7 @@ import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 
 let db: Db;
 let google: ReturnType<typeof fakeGoogle>;
-const gmailFor = (a: Pick<Account, "id" | "refreshTokenEnc">) => gmailForAccount(a, google.fetch);
+const gmailFor = (a: Pick<Account, "id" | "refreshTokenEnc" | "userId">) => gmailForAccount(a, google.fetch);
 const added = (id: string, threadId: string) => ({ message: { id, threadId } });
 
 async function account(email = "me@example.com", historyId: string | null = "100") {
@@ -169,7 +169,7 @@ describe("snooze job", () => {
     // A second snoozed thread whose Gmail call will fail.
     const [bad] = await db.insert(threads).values({ accountId: a.id, gmailThreadId: "bad", lastMessageAt: t0, state: "later", snoozeUntil: new Date("2026-12-13T10:15:00Z") }).returning();
     google.state.modifyStatus = 200;
-    const failingFor = (acc: Pick<Account, "id" | "refreshTokenEnc">) => {
+    const failingFor = (acc: Pick<Account, "id" | "refreshTokenEnc" | "userId">) => {
       const client = gmailFor(acc);
       const original = client.modifyThread.bind(client);
       client.modifyThread = async (id, change) => {
@@ -212,7 +212,7 @@ describe("tick", () => {
     google = fakeGoogle(mail, { history: [{ historyId: "150", history: [{ id: "120", messagesAdded: [added("n1", "new1")] }] }] });
     await account("a@example.com");
     const r = await runTick(db, gmailFor, new Date("2026-12-13T10:00:00Z"));
-    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0 });
+    expect(r.accounts).toEqual({ synced: 1, failed: 0, needsReauth: 0, cooled: 0, paced: 0 });
     expect(r.watches).toBeNull(); // no topic configured
     expect(await db.select().from(threads)).toHaveLength(1);
   });
@@ -222,7 +222,7 @@ describe("tick", () => {
     await account("a@example.com");
     const expired = (async () => Response.json({ error: "invalid_grant" }, { status: 400 })) as typeof fetch;
     const r = await runTick(db, (a) => gmailForAccount(a, expired), new Date());
-    expect(r.accounts).toEqual({ synced: 0, failed: 0, needsReauth: 1, cooled: 0 });
+    expect(r.accounts).toEqual({ synced: 0, failed: 0, needsReauth: 1, cooled: 0, paced: 0 });
   });
 
   it("loads days 8-30 in the background, one page per tick, after the quick import", async () => {

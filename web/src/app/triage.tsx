@@ -40,7 +40,7 @@ export type Me = {
   push?: { publicKey: string | null };
 };
 
-export type AccountInfo = { id: string; email: string; backfillCompletedAt: string | null };
+export type AccountInfo = { id: string; email: string; backfillCompletedAt: string | null; gmailLimited?: boolean };
 
 /** True when more than one Gmail account is connected: cards then say which inbox they're from. */
 const MultiAccount = createContext(false);
@@ -533,6 +533,7 @@ export function Triage({
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
     <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 sm:flex-row sm:overflow-y-clip dark:bg-black">
       <Glow />
+      <GmailLimitNotice accounts={me.accounts ?? []} />
       {/* PC (D67): a sidebar for getting around, and the big card in the middle */}
       <Sidebar
         tab={tab}
@@ -1772,3 +1773,29 @@ function TabBar({
   );
 }
 
+
+/**
+ * D84: shown when Gmail has been refusing an inbox for half an hour or more, so old-looking mail
+ * has a reason. Evok catches up by itself once Gmail allows it; the notice can be closed.
+ */
+function GmailLimitNotice({ accounts }: { accounts: AccountInfo[] }) {
+  const [closed, setClosed] = useState(false);
+  const limited = accounts.filter((a) => a.gmailLimited).map((a) => a.email);
+  if (closed || limited.length === 0) return null;
+  return (
+    <div
+      role="status"
+      className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-40 flex w-[min(92vw,30rem)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/95 px-4 py-3 text-[13px] leading-snug text-amber-900 shadow-lg backdrop-blur-md sm:top-5 dark:border-amber-400/25 dark:bg-zinc-900/95 dark:text-amber-200"
+    >
+      <span aria-hidden className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+      <p className="min-w-0 flex-1">
+        Gmail is limiting <span className="font-semibold">{limited.join(", ")}</span> for now. New mail will catch up on its own.
+      </p>
+      <button onClick={() => setClosed(true)} aria-label="Close" className="-mr-1 shrink-0 rounded-full p-1 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-white/10">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
+  );
+}
