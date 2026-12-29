@@ -182,6 +182,11 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Failing open when the database is unreachable is deliberate: the allowance is a safety margin, and Gmail's own limit still applies.
 - Accepted: the allowance adds one small database write per Gmail call.
 
+## Review, phone menu (D85), 29 December 2026
+
+- Layout only. It uses data the app already had (counts, the signed-in user's own accounts and the AI category of each card); no new endpoint or request.
+- The + link goes to the existing add-account sign-in (`/api/auth/google/start?mode=add`), which still checks the session and the account limit.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
