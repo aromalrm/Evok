@@ -150,6 +150,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Layout and wording only; no server or data change. The alien that opens New email starts the microphone only after your tap, the browser still asks for microphone permission, the audio is still discarded after transcription, and nothing is sent until you tap Send. The Gmail label name is unchanged, so no labels are renamed or created for existing users.
 
+## Review, movable alien (D80), 29 December 2026
+
+- Front end only. The only thing stored is the button's spot on screen (two numbers in the browser's local storage, checked and kept between 0 and 1 when read back). No server or data change.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

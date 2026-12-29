@@ -332,7 +332,7 @@ export function FullEmail({
           {floating && <div aria-hidden className="h-16" />}
         </div>
       </div>
-      {floating && <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 z-40 sm:right-8">{floating}</div>}
+      {floating}
     </div>
   );
 }
