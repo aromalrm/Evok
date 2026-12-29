@@ -94,6 +94,8 @@ export function Triage({
   const [folder, setFolder] = useState<FolderId>("all");
   const [folderMenu, setFolderMenu] = useState(false);
   const [composing, setComposing] = useState(false);
+  // D79: a new email opened from the floating alien starts listening.
+  const [composeListen, setComposeListen] = useState(false);
   /** M9: at the low-priority pile the stack becomes one list; this shows the cards instead. */
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -318,7 +320,7 @@ export function Triage({
       localLater.set(item.id, snoozed);
       setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
       setOpenThread(null);
-      showToast({ text: `Moved to Later · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      showToast({ text: `Moved to To-do · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
       return true;
     },
     [queue, showToast, localLater],
@@ -524,9 +526,12 @@ export function Triage({
   );
 
 
+  // D79: phones show the top card edge to edge, under the floating bar and the tab bar.
+  const fullCard = tab === "inbox" && !!items && items.length > 0;
+
   return (
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
-    <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 sm:flex-row dark:bg-black">
+    <div className="landing relative isolate flex w-full flex-1 flex-col overflow-x-clip bg-zinc-50 sm:flex-row sm:overflow-y-clip dark:bg-black">
       <Glow />
       {/* PC (D67): a sidebar for getting around, and the big card in the middle */}
       <Sidebar
@@ -542,7 +547,14 @@ export function Triage({
         account={accountMenu("up")}
       />
       <div className="relative flex min-w-0 flex-1 flex-col">
-      <header className="pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:bg-black/90">
+      {/* D79: on phones the card fills the screen, so the bar floats over its top with no background. */}
+      <header
+        className={
+          fullCard
+            ? "pt-safe pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/35 to-transparent px-4 sm:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+            : "pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:bg-black/90"
+        }
+      >
         <div className="mx-auto flex h-14 w-full items-center justify-between gap-4">
           <Wordmark className="text-[1.45rem]" />
           <div className="flex items-center gap-2 text-sm text-zinc-500">
@@ -560,7 +572,7 @@ export function Triage({
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1 sm:px-8 sm:pb-10 sm:pt-8 lg:px-10">
+      <div className={`mx-auto flex w-full max-w-3xl flex-1 flex-col sm:px-8 sm:pb-10 sm:pt-8 lg:px-10 ${fullCard ? "" : "px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1"}`}>
         <main className="flex min-w-0 flex-1 flex-col">
           {tab === "inbox" ? (
             items === null ? (
@@ -584,7 +596,7 @@ export function Triage({
                     </button>
                   )}
                 </div>
-                <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onReply={setReplyTo} onUnsubscribed={unsubscribed} onError={onError} />
+                <CardStack items={items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} />
               </>
             )
           ) : tab === "later" ? (
@@ -598,6 +610,21 @@ export function Triage({
       </div>
       </div>
 
+      {/* D79: the alien floats on every screen. On the inbox it replies to the top card (and stays
+          put while you read it); elsewhere it starts a new email by voice. */}
+      {!openThread && !replyTo && !composing && (
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+6.6rem)] right-4 z-30 sm:bottom-8 sm:right-8">
+          <AlienButton
+            size="lg"
+            label={fullCard ? "Reply" : "New email by voice"}
+            onClick={() => {
+              if (fullCard && items) return setReplyTo(items[0]);
+              setComposeListen(true);
+              setComposing(true);
+            }}
+          />
+        </div>
+      )}
       <TabBar
         tab={tab}
         onTab={(t) => {
@@ -624,9 +651,14 @@ export function Triage({
       {composing && (
         <NewEmail
           accounts={me.accounts ?? []}
-          onClose={() => setComposing(false)}
+          listen={composeListen}
+          onClose={() => {
+            setComposing(false);
+            setComposeListen(false);
+          }}
           onSent={(to) => {
             setComposing(false);
+            setComposeListen(false);
             setToastMessage(to ? `Sent to ${to}` : "Sent");
           }}
         />
@@ -780,6 +812,14 @@ const TOAST_SPOT = "fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] 
 /** An open email has no tab bar and its Back button sits at the top, so there it stays at the bottom. */
 const TOAST_OVER_EMAIL = "fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] z-50 flex justify-center px-4 sm:bottom-24";
 
+/** The fan's lean goes in a CSS variable that only PC uses (D79): phones stack the cards flat. */
+function fanVars({ transform, ...rest }: React.CSSProperties): React.CSSProperties {
+  return transform ? ({ ...rest, "--fan": transform } as React.CSSProperties) : rest;
+}
+
+/** Phones (D79): the whole screen; the bar and the tab bar float over the card. PC: as before. */
+const DECK_HEIGHT = "h-[100dvh] min-h-[26rem] sm:h-[min(48rem,calc(100dvh-11rem))] sm:min-h-[34rem]";
+
 /** Phones: the whole screen between the Evok bar and the tab bar (D62). */
 const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-9.5rem)] min-h-[26rem] sm:h-[min(48rem,calc(100dvh-11rem))] sm:min-h-[34rem]";
 
@@ -851,7 +891,6 @@ function CardStack({
   onDone,
   onLater,
   onOpen,
-  onReply,
   onUnsubscribed,
   onError,
 }: {
@@ -861,7 +900,6 @@ function CardStack({
   onDone: (i: FeedItem) => boolean | void;
   onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
-  onReply: (i: FeedItem) => void;
   onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
@@ -878,16 +916,17 @@ function CardStack({
   const [firstId] = useState(() => items[0]?.id);
   return (
     <div className="flex flex-1 flex-col items-center">
-      {/* D77: a fanned deck. Narrower than the screen so the cards behind show on both sides. */}
-      <div data-deck className={`relative w-[84%] sm:w-[86%] sm:max-w-[36rem] ${CARD_HEIGHT}`}>
+      {/* D77: a fanned deck on PC, narrower than the area so the cards behind show on both sides.
+          D79: on phones one card fills the screen and the next one waits straight under it. */}
+      <div data-deck className={`relative w-full sm:w-[86%] sm:max-w-[36rem] ${DECK_HEIGHT}`}>
         {visible
           .map((item, depth) => ({ item, depth }))
           .reverse()
           .map(({ item, depth }) => (
             // Each card keeps its wrapper as it moves up the deck, so it glides to its new place.
-            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0" style={fanStyle(depth)}>
+            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(fanStyle(depth))}>
               {depth <= 1 ? (
-                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} onReply={onReply} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
+                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
               ) : (
                 <PeekCard item={item} />
               )}
@@ -1011,7 +1050,6 @@ function SwipeCard({
   onDone,
   onLater,
   onOpen,
-  onReply,
   unsub,
   onUnsubscribe,
   onUnsubscribed,
@@ -1032,7 +1070,6 @@ function SwipeCard({
   onDone: (i: FeedItem) => boolean | void;
   onLater: (i: FeedItem) => boolean | void;
   onOpen: (i: FeedItem) => void;
-  onReply: (i: FeedItem) => void;
   unsub: UnsubState | undefined;
   onUnsubscribe: (i: FeedItem) => void;
   onUnsubscribed: (i: FeedItem) => void;
@@ -1181,7 +1218,7 @@ function SwipeCard({
       aria-hidden={behind || undefined}
       inert={behind || undefined}
       tabIndex={0}
-      aria-label={`${name}: ${item.subject ?? "no subject"}. Scroll down to read the full email. Swipe right for done, left for later.`}
+      aria-label={`${name}: ${item.subject ?? "no subject"}. Scroll down to read the full email. Swipe right for done, left for to-do.`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -1192,7 +1229,7 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden rounded-[1.75rem] bg-white text-white shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] outline-none ring-1 ring-black/5 focus-visible:ring-4 focus-visible:ring-cherry/50 dark:bg-zinc-950 dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] dark:ring-white/10`}
+      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden bg-white text-white outline-none focus-visible:ring-4 sm:rounded-[1.75rem] sm:shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] sm:ring-1 sm:ring-black/5 focus-visible:ring-cherry/50 dark:bg-zinc-950 sm:dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] sm:dark:ring-white/10`}
       // Behind: its place in the fan is on the wrapper (fanStyle); it brightens as the top card goes.
       style={behind ? undefined : turn.card}
     >
@@ -1213,7 +1250,7 @@ function SwipeCard({
           </div>
 
           {/* One bar per message in the thread, newest lit */}
-          <div aria-hidden className="relative flex gap-1 px-3 pt-3">
+          <div aria-hidden className="relative flex gap-1 px-3 pt-[calc(env(safe-area-inset-top)+4rem)] sm:pt-3">
             {Array.from({ length: segments }, (_, i) => (
               <span key={i} className={`h-1 flex-1 rounded-full ${i === segments - 1 ? (light ? "bg-zinc-900" : "bg-white") : light ? "bg-zinc-900/25" : "bg-white/35"}`} />
             ))}
@@ -1240,7 +1277,7 @@ function SwipeCard({
           </button>
 
           {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-6 pt-24">
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-24 sm:pb-6">
             <RankBadges item={item} onDark />
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
@@ -1248,8 +1285,6 @@ function SwipeCard({
                 <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
               </div>
               <span className="mb-1 flex shrink-0 items-center gap-2">
-              {/* D78: reply right from the card: the alien opens a bubble to type or talk */}
-              <AlienButton onClick={() => onReply(item)} />
               <button
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
@@ -1266,7 +1301,7 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className="mt-2 line-clamp-3 text-[15px] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
+            <p className="mt-2 line-clamp-3 pr-16 text-[15px] leading-snug text-white/75 sm:pr-20">{item.rank?.summary || item.preview || "No preview available."}</p>
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={readEmail}
@@ -1281,7 +1316,7 @@ function SwipeCard({
         </div>
 
         {/* The exact email, as sent */}
-        <div ref={emailTop} className={`relative bg-white pb-6 text-ink dark:bg-zinc-950 dark:text-zinc-100 ${dragging ? "select-none" : "select-text"}`}>
+        <div ref={emailTop} className={`relative bg-white pb-[calc(env(safe-area-inset-bottom)+8rem)] text-ink sm:pb-24 dark:bg-zinc-950 dark:text-zinc-100 ${dragging ? "select-none" : "select-text"}`}>
           <div>
             {thread ? (
               <MessageList messages={thread.messages} still />
@@ -1362,7 +1397,7 @@ function LaterList({
   return (
     <div className="mb-8 animate-rise space-y-8">
       <div className="flex items-end justify-between">
-        <h1 className="text-5xl font-semibold leading-none tracking-[-0.045em]">Later</h1>
+        <h1 className="text-5xl font-semibold leading-none tracking-[-0.045em]">To-do</h1>
         <p className="text-sm text-zinc-500">
           <span className="font-bold text-ink dark:text-white">{items.length}</span> snoozed
         </p>
@@ -1482,8 +1517,8 @@ function ThreadView({
             swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
         {inInbox && (
           <>
-            <button onClick={onLater} title="Later (←)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 [@media(any-pointer:fine)]:inline-flex">
-              Later <span className="kbd">←</span>
+            <button onClick={onLater} title="To-do (←)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 [@media(any-pointer:fine)]:inline-flex">
+              To-do <span className="kbd">←</span>
             </button>
             <button onClick={onDone} title="Done (→)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-cherry hover:bg-cherry/10 [@media(any-pointer:fine)]:inline-flex">
               Done <span className="kbd">→</span>
@@ -1587,7 +1622,7 @@ function Sidebar({
 }) {
   const items: { id: Tab; label: string; badge?: string }[] = [
     { id: "inbox", label: "Inbox", badge: countBadge(inboxCount, more) },
-    { id: "later", label: "Later", badge: countBadge(laterCount, false) },
+    { id: "later", label: "To-do", badge: countBadge(laterCount, false) },
     { id: "mail", label: "Mail" },
     { id: "search", label: "Search" },
   ];
@@ -1676,7 +1711,7 @@ function TabBar({
 }) {
   const tabs: { id: Tab; label: string; badge?: string; icon: React.ReactNode }[] = [
     { id: "inbox", label: "Inbox", badge: countBadge(inboxCount, more), icon: TAB_ICONS.inbox },
-    { id: "later", label: "Later", badge: countBadge(laterCount, false), icon: TAB_ICONS.later },
+    { id: "later", label: "To-do", badge: countBadge(laterCount, false), icon: TAB_ICONS.later },
     { id: "mail", label: "Mail", icon: TAB_ICONS.mail },
     { id: "search", label: "Search", icon: TAB_ICONS.search },
   ];

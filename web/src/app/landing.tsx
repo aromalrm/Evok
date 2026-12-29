@@ -184,7 +184,7 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
         <Highlight>open it</Highlight>
       </h1>
       <p className="relative mx-auto mt-6 max-w-md text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
-        Evok reads your Gmail, ranks what matters, and hands it to you one card at a time. Swipe right when it&apos;s done, left for later.
+        Evok reads your Gmail, ranks what matters, and hands it to you one card at a time. Swipe right when it&apos;s done, left for To-do.
       </p>
       <div className="relative mt-8 flex flex-col items-center gap-3">
         <a href={SIGN_IN} data-start className="btn-ink gap-3 px-6 py-3.5 text-base">
@@ -310,7 +310,7 @@ const STACK: DemoCard[] = [
 
 const TABS = [
   { label: "Inbox", d: "M4 13h4l1.5 2.5h5L16 13h4M4 13l2-7h12l2 7v5H4v-5Z", on: true },
-  { label: "Later", d: "M12 8v4l2.5 2.5M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" },
+  { label: "To-do", d: "M12 8v4l2.5 2.5M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" },
   { label: "Mail", d: "M5 8h14M6 12h12M7 16h10" },
   { label: "Search", d: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM20 20l-4-4" },
   { label: "New", d: "M4 20h4L19 9l-4-4L4 16v4Z" },
@@ -440,7 +440,7 @@ function PhoneStack({ start = 0 }: { start?: number }) {
 
 const STEPS = [
   { title: "Connect Gmail", body: "Sign in with Google. Evok imports your last week in seconds, then the rest of the month quietly.", icon: <path d="M4 7l8 6 8-6M4 7v10h16V7M4 7h16" /> },
-  { title: "Swipe", body: "Right is done, left is later. Every swipe has undo.", icon: <path d="M5 12h14M13 6l6 6-6 6" /> },
+  { title: "Swipe", body: "Right is done, left is to-do. Every swipe has undo.", icon: <path d="M5 12h14M13 6l6 6-6 6" /> },
   { title: "Reply by voice", body: "Say your points. Evok drafts it in your tone.", icon: <path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v3" /> },
   { title: "Ask your inbox", body: "“When is my flight?” Answers cite the email.", icon: <path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM20 20l-4-4" /> },
 ];
@@ -483,11 +483,11 @@ const COLUMNS = [
     ],
   },
   {
-    title: "Later",
+    title: "To-do",
     sub: "Back when you say",
     cards: [
-      { tag: "Later", time: "Mon 9:00", text: "Q1 planning doc, read before standup" },
-      { tag: "Later", time: "Tonight", text: "Landlord: renewal terms" },
+      { tag: "To-do", time: "Mon 9:00", text: "Q1 planning doc, read before standup" },
+      { tag: "To-do", time: "Tonight", text: "Landlord: renewal terms" },
     ],
   },
   {
@@ -511,7 +511,7 @@ function Sorted() {
             already sorted.
           </h2>
           <p className="mt-5 max-w-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Every thread gets a score, a category and a one-line summary before you open it. Later keeps what can wait in one list. Newsletters wait at the end.
+            Every thread gets a score, a category and a one-line summary before you open it. To-do keeps what can wait in one list. Newsletters wait at the end.
           </p>
         </div>
         <div aria-hidden className="relative pb-6">
@@ -638,7 +638,7 @@ const PROMISES = [
   ["Encrypted at rest", "Email bodies, summaries, drafts and your Google token are encrypted."],
   ["Nothing sends without you", "Every action has undo. Replies go out only when you tap Send."],
   ["Never sold, never ads", "No advertising, no data brokers, no selling your information."],
-  ["Gmail stays the source", "Done archives, Later snoozes. Everything is still in Gmail. Evok never deletes mail."],
+  ["Gmail stays the source", "Done archives, To-do snoozes. Everything is still in Gmail. Evok never deletes mail."],
   ["Delete in one step", "Delete your account in Settings to erase your data and revoke Google access."],
 ];
 
@@ -676,7 +676,7 @@ const FAQS = [
   ["Does Evok train AI on my email?", "No. Your email is never used to train AI models. The AI services Evok uses process it only to give you summaries, drafts and answers."],
   ["What does it cost?", "Nothing while Evok is in beta. There is a fair daily limit on AI use per person to keep it free."],
   ["Is it Gmail only?", "Yes, for now. You can connect up to three Gmail accounts and see them in one stack."],
-  ["Will it send or delete anything on its own?", "No. Replies go out only when you tap Send, every swipe has undo, and Evok never deletes mail. Done archives in Gmail, Later snoozes."],
+  ["Will it send or delete anything on its own?", "No. Replies go out only when you tap Send, every swipe has undo, and Evok never deletes mail. Done archives in Gmail, To-do snoozes."],
   ["Does it work on my phone?", "Yes. Open Evok in your phone's browser and add it to your home screen. It opens full screen like an app, with notifications."],
   ["How do I delete my data?", "Settings › Delete account. Evok erases everything it stored about you and revokes its access to your Google account."],
 ];
