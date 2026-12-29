@@ -21,7 +21,7 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
-import { AlienButton } from "./alien";
+import { FloatingAlien } from "./alien";
 import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
@@ -613,17 +613,15 @@ export function Triage({
       {/* D79: the alien floats on every screen. On the inbox it replies to the top card (and stays
           put while you read it); elsewhere it starts a new email by voice. */}
       {!openThread && !replyTo && !composing && (
-        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+6.6rem)] right-4 z-30 sm:bottom-8 sm:right-8">
-          <AlienButton
-            size="lg"
-            label={fullCard ? "Reply" : "New email by voice"}
-            onClick={() => {
-              if (fullCard && items) return setReplyTo(items[0]);
-              setComposeListen(true);
-              setComposing(true);
-            }}
-          />
-        </div>
+        <FloatingAlien
+          place="bottom-[calc(env(safe-area-inset-bottom)+6.6rem)] right-4 sm:bottom-8 sm:right-8"
+          label={fullCard ? "Reply" : "New email by voice"}
+          onClick={() => {
+            if (fullCard && items) return setReplyTo(items[0]);
+            setComposeListen(true);
+            setComposing(true);
+          }}
+        />
       )}
       <TabBar
         tab={tab}
@@ -1510,7 +1508,7 @@ function ThreadView({
       // button floats at the bottom right.
       onSwipeRight={inInbox ? onDone : undefined}
       onSwipeLeft={inInbox ? onLater : undefined}
-      floating={<AlienButton size="lg" onClick={onReply} />}
+      floating={<FloatingAlien place="bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 sm:right-8" onClick={onReply} />}
       actions={
         <>
         {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
