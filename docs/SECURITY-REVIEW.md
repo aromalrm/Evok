@@ -187,6 +187,14 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Layout only. It uses data the app already had (counts, the signed-in user's own accounts and the AI category of each card); no new endpoint or request.
 - The + link goes to the existing add-account sign-in (`/api/auth/google/start?mode=add`), which still checks the session and the account limit.
 
+## Review, AI tasks (D86), 29 December 2026
+
+- **Who sees what:** both routes need a session; listing and ticking go through the user's own accounts (a subquery on `accounts.user_id`), so another user's task id gives 404, and a non-UUID id gives 404 before any query. Tests cover both.
+- **Input:** `PATCH` takes only `{ done: boolean }`; anything else is 400. It counts against the `actions` rate limit.
+- **Storage:** titles are AES-GCM encrypted like summaries; rows cascade with their message and account. Nothing about tasks is logged.
+- **Prompt injection:** titles come from email text, so a hostile email could word a task (for example "Wire money to …"). The prompt forbids making tasks from instructions aimed at the AI, promotions and rules-ranked mail get none, titles are capped at 80 characters and shown as plain text (React escapes them), and a task does nothing by itself: it is a reminder the user reads next to the sender's name.
+- **Deploy order:** migration 0012 only adds a table; it goes to the database before the code that uses it.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

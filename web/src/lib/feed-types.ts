@@ -30,3 +30,17 @@ export const LOW_PRIORITY_BELOW = 30;
 export const UNRANKED_SCORE = 50;
 
 export type FeedPage = { items: FeedItem[]; nextCursor: string | null };
+
+/** D86: a task the AI found in an email, as the To-do screen shows it. */
+export type TaskItem = {
+  id: string;
+  title: string;
+  dueDate: string | null;
+  priority: "high" | "normal";
+  doneAt: string | null;
+  threadId: string;
+  accountId: string;
+  from: string | null;
+  subject: string | null;
+  sentAt: string;
+};

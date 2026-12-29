@@ -58,7 +58,7 @@ describe("model output validation", () => {
   const valid = { category: "action", score: 91.6, summary: "  Pay the  invoice. ", due_date: "2026-12-05", needs_reply: false };
 
   it("accepts valid JSON and normalises it", () => {
-    expect(parseRankOutput(valid)).toEqual({ category: "action", score: 92, summary: "Pay the invoice.", dueDate: "2026-12-05", needsReply: false });
+    expect(parseRankOutput(valid)).toEqual({ category: "action", score: 92, summary: "Pay the invoice.", dueDate: "2026-12-05", needsReply: false, tasks: [] });
     expect(parseRankOutput({ ...valid, score: 400 })!.score).toBe(100);
     expect(parseRankOutput({ ...valid, due_date: null })!.dueDate).toBeNull();
     expect(parseRankOutput({ ...valid, summary: "x".repeat(500) })!.summary.length).toBeLessThanOrEqual(240);
@@ -79,7 +79,7 @@ describe("model output validation", () => {
   });
 
   it("schema matches the PRD fields", () => {
-    expect(RANK_SCHEMA.required).toEqual(["category", "score", "summary", "due_date", "needs_reply"]);
+    expect(RANK_SCHEMA.required).toEqual(["category", "score", "summary", "due_date", "needs_reply", "tasks"]);
     expect(PROMPT_VERSION).toMatch(/^rank-v\d+$/);
   });
 });

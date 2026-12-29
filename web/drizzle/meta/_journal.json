@@ -85,6 +85,13 @@
       "when": 1798351781547,
       "tag": "0011_groovy_loa",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798540180703,
+      "tag": "0012_clear_triathlon",
+      "breakpoints": true
     }
   ]
 }
