@@ -81,7 +81,7 @@ async function isRateLimited403(res: Response): Promise<boolean> {
 export async function fetchWithBackoff(
   url: string,
   init: RequestInit,
-  opts: { fetch?: typeof fetch; sleep?: Sleep; retries?: number } = {},
+  opts: { fetch?: typeof fetch; sleep?: Sleep; retries?: number; retryRateLimits?: boolean } = {},
 ): Promise<Response> {
   const doFetch = opts.fetch ?? fetch;
   const sleep = opts.sleep ?? realSleep;
@@ -94,6 +94,9 @@ export async function fetchWithBackoff(
       if (attempt >= retries) throw err;
     }
     if (res && res.status !== 429 && res.status < 500 && !(await isRateLimited403(res))) return res;
+    // D96: Gmail counts every refused try against the same per-minute quota, so retrying a
+    // rate-limit refusal inside the request only digs the hole deeper. Hand it back at once.
+    if (res && opts.retryRateLimits === false && (res.status === 429 || (await isRateLimited403(res)))) return res;
     if (res && (attempt >= retries || (await retryIsFarOff(res)))) return res;
     const delay = Math.min(500 * 2 ** attempt, 8000) + Math.floor(Math.random() * 250);
     await sleep(delay);

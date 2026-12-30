@@ -78,7 +78,7 @@ export class GmailClient {
       const res = await fetchWithBackoff(
         url,
         { method, headers, body: body === undefined ? undefined : JSON.stringify(body) },
-        retries === undefined ? this.opts : { ...this.opts, retries },
+        { ...this.opts, ...(retries === undefined ? {} : { retries }), retryRateLimits: false },
       );
       if (res.status === 401 && attempt === 0) continue;
       if (!res.ok) {
