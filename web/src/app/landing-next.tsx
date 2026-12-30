@@ -178,7 +178,7 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
             />
           </div>
           <Phone>
-            <PhoneStack onState={onState} />
+            <PhoneStack onState={onState} dim />
           </Phone>
         </div>
         <SwipeLabel
@@ -509,7 +509,7 @@ function Closing() {
         </div>
         <div className="relative mx-auto w-[70%] max-w-[280px]">
           <Phone>
-            <PhoneStack start={5} />
+            <PhoneStack start={5} dim />
           </Phone>
         </div>
       </div>

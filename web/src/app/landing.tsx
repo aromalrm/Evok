@@ -509,9 +509,11 @@ const DEMO_SWIPE = 520;
 export function PhoneStack({
   start = 0,
   onState,
+  dim = false,
 }: {
   start?: number;
   onState?: (s: { top: number; leaving: boolean }) => void;
+  dim?: boolean;
 }) {
   const [top, setTop] = useState(start);
   const [leaving, setLeaving] = useState(false);
@@ -575,6 +577,13 @@ export function PhoneStack({
                   transition: `transform ${going ? DEMO_SWIPE : 420}ms cubic-bezier(${going ? "0.5,0,0.75,0.2" : "0.2,0.9,0.3,1"})`,
                 }}
               >
+                {/* D98: on phones the preview shows each sender's colour dimmed, same hue. */}
+                {dim && (
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 bg-black/25 sm:hidden"
+                  />
+                )}
                 {/* The sender's mark, large and faint, behind the card's top half. */}
                 <svg
                   viewBox="0 0 24 24"
