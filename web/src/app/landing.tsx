@@ -1,5 +1,6 @@
 "use client";
 
+import { CookieNotice } from "./cookie-notice";
 import { useEffect, useRef, useState } from "react";
 import { FooterWordmark } from "./footer-wordmark";
 import { GoogleMark, Wordmark } from "./onboarding";
@@ -49,6 +50,7 @@ export function Landing({ error, notice, footer }: { error?: string; notice?: st
   return (
     <div ref={root} className="landing flex flex-1 flex-col bg-zinc-50 dark:bg-black">
       <TopBar />
+      <CookieNotice />
       <main>
         <Hero error={error} notice={notice} />
         <HowItWorks />
