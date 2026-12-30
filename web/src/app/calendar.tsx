@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePreview } from "@/lib/preview-flag";
 import {
   buildCalendar,
   dayKey,
@@ -37,9 +36,8 @@ export function TodoCalendar({
   const today = dayKey(now);
   const [view, setView] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
-  // D101 (preview, ?todo=next): on phones the calendar starts as one week, so the list shows
-  // straight away; a tap opens the whole month. PC always shows the month.
-  const next = usePreview("todo");
+  // D101: on phones the calendar starts as one week, so the list shows straight away; a tap
+  // opens the whole month. PC always shows the month.
   const [wholeMonth, setWholeMonth] = useState(false);
   const cal = useMemo(
     () => buildCalendar(tasks, later, inbox),
@@ -58,7 +56,7 @@ export function TodoCalendar({
   const entries = picked ? (cal.get(picked) ?? []) : [];
   // The week shown on its own: this week in the current month, else the month's first week.
   const focusWeek = Math.max(0, weeks.findIndex((w) => w.some((d) => d.key === today)));
-  const weekOnly = next && !wholeMonth && !picked;
+  const weekOnly = !wholeMonth && !picked;
 
   const cardRef = useRef<HTMLDivElement>(null);
   // On a phone the opened day can sit under the tab bar: bring the folded card into view.
@@ -98,7 +96,7 @@ export function TodoCalendar({
 
   return (
     <section aria-label="Calendar" className="mb-9">
-      <div className={`text-center ${next ? "mb-4 sm:mb-6" : "mb-6"}`}>
+      <div className="mb-4 text-center sm:mb-6">
         <p className="text-[2.9rem] font-bold leading-none tracking-[-0.04em] tabular-nums">
           {open}
           <span className="ml-1 text-[1.6rem] font-semibold tracking-[-0.02em] text-zinc-400">
@@ -227,7 +225,7 @@ export function TodoCalendar({
               );
             })}
           </div>
-          {next && !picked && (
+          {!picked && (
             <button
               onClick={() => setWholeMonth((m) => !m)}
               aria-expanded={wholeMonth}
