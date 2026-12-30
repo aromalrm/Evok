@@ -235,6 +235,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Visual only: no new inputs, requests or data. The temporary /preview/landing route was removed when the design was approved.
 
+## Review, inbox cards preview (D99), 30 December 2026
+
+- The `?cards=` switch only changes the look on this device (sessionStorage); it is not sent anywhere and grants nothing.
+- File names in "Why it's here" are rendered as text by React, not as HTML.
+- The new buttons call the same done/To-do actions as a swipe, with the same undo.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

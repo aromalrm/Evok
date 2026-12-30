@@ -31,7 +31,8 @@ import { TodoCalendar } from "./calendar";
 import { TaskList } from "./tasks";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { cardTilt, fanStyle, flickTracker, haptic, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
+import { cardTilt, fanStyle, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
+import { useOnce, usePreview } from "@/lib/preview-flag";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -562,6 +563,11 @@ export function Triage({
 
   // D79: phones show the top card edge to edge, under the floating bar and the tab bar.
   const fullCard = tab === "inbox" && !!shown && shown.length > 0;
+  // D99 (preview, ?cards=next): the redesigned cards. Off for everyone else.
+  const next = usePreview("cards");
+  // D99: on phones the floating bar turns solid once the email is scrolled up under it.
+  const [cardScrolled, setCardScrolled] = useState(false);
+  const overCard = fullCard && !(next && cardScrolled);
 
   return (
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
@@ -585,7 +591,9 @@ export function Triage({
       {/* D79: on phones the card fills the screen, so the bar floats over its top with no background. */}
       <header
         className={
-          fullCard
+          fullCard && !overCard
+            ? "pt-safe absolute inset-x-0 top-0 z-30 border-b border-zinc-200/70 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:border-zinc-800/70 dark:bg-black/85"
+            : fullCard
             ? "pt-safe pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/35 to-transparent px-4 sm:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
             : "pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:bg-black/90"
         }
@@ -596,18 +604,18 @@ export function Triage({
               onClick={() => setDrawer(true)}
               aria-label="Open menu"
               aria-expanded={drawer}
-              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${fullCard ? "bg-black/25 text-white backdrop-blur-md" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 <path d="M4 7h16M4 12h16M4 17h16" />
               </svg>
             </button>
-            <Wordmark className="text-[1.45rem]" />
+            <Wordmark className={`text-[1.45rem] ${next && overCard ? "!text-white drop-shadow-[0_1px_6px_rgb(0_0_0/0.35)]" : ""}`} />
             {tab === "inbox" && label && (
               <button
                 onClick={() => setLabel(null)}
                 aria-label={`Show all mail, not only ${LABELS.find((l) => l.id === label)?.label}`}
-                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${fullCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
               >
                 <span className="truncate">{LABELS.find((l) => l.id === label)?.label}</span>
                 <span aria-hidden>×</span>
@@ -645,6 +653,32 @@ export function Triage({
               </Centered>
             ) : (
               <>
+                {next ? (
+                  <div className="mx-auto mb-14 hidden w-full max-w-[34rem] items-center gap-4 sm:flex">
+                    <p className="shrink-0 text-sm text-zinc-500">
+                      <span className="text-base font-bold text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
+                    </p>
+                    <div
+                      role="progressbar"
+                      aria-label="Cleared today"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round((100 * cleared) / Math.max(cleared + remaining, 1))}
+                      className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+                    >
+                      <div className="h-full rounded-full bg-cherry transition-[width] duration-500" style={{ width: `${Math.max(3, (100 * cleared) / Math.max(cleared + remaining, 1))}%` }} />
+                    </div>
+                    {lowCount > 0 && (
+                      <button
+                        onClick={clearLowPriority}
+                        className="shrink-0 rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-sm font-semibold text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:border-zinc-400 dark:hover:text-zinc-100"
+                        title="Mark every low-priority thread as done (you can undo)"
+                      >
+                        Clear {lowCount} low
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="mx-auto mb-5 hidden w-full max-w-[40rem] items-center justify-between sm:flex">
                   <p className="text-sm text-zinc-500">
                     <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
@@ -660,7 +694,8 @@ export function Triage({
                     </button>
                   )}
                 </div>
-                <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} />
+                )}
+                <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} onScrolled={setCardScrolled} />
               </>
             )
           ) : tab === "later" ? (
@@ -994,6 +1029,7 @@ function CardStack({
   onOpen,
   onUnsubscribed,
   onError,
+  onScrolled,
 }: {
   items: FeedItem[];
   cache: Map<string, ThreadDetail>;
@@ -1003,7 +1039,9 @@ function CardStack({
   onOpen: (i: FeedItem) => void;
   onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
+  onScrolled?: (scrolled: boolean) => void;
 }) {
+  const next = usePreview("cards");
   // D77: four cards make the fan: the top one, then two leaning out on the right and one on the left.
   const visible = items.slice(0, 4);
   // D70: the next cards' logos and colours are ready before they come up.
@@ -1025,9 +1063,9 @@ function CardStack({
           .reverse()
           .map(({ item, depth }) => (
             // Each card keeps its wrapper as it moves up the deck, so it glides to its new place.
-            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(fanStyle(depth))}>
+            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(next ? stackStyle(depth) : fanStyle(depth))}>
               {depth <= 1 ? (
-                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} />
+                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} />
               ) : (
                 <PeekCard item={item} />
               )}
@@ -1157,7 +1195,10 @@ function SwipeCard({
   onError,
   enter = true,
   behind = false,
+  onScrolled,
 }: {
+  /** D99: tells the phone bar when the email has scrolled up under it (top card only). */
+  onScrolled?: (scrolled: boolean) => void;
   /** Rise in on arrival (the first card only; later ones are already in place). */
   enter?: boolean;
   /**
@@ -1206,6 +1247,22 @@ function SwipeCard({
     [],
   );
   const moved = useRef(false);
+  const next = usePreview("cards");
+  const [hint, dismissHint] = useOnce("evok:swipe-hint");
+  // D99: whether this card told the bar it's scrolled; undone when the card goes or moves back.
+  const reported = useRef(false);
+  const report = (s: boolean) => {
+    if (!onScrolled || reported.current === s) return;
+    reported.current = s;
+    onScrolled(s);
+  };
+  useEffect(
+    () => () => {
+      if (reported.current) onScrolled?.(false);
+      reported.current = false;
+    },
+    [onScrolled],
+  );
   const scroller = useRef<HTMLDivElement>(null);
   const emailTop = useRef<HTMLDivElement>(null);
 
@@ -1285,6 +1342,14 @@ function SwipeCard({
     // Far enough, or a quick flick that was still moving when the finger lifted.
     const dir = swipeDirection(offset.current, flick.speed(e.timeStamp));
     if (dir === 0) return setDx(0);
+    fly(dir);
+  };
+
+  /** Send the card off: right (1) is done, left (-1) is To-do. A swipe or a button (D99). */
+  const fly = (dir: 1 | -1) => {
+    if (leaving) return;
+    if (hint) dismissHint();
+    if (cardRef.current) setWidth(cardRef.current.offsetWidth);
     haptic();
     setLeaving(true);
     setDx(dir * window.innerWidth);
@@ -1341,7 +1406,11 @@ function SwipeCard({
       />
       {/* No words or tint while swiping (D67): the card just follows the finger. */}
       {/* D70: no bounce past either end, which showed a white gap above the cover or below the email. */}
-      <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-none [scrollbar-width:none]">
+      <div ref={scroller} onScroll={(e) => {
+          const el = e.currentTarget;
+          setScrolled(el.scrollTop > 40);
+          report(el.scrollTop > el.clientHeight * 0.55);
+        }} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-none [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
         <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
           <BrandLayer brand={brand} />
@@ -1359,7 +1428,7 @@ function SwipeCard({
           <div className={`relative flex items-center justify-between px-5 pt-3 text-sm font-semibold ${light ? "text-zinc-900/80" : "text-white/85"}`}>
             <span className="flex items-center gap-2">
               {item.unread && <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${light ? "bg-cherry text-white" : "bg-white text-cherry"}`}>New</span>}
-              {item.messageCount > 1 && <span>{item.messageCount} messages</span>}
+              {item.messageCount > 1 && !next && <span>{item.messageCount} messages</span>}
             </span>
             <span className="flex items-center gap-2">
               <UnsubscribePill item={item} state={unsub} onRun={onUnsubscribe} onOpened={onUnsubscribed} light={light} />
@@ -1367,19 +1436,20 @@ function SwipeCard({
             </span>
           </div>
 
-          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className="relative flex flex-1 items-start justify-center pt-[8%]">
+          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className={`relative flex flex-1 flex-col items-center justify-start ${next ? "pt-[6%]" : "pt-[8%]"}`}>
             <SenderAvatar
               name={name}
               email={item.from?.email}
               max={2}
-              className={`h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
+              className={`${next ? "!h-20 !w-20 !text-[1.9rem] sm:!h-24 sm:!w-24 sm:!text-4xl" : ""} h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
               logoClassName="bg-white"
             />
+            {next && <WhyHere item={item} thread={thread} light={light} />}
           </button>
 
           {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-24 sm:pb-6">
-            <RankBadges item={item} onDark />
+            <RankBadges item={item} onDark hideDue={next} />
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
@@ -1402,7 +1472,40 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className="mt-2 line-clamp-3 pr-16 text-[15px] leading-snug text-white/75 sm:pr-20">{item.rank?.summary || item.preview || "No preview available."}</p>
+            <p className={`mt-2 pr-16 text-[15px] leading-snug text-white/75 sm:pr-20 ${next ? "line-clamp-2" : "line-clamp-3"}`}>{item.rank?.summary || item.preview || "No preview available."}</p>
+            {next && !behind && (
+              <>
+                {hint && (
+                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 pr-14 text-xs font-semibold text-white/80 sm:hidden">
+                    <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for To-do or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
+                  </p>
+                )}
+                <div className="mt-3 grid grid-cols-2 gap-2 pr-14 sm:pr-0">
+                  <button
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fly(-1);
+                    }}
+                    title="To-do (←)"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/15 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25 active:scale-[0.97]"
+                  >
+                    <span aria-hidden>←</span> To-do
+                  </button>
+                  <button
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fly(1);
+                    }}
+                    title="Done (→)"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-ink shadow-lg transition hover:bg-zinc-100 active:scale-[0.97]"
+                  >
+                    Done <span aria-hidden>→</span>
+                  </button>
+                </div>
+              </>
+            )}
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={readEmail}
@@ -1433,6 +1536,39 @@ function SwipeCard({
   );
 }
 
+const CLIP = "m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17a1.7 1.7 0 0 1-2.4-2.4L15 7.5";
+
+/**
+ * D99 (preview): why this card is here, under the sender: when it's due, the file it brings and
+ * how long the conversation is. Nothing shows when there's nothing to say.
+ */
+function WhyHere({ item, thread, light }: { item: FeedItem; thread: ThreadDetail | null; light: boolean }) {
+  const files = thread?.messages.flatMap((m) => m.attachments ?? []) ?? [];
+  const chips: { text: string; file?: boolean }[] = [];
+  if (item.rank?.dueDate) chips.push({ text: `Due ${formatDue(item.rank.dueDate)}` });
+  if (files.length > 0) chips.push({ text: `${files[0].name}${files.length > 1 ? ` +${files.length - 1}` : ""}`, file: true });
+  if (item.messageCount > 1) chips.push({ text: `${item.messageCount} messages` });
+  if (item.lastFromYou) chips.push({ text: "Waiting on them" });
+  if (chips.length === 0) return null;
+  return (
+    <span className="mt-5 flex max-w-[88%] flex-col items-center gap-2">
+      <span className={`text-[10px] font-extrabold uppercase tracking-[0.14em] ${light ? "text-black/50" : "text-white/60"}`}>Why it&apos;s here</span>
+      <span className="flex flex-wrap justify-center gap-1.5">
+        {chips.map((c) => (
+          <span key={c.text} className={`flex max-w-[14rem] items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 backdrop-blur-md ${light ? "bg-black/[0.06] text-zinc-900 ring-black/10" : "bg-white/15 text-white ring-white/25"}`}>
+            {c.file && (
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-label="File">
+                <path d={CLIP} />
+              </svg>
+            )}
+            <span className="truncate">{c.text}</span>
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 const CATEGORY_LABEL = { action: "Action", reply: "Reply", fyi: "FYI", promo: "Promo" } as const;
 
 export function priorityOf(score: number): { label: string; className: string } {
@@ -1448,7 +1584,7 @@ function formatDue(date: string): string {
 
 const chip = "rounded-full border px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide";
 
-function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean }) {
+function RankBadges({ item, onDark = false, hideDue = false }: { item: FeedItem; onDark?: boolean; hideDue?: boolean }) {
   const r = item.rank;
   const multi = useContext(MultiAccount);
   const plain = onDark ? "border-white/20 bg-white/10 text-white" : "border-transparent bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300";
@@ -1462,7 +1598,7 @@ function RankBadges({ item, onDark = false }: { item: FeedItem; onDark?: boolean
       </span>
       {r.category !== "fyi" && <span className={`${chip} ${plain}`}>{CATEGORY_LABEL[r.category]}</span>}
       {r.needsReply && <span className={`${chip} ${plain}`}>Needs reply</span>}
-      {r.dueDate && <span className={`${chip} ${onDark ? "border-white bg-white text-ink" : "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink"}`}>Due {formatDue(r.dueDate)}</span>}
+      {r.dueDate && !hideDue && <span className={`${chip} ${onDark ? "border-white bg-white text-ink" : "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink"}`}>Due {formatDue(r.dueDate)}</span>}
       {multi && item.account && (
         <span title={item.account} className={`${chip} ${plain} max-w-[12rem] truncate`}>
           ✉ {inboxLabel(item.account)}
