@@ -124,37 +124,9 @@ export function cardTilt(dx: number, opts: { width: number; dragging: boolean; l
 }
 
 /**
- * D77: where each card behind the top one sits in the fanned deck: the next card leans out on the
- * right, the one after on the left, each a little smaller and lower. As the top card is dragged
- * away (`--turn` on the deck, 0 to 1) the next card swings in to the middle, so it is upright
- * and full size by the time it is on top. Cards further back keep their place until they move up.
- */
-export function fanStyle(depth: number, reducedMotion = prefersReducedMotion()): React.CSSProperties {
-  if (depth === 0) return { zIndex: 10 };
-  const side = depth % 2 === 1 ? 1 : -1;
-  const spread = Math.ceil(depth / 2);
-  const angle = side * 4.5 * spread;
-  const x = side * 7 * spread;
-  const scale = 1 - 0.05 * depth;
-  const y = 2.5 * depth;
-  const transition = reducedMotion ? undefined : `transform ${TILT_MS}ms cubic-bezier(0.2,0.9,0.3,1)`;
-  if (depth === 1) {
-    // (1 - turn) of the way from the middle to its place in the fan.
-    const rest = "(1 - var(--turn, 0))";
-    return {
-      zIndex: 9,
-      transformOrigin: "50% 100%",
-      transform: `translate(calc(${x}% * ${rest}), calc(${y}% * ${rest})) rotate(calc(${angle}deg * ${rest})) scale(calc(${scale} + ${1 - scale} * var(--turn, 0)))`,
-      transition,
-    };
-  }
-  return { zIndex: 10 - depth, transformOrigin: "50% 100%", transform: `translate(${x}%, ${y}%) rotate(${angle}deg) scale(${scale})`, transition };
-}
-
-/**
- * D99 (preview): a neat stack on PC instead of the fan. The next two cards sit straight behind the
- * top one, a little smaller, showing only a thin edge above it; the fourth waits hidden. The next
- * card grows into place as the top one is dragged away (--turn), as in the fan.
+ * D99: where each card behind the top one sits on PC (it replaced D77's tilted fan). The next two cards sit straight behind the
+ * top one, a little smaller, showing only a thin edge above it; the fourth waits hidden. As the top
+ * card is dragged away (`--turn` on the deck, 0 to 1) the next card grows into place.
  */
 export function stackStyle(depth: number, reducedMotion = prefersReducedMotion()): React.CSSProperties {
   if (depth === 0) return { zIndex: 10 };

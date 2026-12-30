@@ -31,8 +31,8 @@ import { TodoCalendar } from "./calendar";
 import { TaskList } from "./tasks";
 import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
-import { cardTilt, fanStyle, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
-import { useOnce, usePreview } from "@/lib/preview-flag";
+import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
+import { useOnce } from "@/lib/once";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -563,11 +563,9 @@ export function Triage({
 
   // D79: phones show the top card edge to edge, under the floating bar and the tab bar.
   const fullCard = tab === "inbox" && !!shown && shown.length > 0;
-  // D99 (preview, ?cards=next): the redesigned cards. Off for everyone else.
-  const next = usePreview("cards");
   // D99: on phones the floating bar turns solid once the email is scrolled up under it.
   const [cardScrolled, setCardScrolled] = useState(false);
-  const overCard = fullCard && !(next && cardScrolled);
+  const overCard = fullCard && !cardScrolled;
 
   return (
     <MultiAccount.Provider value={(me.accounts?.length ?? 1) > 1}>
@@ -610,7 +608,7 @@ export function Triage({
                 <path d="M4 7h16M4 12h16M4 17h16" />
               </svg>
             </button>
-            <Wordmark className={`text-[1.45rem] ${next && overCard ? "!text-white drop-shadow-[0_1px_6px_rgb(0_0_0/0.35)]" : ""}`} />
+            <Wordmark className={`text-[1.45rem] ${overCard ? "!text-white drop-shadow-[0_1px_6px_rgb(0_0_0/0.35)]" : ""}`} />
             {tab === "inbox" && label && (
               <button
                 onClick={() => setLabel(null)}
@@ -653,8 +651,7 @@ export function Triage({
               </Centered>
             ) : (
               <>
-                {next ? (
-                  <div className="mx-auto mb-14 hidden w-full max-w-[34rem] items-center gap-4 sm:flex">
+                <div className="mx-auto mb-14 hidden w-full max-w-[34rem] items-center gap-4 sm:flex">
                     <p className="shrink-0 text-sm text-zinc-500">
                       <span className="text-base font-bold text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
                     </p>
@@ -678,23 +675,6 @@ export function Triage({
                       </button>
                     )}
                   </div>
-                ) : (
-                <div className="mx-auto mb-5 hidden w-full max-w-[40rem] items-center justify-between sm:flex">
-                  <p className="text-sm text-zinc-500">
-                    <span className="font-medium text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
-                    {lowCount > 0 && <span className="text-zinc-400"> · {lowCount} low priority</span>}
-                  </p>
-                  {lowCount > 0 && (
-                    <button
-                      onClick={clearLowPriority}
-                      className="rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-zinc-100"
-                      title="Mark every low-priority thread as done (you can undo)"
-                    >
-                      Clear low priority
-                    </button>
-                  )}
-                </div>
-                )}
                 <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} onScrolled={setCardScrolled} />
               </>
             )
@@ -1041,7 +1021,6 @@ function CardStack({
   onError: (e: unknown) => void;
   onScrolled?: (scrolled: boolean) => void;
 }) {
-  const next = usePreview("cards");
   // D77: four cards make the fan: the top one, then two leaning out on the right and one on the left.
   const visible = items.slice(0, 4);
   // D70: the next cards' logos and colours are ready before they come up.
@@ -1063,7 +1042,7 @@ function CardStack({
           .reverse()
           .map(({ item, depth }) => (
             // Each card keeps its wrapper as it moves up the deck, so it glides to its new place.
-            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(next ? stackStyle(depth) : fanStyle(depth))}>
+            <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(stackStyle(depth))}>
               {depth <= 1 ? (
                 <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} />
               ) : (
@@ -1247,7 +1226,6 @@ function SwipeCard({
     [],
   );
   const moved = useRef(false);
-  const next = usePreview("cards");
   const [hint, dismissHint] = useOnce("evok:swipe-hint");
   // D99: whether this card told the bar it's scrolled; undone when the card goes or moves back.
   const reported = useRef(false);
@@ -1396,7 +1374,7 @@ function SwipeCard({
         setDx(0);
       }}
       className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden bg-white text-white outline-none focus-visible:ring-4 sm:rounded-[1.75rem] sm:shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] sm:ring-1 sm:ring-black/5 focus-visible:ring-cherry/50 dark:bg-zinc-950 sm:dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] sm:dark:ring-white/10`}
-      // Behind: its place in the fan is on the wrapper (fanStyle); it brightens as the top card goes.
+      // Behind: its place in the stack is on the wrapper (stackStyle); it brightens as the top card goes.
       style={behind ? undefined : turn.card}
     >
       <div
@@ -1428,28 +1406,27 @@ function SwipeCard({
           <div className={`relative flex items-center justify-between px-5 pt-3 text-sm font-semibold ${light ? "text-zinc-900/80" : "text-white/85"}`}>
             <span className="flex items-center gap-2">
               {item.unread && <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${light ? "bg-cherry text-white" : "bg-white text-cherry"}`}>New</span>}
-              {item.messageCount > 1 && !next && <span>{item.messageCount} messages</span>}
-            </span>
+                          </span>
             <span className="flex items-center gap-2">
               <UnsubscribePill item={item} state={unsub} onRun={onUnsubscribe} onOpened={onUnsubscribed} light={light} />
               <span>{formatDate(item.lastMessageAt)}</span>
             </span>
           </div>
 
-          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className={`relative flex flex-1 flex-col items-center justify-start ${next ? "pt-[6%]" : "pt-[8%]"}`}>
+          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className={`relative flex flex-1 flex-col items-center justify-start pt-[6%]`}>
             <SenderAvatar
               name={name}
               email={item.from?.email}
               max={2}
-              className={`${next ? "!h-20 !w-20 !text-[1.9rem] sm:!h-24 sm:!w-24 sm:!text-4xl" : ""} h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
+              className={`h-20 w-20 bg-white/12 text-[1.9rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] backdrop-blur-sm sm:h-24 sm:w-24 sm:text-4xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
               logoClassName="bg-white"
             />
-            {next && <WhyHere item={item} thread={thread} light={light} />}
+            <WhyHere item={item} thread={thread} light={light} />
           </button>
 
           {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-24 sm:pb-6">
-            <RankBadges item={item} onDark hideDue={next} />
+            <RankBadges item={item} onDark hideDue />
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
@@ -1472,8 +1449,8 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className={`mt-2 pr-16 text-[15px] leading-snug text-white/75 sm:pr-20 ${next ? "line-clamp-2" : "line-clamp-3"}`}>{item.rank?.summary || item.preview || "No preview available."}</p>
-            {next && !behind && (
+            <p className={`mt-2 pr-16 text-[15px] leading-snug text-white/75 sm:pr-20 line-clamp-2`}>{item.rank?.summary || item.preview || "No preview available."}</p>
+            {!behind && (
               <>
                 {hint && (
                   <p aria-hidden className="mt-3 flex items-center justify-center gap-2 pr-14 text-xs font-semibold text-white/80 sm:hidden">
@@ -1539,7 +1516,7 @@ function SwipeCard({
 const CLIP = "m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17a1.7 1.7 0 0 1-2.4-2.4L15 7.5";
 
 /**
- * D99 (preview): why this card is here, under the sender: when it's due, the file it brings and
+ * D99: why this card is here, under the sender: when it's due, the file it brings and
  * how long the conversation is. Nothing shows when there's nothing to say.
  */
 function WhyHere({ item, thread, light }: { item: FeedItem; thread: ThreadDetail | null; light: boolean }) {
