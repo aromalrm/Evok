@@ -213,6 +213,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - `/api/tasks` now also returns the sender's address for each of the user's own tasks (already scoped to their accounts); it is shown only to them, as the feed already does.
 - Sender logos go through Evok's existing logo proxy, as everywhere else. Nothing new is logged.
 
+## Review, Google's error text in logs (D91), 30 December 2026
+
+- Only Gmail's error message on a rate-limit refusal is logged, never a request, header or token. Addresses are replaced with `[email]` before logging, other characters are stripped, and the text is capped at 240 characters. Google's rate-limit messages name quotas and limits, not mail.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

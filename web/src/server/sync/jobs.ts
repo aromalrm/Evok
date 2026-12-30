@@ -127,7 +127,7 @@ export async function runTick(
           const retryAt = err instanceof GoogleApiError ? err.retryAt : null;
           const ms = await startCooldown(db, account, now, retryAt).catch(() => 0);
           // D88: Gmail's own retry time (a time, no personal data), to see how long Google wants.
-          console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000), gmailRetryAt: retryAt?.toISOString() ?? null, ref: errorRef(err) }));
+          console.warn("gmail cooldown", JSON.stringify({ minutes: Math.round(ms / 60_000), gmailRetryAt: retryAt?.toISOString() ?? null, ref: errorRef(err), google: err instanceof GoogleApiError ? err.detail : "" }));
         } else {
           failed++;
           console.error("poll sync failed", errorRef(err));
