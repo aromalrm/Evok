@@ -12,24 +12,65 @@ import type { ThreadMessage } from "@/server/threads";
 /** `still`: inside a swipe card, the email frame lets touches through, so a swipe or scroll works anywhere. */
 /** `swipe`: drags inside an HTML email are passed up, so the opened email can be swiped anywhere (D64). */
 // Memoised: the opened email re-renders on every swipe move, and an HTML email is costly to rebuild.
-export const MessageList = memo(function MessageList({ messages, still = false, swipe }: { messages: ThreadMessage[]; still?: boolean; swipe?: SwipeInput }) {
+/** `fold` (D100): in threads of three or more, earlier messages fold to one line each and open on a tap; the user's own messages get a light tint. */
+export const MessageList = memo(function MessageList({ messages, still = false, swipe, fold = false }: { messages: ThreadMessage[]; still?: boolean; swipe?: SwipeInput; fold?: boolean }) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const folds = fold && messages.length >= 3;
   return (
-    <div className={still ? "" : "space-y-3"}>
-      {messages.map((m) => (
-        <MessageBlock key={m.id} m={m} still={still} swipe={swipe} />
-      ))}
+    <div className={still ? "" : folds ? "space-y-2" : "space-y-3"}>
+      {messages.map((m, i) =>
+        folds && i < messages.length - 1 && !opened.has(m.id) ? (
+          <FoldedMessage key={m.id} m={m} onOpen={() => setOpened((s) => new Set(s).add(m.id))} />
+        ) : (
+          <MessageBlock key={m.id} m={m} still={still} swipe={swipe} tint={fold} />
+        ),
+      )}
     </div>
   );
 });
 
-function MessageBlock({ m, still, swipe }: { m: ThreadMessage; still: boolean; swipe?: SwipeInput }) {
+/** The first words of a message, as plain text (an HTML email's tags dropped), for a folded row. */
+export function snippetOf(m: Pick<ThreadMessage, "text" | "html">): string {
+  const raw = m.text ?? (m.html ?? "").replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
+  return raw
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+}
+
+function FoldedMessage({ m, onOpen }: { m: ThreadMessage; onOpen: () => void }) {
   const name = m.isSentByUser ? "You" : (m.from.name ?? m.from.email ?? "Unknown sender");
+  return (
+    <button
+      onClick={onOpen}
+      aria-label={`Show the message from ${name}`}
+      className={`-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 border-y border-zinc-200/80 px-4 py-3 text-left transition hover:bg-zinc-50 sm:mx-0 sm:w-full sm:rounded-2xl sm:border sm:px-5 dark:border-zinc-800 dark:hover:bg-zinc-900 ${m.isSentByUser ? "bg-cherry/[0.035] dark:bg-zinc-900" : "bg-white dark:bg-zinc-950"}`}
+    >
+      <SenderAvatar name={name} email={m.isSentByUser ? null : m.from.email} className="h-8 w-8 shrink-0 bg-zinc-100 text-xs font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="truncate text-sm font-semibold">{name}</span>
+          <time className="shrink-0 text-xs text-zinc-500" dateTime={m.sentAt}>
+            {new Date(m.sentAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          </time>
+        </span>
+        <span className="block truncate text-sm text-zinc-500">{snippetOf(m) || "(empty message)"}</span>
+      </span>
+    </button>
+  );
+}
+
+function MessageBlock({ m, still, swipe, tint = false }: { m: ThreadMessage; still: boolean; swipe?: SwipeInput; tint?: boolean }) {
+  const name = m.isSentByUser ? "You" : (m.from.name ?? m.from.email ?? "Unknown sender");
+  const bg = tint && m.isSentByUser ? "bg-[#fdf6f8] dark:bg-zinc-900" : "bg-white dark:bg-zinc-950";
   return (
     <article
       className={
         still
           ? "overflow-hidden border-t border-zinc-200/80 bg-white first:border-t-0 dark:border-zinc-800 dark:bg-zinc-950"
-          : "-mx-4 overflow-hidden border-y border-zinc-200/80 bg-white sm:mx-0 sm:rounded-[1.75rem] sm:border dark:border-zinc-800 dark:bg-zinc-950"
+          : `-mx-4 overflow-hidden border-y border-zinc-200/80 sm:mx-0 sm:rounded-[1.75rem] sm:border dark:border-zinc-800 ${bg}`
       }
     >
       <header className="flex items-start gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
