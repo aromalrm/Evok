@@ -517,13 +517,10 @@ export function FullEmail({
   onSwipeLeft,
   floating,
   children,
-  next = false,
   meta,
   sender,
   bottomBar,
 }: {
-  /** D100 (preview): the redesigned email view. */
-  next?: boolean;
   /** D100: labels under the subject (priority, category, due date, messages). */
   meta?: React.ReactNode;
   /** D100: who it's from, for the small bar that shows once the subject scrolls away. */
@@ -575,18 +572,17 @@ export function FullEmail({
             ← <span className="hidden sm:inline">Back</span>{" "}
             <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
           </button>
-          {next && (
-            <div aria-hidden={!past} className={`min-w-0 flex-1 transition-opacity duration-200 ${past ? "opacity-100" : "opacity-0"}`}>
-              <p className="truncate text-sm font-semibold">{subject || "(no subject)"}</p>
-              {sender && <p className="truncate text-xs text-zinc-500">{sender}</p>}
-            </div>
-          )}
+          {/* D100: once the subject has scrolled out of sight, it shows small here. */}
+          <div aria-hidden={!past} className={`min-w-0 flex-1 transition-opacity duration-200 ${past ? "opacity-100" : "opacity-0"}`}>
+            <p className="truncate text-sm font-semibold">{subject || "(no subject)"}</p>
+            {sender && <p className="truncate text-xs text-zinc-500">{sender}</p>}
+          </div>
           {actions && <div className="flex items-center gap-1">{actions}</div>}
         </div>
       </header>
       <div
         className={`flex-1 overflow-y-auto overscroll-contain ${swipes && !zoomed ? "touch-pan-y touch-pinch-zoom" : ""}`}
-        onScroll={next ? (e) => setPast(e.currentTarget.scrollTop > 72) : undefined}
+        onScroll={(e) => setPast(e.currentTarget.scrollTop > 72)}
         onPointerDown={
           swipes ? (e) => swipe.input.down(swipePoint(e)) : undefined
         }
@@ -613,7 +609,7 @@ export function FullEmail({
             <MessageList
               messages={messages}
               swipe={swipes ? swipe.input : undefined}
-              fold={next}
+              fold
             />
           )}
           {children}

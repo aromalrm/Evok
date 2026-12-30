@@ -33,7 +33,6 @@ import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 import { useOnce } from "@/lib/once";
-import { usePreview } from "@/lib/preview-flag";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -1734,8 +1733,6 @@ function ThreadView({
   onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
-  // D100 (preview, ?email=next): the redesigned email view. Off for everyone else.
-  const next = usePreview("email");
   const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
   const [failed, setFailed] = useState(false);
 
@@ -1762,18 +1759,14 @@ function ThreadView({
       messages={thread?.messages ?? null}
       failed={failed}
       onClose={onClose}
-      next={next}
       sender={senderName(item)}
       meta={
-        next ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <RankBadges item={item} />
-            {item.messageCount > 1 && <span className={`${chip} border-transparent bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300`}>{item.messageCount} messages</span>}
-          </div>
-        ) : undefined
+        <div className="flex flex-wrap items-center gap-1.5">
+          <RankBadges item={item} />
+          {item.messageCount > 1 && <span className={`${chip} border-transparent bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300`}>{item.messageCount} messages</span>}
+        </div>
       }
       bottomBar={
-        next ? (
           <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 right-[5.5rem] z-20 flex gap-1.5 rounded-full bg-white/85 p-1.5 shadow-[0_14px_34px_-14px_rgb(10_10_11/0.4)] ring-1 ring-black/5 backdrop-blur-xl sm:hidden dark:bg-zinc-900/85 dark:ring-white/10">
             <button onClick={onReply} className="h-11 flex-1 rounded-full bg-zinc-100 text-sm font-bold active:scale-[0.97] dark:bg-zinc-800">
               Reply
@@ -1789,7 +1782,6 @@ function ThreadView({
               </>
             )}
           </div>
-        ) : undefined
       }
       // Swipe the opened email like the card (D64): right Done, left Later. D78: the alien reply
       // button floats at the bottom right.
@@ -1798,11 +1790,9 @@ function ThreadView({
       floating={<FloatingAlien place="bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 sm:right-8" onClick={onReply} />}
       actions={
         <>
-        {next && (
-          <button onClick={onReply} title="Reply (R)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 sm:inline-flex dark:text-zinc-200 dark:hover:bg-zinc-900">
-            Reply <span className="kbd">R</span>
-          </button>
-        )}
+        <button onClick={onReply} title="Reply (R)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 sm:inline-flex dark:text-zinc-200 dark:hover:bg-zinc-900">
+          Reply <span className="kbd">R</span>
+        </button>
         {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
             swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
         {inInbox && (
@@ -1815,38 +1805,23 @@ function ThreadView({
             </button>
           </>
         )}
-        {next && <EmailMenu item={item} onRank={onRank} onUnsubscribed={(i) => {
-          onUnsubscribed(i);
-          onClose();
-        }} />}
+        <EmailMenu
+          item={item}
+          onRank={onRank}
+          onUnsubscribed={(i) => {
+            onUnsubscribed(i);
+            onClose();
+          }}
+        />
         </>
       }
     >
-      {/* The exact email above, no summary (D61); only the priority fix stays, out of the way. */}
-      {!next && <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Correct priority">
-        <span className="text-zinc-500">Wrong priority?</span>
-        {PRIORITY_CHOICES.map((c) => {
-          const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
-          return (
-            <button
-              key={c.label}
-              onClick={() => onRank(active ? null : c.score)}
-              aria-pressed={Boolean(active)}
-              className={`rounded-full border px-3 py-1 transition ${
-                active ? "border-cherry bg-cherry text-white" : "border-zinc-300 text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-400"
-              }`}
-            >
-              {c.label}
-            </button>
-          );
-        })}
-      </div>}
     </FullEmail>
   );
 }
 
 /**
- * D100 (preview): the opened email's "⋯" menu: correct the priority, and unsubscribe when the
+ * D100: the opened email's "⋯" menu: correct the priority, and unsubscribe when the
  * email offers it (as found for the card, D68).
  */
 function EmailMenu({ item, onRank, onUnsubscribed }: { item: FeedItem; onRank: (score: number | null) => void; onUnsubscribed: (i: FeedItem) => void }) {

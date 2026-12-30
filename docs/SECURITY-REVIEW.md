@@ -245,7 +245,7 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Folded rows show the first words of a message as plain text: tags are stripped and React renders the rest as text, never as HTML.
 - The menu's Unsubscribe uses the same endpoint and the same no-referrer link as the card (D68).
-- The `?email=` switch only changes the look on this device (sessionStorage); it grants nothing.
+- The temporary `?email=` preview switch was removed when the design became the default.
 
 ## Open (need a decision or are accepted)
 
