@@ -18,8 +18,10 @@ const ERRORS: Record<string, string> = {
 function message(err: unknown): string {
   const limited = limitMessage(err);
   if (limited) return limited;
-  if (err instanceof ApiError) return ERRORS[err.code] ?? `Something went wrong (${err.code}).`;
-  if (typeof navigator !== "undefined" && !navigator.onLine) return "You're offline. Try again when you're connected.";
+  if (err instanceof ApiError)
+    return ERRORS[err.code] ?? `Something went wrong (${err.code}).`;
+  if (typeof navigator !== "undefined" && !navigator.onLine)
+    return "You're offline. Try again when you're connected.";
   return "Something went wrong. Try again.";
 }
 
@@ -58,7 +60,10 @@ export function ReplySheet({
   const draftId = useRef<string | null>(null);
   // A send that may have gone through: no second way to send (D67).
   const [unsure, setUnsure] = useState(false);
-  const voice = useDictation({ onText: (words) => setText((t) => appendWords(t, words)), onAuthError });
+  const voice = useDictation({
+    onText: (words) => setText((t) => appendWords(t, words)),
+    onAuthError,
+  });
   const { recording, transcribing, levels, clock } = voice;
 
   const fail = (err: unknown) => {
@@ -96,7 +101,9 @@ export function ReplySheet({
       // Not sure it went (a dropped connection): say so, rather than invite a second send.
       if (!(err instanceof ApiError) && draftId.current) {
         setUnsure(true);
-        setError("We couldn't confirm it was sent. Check your Sent folder before trying again.");
+        setError(
+          "We couldn't confirm it was sent. Check your Sent folder before trying again.",
+        );
       } else fail(err);
       setSending(false);
     }
@@ -110,7 +117,9 @@ export function ReplySheet({
 
   const busy = sending || transcribing;
   useEscape(close);
-  const level = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 0;
+  const level = levels.length
+    ? levels.reduce((a, b) => a + b, 0) / levels.length
+    : 0;
   return (
     <div
       role="dialog"
@@ -124,7 +133,12 @@ export function ReplySheet({
         }
       }}
     >
-      <button aria-label="Close" tabIndex={-1} onClick={close} className="absolute inset-0 bg-ink/20 backdrop-blur-[1px]" />
+      <button
+        aria-label="Close"
+        tabIndex={-1}
+        onClick={close}
+        className="absolute inset-0 bg-ink/20 backdrop-blur-[1px]"
+      />
       {/* D78: a small bubble that grows out of the alien's corner (bottom right), above the keyboard. */}
       <div
         className="animate-bubble absolute right-3 flex w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-y-auto overscroll-contain rounded-[1.75rem] bg-paper p-4 shadow-float ring-1 ring-black/5 sm:right-6 dark:bg-zinc-900 dark:ring-white/10"
@@ -136,9 +150,17 @@ export function ReplySheet({
         <div className="mb-2 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow truncate">Reply to {to}</p>
-            <h2 className="truncate text-[15px] font-semibold leading-tight">{subject ?? "(no subject)"}</h2>
+            <h2 className="truncate text-[15px] font-semibold leading-tight">
+              {subject ?? "(no subject)"}
+            </h2>
           </div>
-          <button onClick={close} disabled={sending} aria-label="Cancel" title="Cancel (Esc)" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg leading-none text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800">
+          <button
+            onClick={close}
+            disabled={sending}
+            aria-label="Cancel"
+            title="Cancel (Esc)"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg leading-none text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800"
+          >
             ×
           </button>
         </div>
@@ -169,13 +191,34 @@ export function ReplySheet({
               aria-pressed={recording}
               aria-label={recording ? "Stop recording" : "Talk to reply"}
               title={recording ? "Stop" : "Talk"}
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink text-cherry ring-1 ring-white/10 transition-[transform,box-shadow] duration-100 hover:scale-105 active:scale-95 disabled:opacity-60 dark:bg-black dark:text-[#ff3358]"
-              style={recording ? { boxShadow: `0 0 0 ${3 + level * 9}px rgb(210 4 45 / 0.28)` } : undefined}
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-cherry transition-transform duration-100 hover:scale-110 active:scale-95 disabled:opacity-60"
+              style={
+                recording
+                  ? { transform: `scale(${1.05 + level * 0.25})` }
+                  : undefined
+              }
             >
-              <Alien mood={recording ? "listening" : transcribing ? "thinking" : "idle"} level={level} className="h-7 w-7" />
+              <Alien
+                mood={
+                  recording ? "listening" : transcribing ? "thinking" : "idle"
+                }
+                level={level}
+                className={`h-10 w-10 ${recording ? "alien-solo alien-solo-live" : "alien-solo"}`}
+              />
             </button>
-            <span className="truncate text-sm font-medium text-zinc-500" aria-live="polite">
-              {recording ? <span className="font-mono tabular-nums text-cherry">{clock}</span> : transcribing ? "Writing it down…" : "Tap to talk"}
+            <span
+              className="truncate text-sm font-medium text-zinc-500"
+              aria-live="polite"
+            >
+              {recording ? (
+                <span className="font-mono tabular-nums text-cherry">
+                  {clock}
+                </span>
+              ) : transcribing ? (
+                "Writing it down…"
+              ) : (
+                "Tap to talk"
+              )}
             </span>
           </div>
           <button
@@ -192,20 +235,34 @@ export function ReplySheet({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-zinc-500">
           {canMarkDone ? (
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} className="accent-cherry" />
+              <input
+                type="checkbox"
+                checked={markDone}
+                onChange={(e) => setMarkDone(e.target.checked)}
+                className="accent-cherry"
+              />
               Mark done after sending
             </label>
           ) : (
             <span>Sent exactly as written.</span>
           )}
-          <button onClick={() => onDraftWithAi(text.trim())} disabled={busy || recording || unsure} className="font-medium underline-offset-2 hover:text-ink hover:underline disabled:opacity-40 dark:hover:text-white">
+          <button
+            onClick={() => onDraftWithAi(text.trim())}
+            disabled={busy || recording || unsure}
+            className="font-medium underline-offset-2 hover:text-ink hover:underline disabled:opacity-40 dark:hover:text-white"
+          >
             Draft with AI instead
           </button>
         </div>
-        <p className="mt-2 text-[11px] text-zinc-400">Voice is turned into text, then the audio is discarded.</p>
+        <p className="mt-2 text-[11px] text-zinc-400">
+          Voice is turned into text, then the audio is discarded.
+        </p>
 
         {(error ?? voice.error) && (
-          <p role="alert" className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry"
+          >
             {error ?? voice.error}
           </p>
         )}

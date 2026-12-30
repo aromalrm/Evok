@@ -61,6 +61,17 @@
   }
 }
 
+/* D95: the alien on its own, no circle: a thin white pixel outline and a soft cherry shadow keep it
+   readable on any card colour. While listening it glows. */
+.alien-solo {
+  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)
+    drop-shadow(0 8px 12px rgb(210 4 45 / 0.4));
+}
+.alien-solo-live {
+  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)
+    drop-shadow(0 0 14px rgb(255 51 88 / 0.85));
+}
+
 @keyframes float {
   0%,
   100% {
