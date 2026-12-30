@@ -217,6 +217,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Only Gmail's error message on a rate-limit refusal is logged, never a request, header or token. Addresses are replaced with `[email]` before logging, other characters are stripped, and the text is capped at 240 characters. Google's rate-limit messages name quotas and limits, not mail.
 
+## Review, error pages, cookie notice, footer and alien (D92 to D95), 30 December 2026
+
+- Error pages (D93) show only Next's digest as a reference, never the error's message or stack; the client log has the error's name and digest only. Home links are plain full page loads, so no app state carries over from a broken page.
+- Cookie notice (D94): the answer is stored in `localStorage` only; no new cookie, no tracker. Evok's cookies remain the HttpOnly session and the short sign-in state cookies. Future optional cookies must check `cookieChoice()`.
+- Footer flight (D92) and the alien restyle (D95) are visual only: no input handling, no data.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
