@@ -22,9 +22,8 @@ import {
 import { GoogleMark } from "./onboarding";
 
 /*
- * D98 (preview): the landing page, redesigned in five places. It reuses the current page's phone,
- * panels and FAQ. Served at /preview/landing only, until the developer approves; then it replaces
- * `Landing` and the preview route goes.
+ * D98: the landing page for signed-out visitors (first D48), redesigned in five places. The phone,
+ * panels and FAQ live in landing.tsx.
  *   1. Hero: the alien beside the swiping phone, saying what each card is; Done and To-do labels
  *      light up with each swipe.
  *   2. How it works: one step strip with a small live demo per step; the alien walks along it.
@@ -36,7 +35,7 @@ import { GoogleMark } from "./onboarding";
 const WIDE = "mx-auto w-full max-w-6xl";
 const SECTION = "px-4 py-14 sm:px-6 sm:py-20";
 
-export function LandingNext({
+export function Landing({
   error,
   notice,
   footer,

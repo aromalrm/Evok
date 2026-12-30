@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
 import { WORDMARK_PATH } from "@/lib/wordmark";
 import { ThemeToggle } from "./theme-switch";
-import { Glow, Highlight, Landing } from "./landing";
+import { Glow, Highlight } from "./landing";
+import { Landing } from "./landing-next";
 
 /** Set once the user has finished (or skipped) the swipe tutorial on this device. */
 export const ONBOARDED_KEY = "evok:onboarded";
@@ -27,8 +28,17 @@ export function hasOnboarded(): boolean {
 
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center text-[1.65rem] leading-none text-cherry ${className}`}>
-      <svg role="img" aria-label="Evok" viewBox="0 0 27 8" shapeRendering="crispEdges" style={{ height: "0.78em", width: "auto" }} fill="currentColor">
+    <span
+      className={`inline-flex items-center text-[1.65rem] leading-none text-cherry ${className}`}
+    >
+      <svg
+        role="img"
+        aria-label="Evok"
+        viewBox="0 0 27 8"
+        shapeRendering="crispEdges"
+        style={{ height: "0.78em", width: "auto" }}
+        fill="currentColor"
+      >
         <path d={WORDMARK_PATH} />
       </svg>
     </span>
@@ -38,10 +48,22 @@ export function Wordmark({ className = "" }: { className?: string }) {
 export function GoogleMark() {
   return (
     <svg aria-hidden viewBox="0 0 48 48" className="h-[18px] w-[18px]">
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
+      />
+      <path
+        fill="#FF3D00"
+        d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
+      />
     </svg>
   );
 }
@@ -49,12 +71,44 @@ export function GoogleMark() {
 // --- welcome ----------------------------------------------------------------------
 
 const DEMO_CARDS = [
-  { from: "Priya Natarajan", subject: "Contract redlines — need your yes by Thu", tag: "Action", due: "Due Thu", tone: "cherry", summary: "Legal flagged clause 4.2. Priya needs your approval before Thursday’s signing." },
-  { from: "Flight desk", subject: "Gate change: now departing B14", tag: "FYI", due: null, tone: "plain", summary: "Your Thursday flight now leaves at 7:45 PM from B14. Seat 2A." },
-  { from: "Weekly Digest", subject: "12 things we shipped this week", tag: "Promo", due: null, tone: "plain", summary: "Product newsletter. Low priority: one tap clears all of these." },
+  {
+    from: "Priya Natarajan",
+    subject: "Contract redlines — need your yes by Thu",
+    tag: "Action",
+    due: "Due Thu",
+    tone: "cherry",
+    summary:
+      "Legal flagged clause 4.2. Priya needs your approval before Thursday’s signing.",
+  },
+  {
+    from: "Flight desk",
+    subject: "Gate change: now departing B14",
+    tag: "FYI",
+    due: null,
+    tone: "plain",
+    summary: "Your Thursday flight now leaves at 7:45 PM from B14. Seat 2A.",
+  },
+  {
+    from: "Weekly Digest",
+    subject: "12 things we shipped this week",
+    tag: "Promo",
+    due: null,
+    tone: "plain",
+    summary: "Product newsletter. Low priority: one tap clears all of these.",
+  },
 ] as const;
 
-export function Welcome({ error, reauth, notice, footer }: { error?: string; reauth?: boolean; notice?: string; footer?: React.ReactNode }) {
+export function Welcome({
+  error,
+  reauth,
+  notice,
+  footer,
+}: {
+  error?: string;
+  reauth?: boolean;
+  notice?: string;
+  footer?: React.ReactNode;
+}) {
   // Signed-out visitors get the full landing page; someone whose Google sign-in expired gets the short reconnect screen.
   if (!reauth) return <Landing error={error} notice={notice} footer={footer} />;
   return (
@@ -62,9 +116,15 @@ export function Welcome({ error, reauth, notice, footer }: { error?: string; rea
       <Headline eyebrow="Signed out">
         Welcome <Highlight>back</Highlight>
       </Headline>
-      <Lead>Your Google sign-in expired. Reconnect to keep your inbox in sync. Nothing you did was lost.</Lead>
+      <Lead>
+        Your Google sign-in expired. Reconnect to keep your inbox in sync.
+        Nothing you did was lost.
+      </Lead>
       <div className="relative mt-8 flex flex-col items-center gap-3">
-        <a href="/api/auth/google/start" className="btn-ink gap-3 px-6 py-3.5 text-base">
+        <a
+          href="/api/auth/google/start"
+          className="btn-ink gap-3 px-6 py-3.5 text-base"
+        >
           <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
             <GoogleMark />
           </span>
@@ -100,10 +160,16 @@ function Shell({
     <div className="landing relative flex flex-1 flex-col overflow-hidden bg-zinc-50 dark:bg-black">
       <Glow />
       <header className="pt-safe relative z-10 px-3 sm:px-6">
-        <div className={`mx-auto mt-3 flex max-w-3xl items-center ${side ? "lg:max-w-6xl" : ""} justify-between gap-3 rounded-full border border-zinc-200/80 bg-white/80 py-2 pl-5 pr-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75`}>
+        <div
+          className={`mx-auto mt-3 flex max-w-3xl items-center ${side ? "lg:max-w-6xl" : ""} justify-between gap-3 rounded-full border border-zinc-200/80 bg-white/80 py-2 pl-5 pr-2 shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/75`}
+        >
           <Wordmark className="text-[1.45rem]" />
           {step !== undefined && (
-            <div className="flex items-center gap-1.5" role="img" aria-label={`Step ${step + 1} of 3`}>
+            <div
+              className="flex items-center gap-1.5"
+              role="img"
+              aria-label={`Step ${step + 1} of 3`}
+            >
               {[0, 1, 2].map((i) => (
                 <span
                   key={i}
@@ -115,7 +181,10 @@ function Shell({
           <div className="flex items-center gap-1">
             <ThemeToggle />
             {onSkip && (
-              <button onClick={onSkip} className="rounded-full px-3 py-2 text-sm font-medium text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-white">
+              <button
+                onClick={onSkip}
+                className="rounded-full px-3 py-2 text-sm font-medium text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-white"
+              >
                 Skip
               </button>
             )}
@@ -132,7 +201,9 @@ function Shell({
           </div>
         </main>
       ) : (
-        <main className="relative mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-12 pt-14 text-center sm:pt-20">{children}</main>
+        <main className="relative mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-12 pt-14 text-center sm:pt-20">
+          {children}
+        </main>
       )}
       {footer && <div className="relative">{footer}</div>}
     </div>
@@ -142,49 +213,101 @@ function Shell({
 /** True inside the PC split screen: words line up on the left instead of the centre. */
 const Split = createContext(false);
 
-function Headline({ eyebrow, children }: { eyebrow?: string; children: React.ReactNode }) {
+function Headline({
+  eyebrow,
+  children,
+}: {
+  eyebrow?: string;
+  children: React.ReactNode;
+}) {
   const split = useContext(Split);
   return (
     <>
       {eyebrow && (
-        <p className={`mx-auto inline-flex animate-rise items-center gap-2 self-center rounded-full ${split ? "lg:mx-0 lg:self-start" : ""} border border-zinc-200/80 bg-white px-3 py-1 text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400`}>
+        <p
+          className={`mx-auto inline-flex animate-rise items-center gap-2 self-center rounded-full ${split ? "lg:mx-0 lg:self-start" : ""} border border-zinc-200/80 bg-white px-3 py-1 text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400`}
+        >
           <span className="h-1.5 w-1.5 rounded-full bg-cherry" />
           {eyebrow}
         </p>
       )}
       {/* Two-part screens (the tutorial) are tighter on phones, so the card below shows without scrolling. */}
-      <h1 className={`animate-rise font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl ${split ? "mt-4 text-[2.25rem] sm:mt-5 lg:text-[4.25rem] lg:leading-[1.02]" : "mt-5 text-[2.6rem]"}`}>{children}</h1>
+      <h1
+        className={`animate-rise font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl ${split ? "mt-4 text-[2.25rem] sm:mt-5 lg:text-[4.25rem] lg:leading-[1.02]" : "mt-5 text-[2.6rem]"}`}
+      >
+        {children}
+      </h1>
     </>
   );
 }
 
 function Lead({ children }: { children: React.ReactNode }) {
   const split = useContext(Split);
-  return <p className={`mx-auto max-w-md animate-rise leading-relaxed text-zinc-600 dark:text-zinc-400 ${split ? "mt-3 text-base sm:mt-5 sm:text-lg lg:mx-0 lg:text-xl" : "mt-5 text-lg"}`}>{children}</p>;
-}
-
-function Note({ role, children }: { role: "status" | "alert"; children: React.ReactNode }) {
   return (
-    <p role={role} className="max-w-md rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-[#ff4d6d]">
+    <p
+      className={`mx-auto max-w-md animate-rise leading-relaxed text-zinc-600 dark:text-zinc-400 ${split ? "mt-3 text-base sm:mt-5 sm:text-lg lg:mx-0 lg:text-xl" : "mt-5 text-lg"}`}
+    >
       {children}
     </p>
   );
 }
 
-const PANEL = "rounded-[2rem] border border-zinc-200/80 bg-white text-left shadow-[0_30px_60px_-30px_rgb(10_10_11/0.25)] dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-none";
+function Note({
+  role,
+  children,
+}: {
+  role: "status" | "alert";
+  children: React.ReactNode;
+}) {
+  return (
+    <p
+      role={role}
+      className="max-w-md rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-[#ff4d6d]"
+    >
+      {children}
+    </p>
+  );
+}
 
-const CARD = "rounded-[1.75rem] bg-white text-ink shadow-[0_30px_60px_-24px_rgb(10_10_11/0.3)] ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:text-white dark:ring-zinc-800";
+const PANEL =
+  "rounded-[2rem] border border-zinc-200/80 bg-white text-left shadow-[0_30px_60px_-30px_rgb(10_10_11/0.25)] dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-none";
+
+const CARD =
+  "rounded-[1.75rem] bg-white text-ink shadow-[0_30px_60px_-24px_rgb(10_10_11/0.3)] ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:text-white dark:ring-zinc-800";
 const cardBg = (hot: boolean) => ({
-  backgroundImage: hot ? "radial-gradient(90% 55% at 100% 0%, rgb(210 4 45 / 0.10), transparent 70%)" : undefined,
+  backgroundImage: hot
+    ? "radial-gradient(90% 55% at 100% 0%, rgb(210 4 45 / 0.10), transparent 70%)"
+    : undefined,
 });
 
 // --- importing --------------------------------------------------------------------
 
-export function Importing({ count, name }: { count: number; name?: string | null }) {
+export function Importing({
+  count,
+  name,
+}: {
+  count: number;
+  name?: string | null;
+}) {
   const steps = [
-    { label: "Gmail connected", sub: "Read access only. Nothing sends without your tap.", state: "done" },
-    { label: "Reading the last 7 days", sub: count > 0 ? `${count.toLocaleString()} conversations so far` : "Fetching your threads", state: "active" },
-    { label: "Ranking by what needs you", sub: "A score and a one-line summary on every thread", state: "next" },
+    {
+      label: "Gmail connected",
+      sub: "Read access only. Nothing sends without your tap.",
+      state: "done",
+    },
+    {
+      label: "Reading the last 7 days",
+      sub:
+        count > 0
+          ? `${count.toLocaleString()} conversations so far`
+          : "Fetching your threads",
+      state: "active",
+    },
+    {
+      label: "Ranking by what needs you",
+      sub: "A score and a one-line summary on every thread",
+      state: "next",
+    },
   ] as const;
   return (
     <Shell side={<ImportSteps steps={steps} />}>
@@ -193,39 +316,68 @@ export function Importing({ count, name }: { count: number; name?: string | null
         <br />
         reading your <Highlight>inbox</Highlight>
       </Headline>
-      <Lead>Under a minute for most inboxes. You can close the tab: it picks up where it left off.</Lead>
+      <Lead>
+        Under a minute for most inboxes. You can close the tab: it picks up
+        where it left off.
+      </Lead>
     </Shell>
   );
 }
 
-function ImportSteps({ steps }: { steps: readonly { label: string; sub: string; state: "done" | "active" | "next" }[] }) {
+function ImportSteps({
+  steps,
+}: {
+  steps: readonly {
+    label: string;
+    sub: string;
+    state: "done" | "active" | "next";
+  }[];
+}) {
   return (
-      <div className={`${PANEL} mt-10 animate-rise p-6 sm:p-7 lg:mt-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none dark:lg:bg-transparent`}>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900" role="progressbar" aria-label="Importing your inbox">
-          <div className="h-full w-full animate-shimmer rounded-full bg-[linear-gradient(90deg,transparent,var(--color-cherry),transparent)] bg-[length:50%_100%] bg-no-repeat" />
-        </div>
-        <ol className="mt-6 space-y-5">
-          {steps.map((s) => (
-            <li key={s.label} className="flex items-start gap-4">
-              <span
-                className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-2xl text-sm font-bold ${
-                  s.state === "done"
-                    ? "bg-cherry text-white"
-                    : s.state === "active"
-                      ? "bg-ink text-white dark:bg-white dark:text-ink"
-                      : "bg-zinc-100 text-zinc-400 dark:bg-zinc-900 dark:text-zinc-600"
-                }`}
-              >
-                {s.state === "done" ? "✓" : s.state === "active" ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : ""}
-              </span>
-              <span>
-                <span className={`block font-bold ${s.state === "next" ? "text-zinc-400 dark:text-zinc-600" : ""}`}>{s.label}</span>
-                <span className="mt-0.5 block text-sm text-zinc-500">{s.sub}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+    <div
+      className={`${PANEL} mt-10 animate-rise p-6 sm:p-7 lg:mt-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none dark:lg:bg-transparent`}
+    >
+      <div
+        className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900"
+        role="progressbar"
+        aria-label="Importing your inbox"
+      >
+        <div className="h-full w-full animate-shimmer rounded-full bg-[linear-gradient(90deg,transparent,var(--color-cherry),transparent)] bg-[length:50%_100%] bg-no-repeat" />
       </div>
+      <ol className="mt-6 space-y-5">
+        {steps.map((s) => (
+          <li key={s.label} className="flex items-start gap-4">
+            <span
+              className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-2xl text-sm font-bold ${
+                s.state === "done"
+                  ? "bg-cherry text-white"
+                  : s.state === "active"
+                    ? "bg-ink text-white dark:bg-white dark:text-ink"
+                    : "bg-zinc-100 text-zinc-400 dark:bg-zinc-900 dark:text-zinc-600"
+              }`}
+            >
+              {s.state === "done" ? (
+                "✓"
+              ) : s.state === "active" ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              ) : (
+                ""
+              )}
+            </span>
+            <span>
+              <span
+                className={`block font-bold ${s.state === "next" ? "text-zinc-400 dark:text-zinc-600" : ""}`}
+              >
+                {s.label}
+              </span>
+              <span className="mt-0.5 block text-sm text-zinc-500">
+                {s.sub}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -234,7 +386,13 @@ function ImportSteps({ steps }: { steps: readonly { label: string; sub: string; 
 type Step = "done" | "later" | "tone";
 
 /** First-run walkthrough: practise both swipes on sample cards, then set an optional drafting tone. */
-export function Tutorial({ initialTone, onFinish }: { initialTone: string | null; onFinish: (tone: string | null) => void }) {
+export function Tutorial({
+  initialTone,
+  onFinish,
+}: {
+  initialTone: string | null;
+  onFinish: (tone: string | null) => void;
+}) {
   const [step, setStep] = useState<Step>("done");
   const [tone, setTone] = useState(initialTone ?? "");
   const [saving, setSaving] = useState(false);
@@ -254,7 +412,10 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
         saved = res.tonePreference;
       } catch (err) {
         setSaving(false);
-        setError(limitMessage(err) ?? "Couldn't save that. You can set it later in Settings.");
+        setError(
+          limitMessage(err) ??
+            "Couldn't save that. You can set it later in Settings.",
+        );
         return;
       }
     }
@@ -270,7 +431,11 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
 
   const toneButton = (
     <div className="mt-auto flex flex-col items-center gap-4 pt-10 lg:mt-10 lg:items-start lg:pt-0">
-      <button onClick={() => void finish(true)} disabled={saving} className="btn-ink w-full max-w-sm py-4 text-base">
+      <button
+        onClick={() => void finish(true)}
+        disabled={saving}
+        className="btn-ink w-full max-w-sm py-4 text-base"
+      >
         {saving ? "Saving…" : "Open my inbox"}
       </button>
       <ShortcutLegend />
@@ -279,10 +444,16 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
 
   const side =
     step !== "tone" ? (
-      <PracticeCard key={step} direction={step === "done" ? "right" : "left"} onComplete={() => setStep(step === "done" ? "later" : "tone")} />
+      <PracticeCard
+        key={step}
+        direction={step === "done" ? "right" : "left"}
+        onComplete={() => setStep(step === "done" ? "later" : "tone")}
+      />
     ) : (
       <div className="flex flex-col">
-        <div className={`${PANEL} mt-6 animate-rise p-5 sm:mt-10 sm:p-6 lg:mt-0`}>
+        <div
+          className={`${PANEL} mt-6 animate-rise p-5 sm:mt-10 sm:p-6 lg:mt-0`}
+        >
           <label className="block">
             <span className="text-sm font-bold">Your writing tone</span>
             <textarea
@@ -294,23 +465,29 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
             />
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
-            {["Short and direct", "Friendly, casual", "Formal and precise"].map((t) => (
-              <button
-                key={t}
-                onClick={() => setTone(t)}
-                aria-pressed={tone === t}
-                className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                  tone === t
-                    ? "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-white"
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+            {["Short and direct", "Friendly, casual", "Formal and precise"].map(
+              (t) => (
+                <button
+                  key={t}
+                  onClick={() => setTone(t)}
+                  aria-pressed={tone === t}
+                  className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                    tone === t
+                      ? "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink"
+                      : "border-zinc-200 bg-white text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-white"
+                  }`}
+                >
+                  {t}
+                </button>
+              ),
+            )}
           </div>
         </div>
-        {error && <p className="mt-4 text-sm text-cherry-deep dark:text-[#ff4d6d]">{error}</p>}
+        {error && (
+          <p className="mt-4 text-sm text-cherry-deep dark:text-[#ff4d6d]">
+            {error}
+          </p>
+        )}
         <div className="flex flex-1 flex-col lg:hidden">{toneButton}</div>
       </div>
     );
@@ -321,13 +498,22 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
         {step === "tone" ? (
           <>
             <Headline eyebrow="Optional">
-              How do you <span className="whitespace-nowrap"><Highlight>sound</Highlight>?</span>
+              How do you{" "}
+              <span className="whitespace-nowrap">
+                <Highlight>sound</Highlight>?
+              </span>
             </Headline>
-            <Lead>Tap the reply button on any card, then type or talk. Evok can also draft replies for you: tell it how you write so they sound like you.</Lead>
+            <Lead>
+              Tap the reply button on any card, then type or talk. Evok can also
+              draft replies for you: tell it how you write so they sound like
+              you.
+            </Lead>
           </>
         ) : (
           <>
-            <Headline eyebrow={step === "done" ? "Gesture 1 of 2" : "Gesture 2 of 2"}>
+            <Headline
+              eyebrow={step === "done" ? "Gesture 1 of 2" : "Gesture 2 of 2"}
+            >
               {step === "done" ? (
                 <>
                   Swipe right when
@@ -336,8 +522,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
                 </>
               ) : (
                 <>
-                  Swipe left for
-                  your <Highlight>To-do</Highlight>
+                  Swipe left for your <Highlight>To-do</Highlight>
                 </>
               )}
             </Headline>
@@ -372,13 +557,21 @@ function SetupSteps({ current }: { current: number }) {
         >
           <span
             className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold ${
-              i < current ? "bg-cherry text-white" : i === current ? "bg-ink text-white dark:bg-white dark:text-ink" : "bg-zinc-100 text-zinc-400 dark:bg-zinc-900 dark:text-zinc-600"
+              i < current
+                ? "bg-cherry text-white"
+                : i === current
+                  ? "bg-ink text-white dark:bg-white dark:text-ink"
+                  : "bg-zinc-100 text-zinc-400 dark:bg-zinc-900 dark:text-zinc-600"
             }`}
           >
             {i < current ? "✓" : i + 1}
           </span>
           <span>
-            <span className={`block font-semibold ${i > current ? "text-zinc-400 dark:text-zinc-600" : ""}`}>{st.title}</span>
+            <span
+              className={`block font-semibold ${i > current ? "text-zinc-400 dark:text-zinc-600" : ""}`}
+            >
+              {st.title}
+            </span>
             <span className="block text-sm text-zinc-500">{st.sub}</span>
           </span>
         </li>
@@ -392,19 +585,37 @@ function DemoCardBody({ card }: { card: (typeof DEMO_CARDS)[number] }) {
     <>
       <div className="flex items-start justify-between gap-3">
         <span className="flex flex-wrap gap-1.5">
-          {card.tone === "cherry" && <span className="rounded-full bg-cherry px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white">High priority</span>}
-          <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{card.tag}</span>
-          {card.due && <span className="rounded-full bg-ink px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white dark:bg-white dark:text-ink">{card.due}</span>}
+          {card.tone === "cherry" && (
+            <span className="rounded-full bg-cherry px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white">
+              High priority
+            </span>
+          )}
+          <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+            {card.tag}
+          </span>
+          {card.due && (
+            <span className="rounded-full bg-ink px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white dark:bg-white dark:text-ink">
+              {card.due}
+            </span>
+          )}
         </span>
         <span className="flex shrink-0 items-center gap-2 pt-1 text-sm text-zinc-500">
-          {card.tone === "cherry" && <span className="h-2 w-2 rounded-full bg-cherry" />}
+          {card.tone === "cherry" && (
+            <span className="h-2 w-2 rounded-full bg-cherry" />
+          )}
           9:41 AM
         </span>
       </div>
       <div className="mt-auto">
-        <p className="text-[15px] font-semibold text-zinc-500 dark:text-zinc-400">{card.from}</p>
-        <p className="mt-1.5 text-[1.4rem] font-semibold leading-[1.15] tracking-[-0.035em]">{card.subject}</p>
-        <p className="mt-3 rounded-2xl bg-zinc-50 p-3.5 text-[14px] leading-snug text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">{card.summary}</p>
+        <p className="text-[15px] font-semibold text-zinc-500 dark:text-zinc-400">
+          {card.from}
+        </p>
+        <p className="mt-1.5 text-[1.4rem] font-semibold leading-[1.15] tracking-[-0.035em]">
+          {card.subject}
+        </p>
+        <p className="mt-3 rounded-2xl bg-zinc-50 p-3.5 text-[14px] leading-snug text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
+          {card.summary}
+        </p>
       </div>
     </>
   );
@@ -412,19 +623,37 @@ function DemoCardBody({ card }: { card: (typeof DEMO_CARDS)[number] }) {
 
 export function ShortcutLegend({ className = "" }: { className?: string }) {
   return (
-    <p className={`hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-zinc-500 sm:flex ${className}`}>
-      <span><span className="kbd">→</span> done</span>
-      <span><span className="kbd">←</span> to-do</span>
-      <span><span className="kbd">↵</span> open</span>
-      <span><span className="kbd">R</span> reply</span>
-      <span><span className="kbd">Z</span> undo</span>
+    <p
+      className={`hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-zinc-500 sm:flex ${className}`}
+    >
+      <span>
+        <span className="kbd">→</span> done
+      </span>
+      <span>
+        <span className="kbd">←</span> to-do
+      </span>
+      <span>
+        <span className="kbd">↵</span> open
+      </span>
+      <span>
+        <span className="kbd">R</span> reply
+      </span>
+      <span>
+        <span className="kbd">Z</span> undo
+      </span>
     </p>
   );
 }
 
 const PRACTICE_THRESHOLD = 90;
 
-function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; onComplete: () => void }) {
+function PracticeCard({
+  direction,
+  onComplete,
+}: {
+  direction: "left" | "right";
+  onComplete: () => void;
+}) {
   const [dx, setDx] = useState(0);
   const [gone, setGone] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -447,7 +676,10 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((direction === "right" && e.key === "ArrowRight") || (direction === "left" && e.key === "ArrowLeft")) {
+      if (
+        (direction === "right" && e.key === "ArrowRight") ||
+        (direction === "left" && e.key === "ArrowLeft")
+      ) {
         e.preventDefault();
         flyRef.current();
       }
@@ -461,63 +693,74 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
 
   return (
     <div className="mt-6 animate-rise sm:mt-10 lg:mt-0">
-    <div className="relative mx-auto h-72 max-w-sm text-left sm:h-80 lg:h-96">
-      <div
-        className={`absolute -inset-3 grid rounded-[2.25rem] border-2 border-dashed px-6 ${
-          direction === "right" ? "place-items-center justify-end border-cherry/50 bg-cherry/5" : "place-items-center justify-start border-zinc-300 bg-white/60 dark:border-zinc-700 dark:bg-zinc-950/60"
-        }`}
-      >
-        <span className={`text-xs font-extrabold uppercase tracking-wide ${direction === "right" ? "text-cherry" : "text-zinc-400"}`}>
-          {direction === "right" ? "Done →" : "← To-do"}
-        </span>
-      </div>
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={`Practice card. Swipe ${direction}.`}
-        onPointerDown={(e) => {
-          start.current = e.clientX;
-          setDragging(true);
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => start.current !== null && setDx(e.clientX - start.current)}
-        onPointerUp={() => {
-          start.current = null;
-          setDragging(false);
-          if (dx * sign > PRACTICE_THRESHOLD) fly();
-          else setDx(0);
-        }}
-        onPointerCancel={() => {
-          start.current = null;
-          setDragging(false);
-          setDx(0);
-        }}
-        className={`${CARD} absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col overflow-hidden p-6 active:cursor-grabbing`}
-        style={{
-          transform: `translateX(${dx}px) rotate(${dx / 22}deg)`,
-          transition: dragging && !gone ? "none" : "transform 260ms cubic-bezier(0.2,0.8,0.2,1)",
-          ...cardBg(direction === "right"),
-        }}
-      >
+      <div className="relative mx-auto h-72 max-w-sm text-left sm:h-80 lg:h-96">
         <div
-          className={`pointer-events-none absolute inset-0 ${direction === "right" ? "bg-cherry" : "bg-zinc-400"}`}
-          style={{ opacity: progress * 0.16 }}
-        />
-        <div className="relative flex flex-1 flex-col">
-          <DemoCardBody card={card} />
-        </div>
-        {dx === 0 && !gone && (
+          className={`absolute -inset-3 grid rounded-[2.25rem] border-2 border-dashed px-6 ${
+            direction === "right"
+              ? "place-items-center justify-end border-cherry/50 bg-cherry/5"
+              : "place-items-center justify-start border-zinc-300 bg-white/60 dark:border-zinc-700 dark:bg-zinc-950/60"
+          }`}
+        >
           <span
-            aria-hidden
-            className={`pointer-events-none absolute top-1/2 h-12 w-12 -translate-y-1/2 rounded-full border-2 border-cherry/50 bg-cherry/10 ${
-              direction === "right" ? "left-10 animate-[nudge-right_1.6s_ease-in-out_infinite]" : "right-10 animate-[nudge-left_1.6s_ease-in-out_infinite]"
-            }`}
+            className={`text-xs font-extrabold uppercase tracking-wide ${direction === "right" ? "text-cherry" : "text-zinc-400"}`}
+          >
+            {direction === "right" ? "Done →" : "← To-do"}
+          </span>
+        </div>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Practice card. Swipe ${direction}.`}
+          onPointerDown={(e) => {
+            start.current = e.clientX;
+            setDragging(true);
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) =>
+            start.current !== null && setDx(e.clientX - start.current)
+          }
+          onPointerUp={() => {
+            start.current = null;
+            setDragging(false);
+            if (dx * sign > PRACTICE_THRESHOLD) fly();
+            else setDx(0);
+          }}
+          onPointerCancel={() => {
+            start.current = null;
+            setDragging(false);
+            setDx(0);
+          }}
+          className={`${CARD} absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col overflow-hidden p-6 active:cursor-grabbing`}
+          style={{
+            transform: `translateX(${dx}px) rotate(${dx / 22}deg)`,
+            transition:
+              dragging && !gone
+                ? "none"
+                : "transform 260ms cubic-bezier(0.2,0.8,0.2,1)",
+            ...cardBg(direction === "right"),
+          }}
+        >
+          <div
+            className={`pointer-events-none absolute inset-0 ${direction === "right" ? "bg-cherry" : "bg-zinc-400"}`}
+            style={{ opacity: progress * 0.16 }}
           />
-        )}
-      </div>
-      <style>{`@keyframes nudge-right{0%,100%{transform:translate(0,-50%);opacity:0}20%{opacity:1}70%{transform:translate(140px,-50%);opacity:0}}
+          <div className="relative flex flex-1 flex-col">
+            <DemoCardBody card={card} />
+          </div>
+          {dx === 0 && !gone && (
+            <span
+              aria-hidden
+              className={`pointer-events-none absolute top-1/2 h-12 w-12 -translate-y-1/2 rounded-full border-2 border-cherry/50 bg-cherry/10 ${
+                direction === "right"
+                  ? "left-10 animate-[nudge-right_1.6s_ease-in-out_infinite]"
+                  : "right-10 animate-[nudge-left_1.6s_ease-in-out_infinite]"
+              }`}
+            />
+          )}
+        </div>
+        <style>{`@keyframes nudge-right{0%,100%{transform:translate(0,-50%);opacity:0}20%{opacity:1}70%{transform:translate(140px,-50%);opacity:0}}
 @keyframes nudge-left{0%,100%{transform:translate(0,-50%);opacity:0}20%{opacity:1}70%{transform:translate(-140px,-50%);opacity:0}}`}</style>
-    </div>
+      </div>
       <div className="mt-8 flex items-center justify-center gap-5">
         <button
           type="button"
@@ -541,9 +784,12 @@ function PracticeCard({ direction, onComplete }: { direction: "left" | "right"; 
       <p className="mt-4 text-sm text-zinc-500">
         Drag the card{" "}
         <span className="hidden sm:inline">
-          or press <span className="kbd">{direction === "right" ? "→" : "←"}</span>
+          or press{" "}
+          <span className="kbd">{direction === "right" ? "→" : "←"}</span>
         </span>
-        <span className="sm:hidden">or tap {direction === "right" ? "✓" : "←"}</span>
+        <span className="sm:hidden">
+          or tap {direction === "right" ? "✓" : "←"}
+        </span>
       </p>
     </div>
   );

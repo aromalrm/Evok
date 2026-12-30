@@ -1,15 +1,12 @@
 "use client";
 
-import { CookieNotice } from "./cookie-notice";
 import { useEffect, useRef, useState } from "react";
-import { FooterWordmark } from "./footer-wordmark";
 import { GoogleMark, Wordmark } from "./onboarding";
 import { ThemeToggle } from "./theme-switch";
 
 /*
- * The public homepage for signed-out visitors (PRD D48). Layout modelled on a soft, centred
- * product page: floating pill nav, big headline with a highlighted phrase, a phone showing the
- * product, feature panels with live-looking UI, promise cards, FAQ and a giant wordmark footer.
+ * Parts of the public homepage for signed-out visitors (PRD D48, D98): the top bar, the drawn
+ * phone and its swiping stack, the feature panels and the FAQ. The page itself is landing-next.tsx.
  * All words and mock-ups are Evok's own. Black, white and cherry, in light and dark mode.
  */
 
@@ -48,38 +45,6 @@ export function useReveal() {
     return () => io.disconnect();
   }, []);
   return root;
-}
-
-export function Landing({
-  error,
-  notice,
-  footer,
-}: {
-  error?: string;
-  notice?: string;
-  footer?: React.ReactNode;
-}) {
-  const root = useReveal();
-  return (
-    <div
-      ref={root}
-      className="landing flex flex-1 flex-col bg-zinc-50 dark:bg-black"
-    >
-      <TopBar />
-      <CookieNotice />
-      <main>
-        <Hero error={error} notice={notice} />
-        <HowItWorks />
-        <Sorted />
-        <PairPanels />
-        <Promises />
-        <Faq />
-        <Closing />
-      </main>
-      <BigWordmark footer={footer} />
-      <StickyStart />
-    </div>
-  );
 }
 
 /**
@@ -220,64 +185,6 @@ export function TopBar() {
         )}
       </div>
     </header>
-  );
-}
-
-// --- hero --------------------------------------------------------------------------------
-
-function Hero({ error, notice }: { error?: string; notice?: string }) {
-  return (
-    <section
-      id="top"
-      className="relative overflow-hidden px-6 pt-16 text-center sm:pt-24"
-    >
-      <Glow />
-      <h1 className="relative mx-auto max-w-3xl text-[2.9rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-7xl">
-        Email, sorted before
-        <br className="hidden sm:block" /> you <Highlight>open it</Highlight>
-      </h1>
-      <p className="relative mx-auto mt-6 max-w-md text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
-        Evok reads your Gmail, ranks what matters, and hands it to you one card
-        at a time. Swipe right when it&apos;s done, left for To-do.
-      </p>
-      <div className="relative mt-8 flex flex-col items-center gap-3">
-        <a
-          href={SIGN_IN}
-          data-start
-          className="btn-ink gap-3 px-6 py-3.5 text-base"
-        >
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
-            <GoogleMark />
-          </span>
-          Continue with Google
-        </a>
-        <span className="text-sm text-zinc-500">
-          Free while in beta · Works on any phone
-        </span>
-        {notice && (
-          <p
-            role="status"
-            className="max-w-md rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-[#ff4d6d]"
-          >
-            {notice}
-          </p>
-        )}
-        {error && (
-          <p
-            role="alert"
-            className="max-w-md rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-[#ff4d6d]"
-          >
-            {error}
-          </p>
-        )}
-      </div>
-      {/* The whole phone, showing Evok's inbox as it really looks. */}
-      <div className="relative mx-auto mt-12 w-[78%] max-w-[330px] pb-16 sm:mt-16 sm:pb-24">
-        <Phone>
-          <PhoneStack />
-        </Phone>
-      </div>
-    </section>
   );
 }
 
@@ -700,79 +607,6 @@ export function PhoneStack({
   );
 }
 
-// --- how it works --------------------------------------------------------------------------
-
-const STEPS = [
-  {
-    title: "Connect Gmail",
-    body: "Sign in with Google. Evok imports your last week in seconds, then the rest of the month quietly.",
-    icon: <path d="M4 7l8 6 8-6M4 7v10h16V7M4 7h16" />,
-  },
-  {
-    title: "Swipe",
-    body: "Right is done, left is to-do. Every swipe has undo.",
-    icon: <path d="M5 12h14M13 6l6 6-6 6" />,
-  },
-  {
-    title: "Reply by voice",
-    body: "Say your points. Evok drafts it in your tone.",
-    icon: (
-      <path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v3" />
-    ),
-  },
-  {
-    title: "Ask your inbox",
-    body: "“When is my flight?” Answers cite the email.",
-    icon: <path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM20 20l-4-4" />,
-  },
-];
-
-function HowItWorks() {
-  return (
-    <section
-      id="how"
-      className="scroll-mt-24 px-6 pb-8 pt-28 text-center sm:pt-36"
-    >
-      <h2 className="reveal mx-auto max-w-3xl text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-6xl">
-        One stack,{" "}
-        <span className="text-cherry dark:text-[#ff4d6d]">every inbox,</span>{" "}
-        always ranked.
-      </h2>
-      <p className="reveal mx-auto mt-5 max-w-lg text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
-        Up to three Gmail accounts in one card stack. Evok reads, ranks and
-        summarises, so the most important email is always on top.
-      </p>
-      <ol className="reveal mx-auto mt-12 grid max-w-5xl gap-3 text-left sm:grid-cols-2 lg:grid-cols-4">
-        {STEPS.map((s) => (
-          <li
-            key={s.title}
-            className="rounded-[1.75rem] border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950"
-          >
-            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-ink text-white dark:bg-white dark:text-ink">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                {s.icon}
-              </svg>
-            </span>
-            <p className="mt-4 font-bold">{s.title}</p>
-            <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-              {s.body}
-            </p>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 // --- "already sorted" panel ------------------------------------------------------------------
 
 const COLUMNS = [
@@ -1015,52 +849,6 @@ export const PROMISES = [
   ],
 ];
 
-function Promises() {
-  return (
-    <section id="privacy" className="scroll-mt-24 px-6 py-20 text-center">
-      <p className="reveal text-sm font-medium text-zinc-500">Your data</p>
-      <h2 className="reveal mx-auto mt-3 max-w-2xl text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
-        Here&apos;s what we promise.
-      </h2>
-      <ul className="reveal mx-auto mt-12 grid max-w-5xl gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
-        {PROMISES.map(([t, d]) => (
-          <li
-            key={t}
-            className="rounded-[1.75rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950"
-          >
-            <span
-              aria-hidden
-              className="grid h-8 w-8 place-items-center rounded-full bg-cherry-soft text-cherry dark:bg-cherry/20 dark:text-[#ff4d6d]"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M5 12l5 5 9-10" />
-              </svg>
-            </span>
-            <p className="mt-4 font-bold">{t}</p>
-            <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-              {d}
-            </p>
-          </li>
-        ))}
-      </ul>
-      <a
-        href="/privacy"
-        className="reveal mt-8 inline-block font-semibold underline decoration-cherry decoration-2 underline-offset-4"
-      >
-        Read the privacy policy
-      </a>
-    </section>
-  );
-}
-
 // --- FAQ -----------------------------------------------------------------------------------------
 
 const FAQS = [
@@ -1121,57 +909,5 @@ export function Faq() {
         </div>
       </div>
     </section>
-  );
-}
-
-// --- closing -------------------------------------------------------------------------------------
-
-function Closing() {
-  return (
-    <section className="px-4 pb-24 sm:px-6">
-      <div className="reveal mx-auto grid max-w-5xl items-center gap-10 overflow-hidden rounded-[2.25rem] border border-zinc-200/80 bg-white px-7 pt-10 sm:px-12 lg:grid-cols-2 lg:pt-0 dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="text-center lg:py-16 lg:text-left">
-          <h2 className="text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
-            You decide.
-            <br />
-            Evok does
-            <br />
-            the sorting.
-          </h2>
-          <p className="mx-auto mt-5 max-w-sm leading-relaxed text-zinc-600 lg:mx-0 dark:text-zinc-400">
-            Your first ranked stack is ready a minute after you sign in.
-          </p>
-          <a
-            href={SIGN_IN}
-            data-start
-            className="btn-ink mt-7 gap-3 px-6 py-3.5 text-base"
-          >
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-white">
-              <GoogleMark />
-            </span>
-            Continue with Google
-          </a>
-        </div>
-        <div className="mx-auto -mb-24 w-full max-w-[300px] lg:-mb-32 lg:mt-12">
-          <Phone tilt>
-            <PhoneStack start={5} />
-          </Phone>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// --- giant wordmark footer ------------------------------------------------------------------
-
-function BigWordmark({ footer }: { footer?: React.ReactNode }) {
-  return (
-    <div className="overflow-hidden bg-zinc-50 dark:bg-black">
-      {/* D90: the alien beams the letters up as the cursor passes over them. */}
-      <FooterWordmark />
-      <div data-start-end className="mt-10">
-        {footer}
-      </div>
-    </div>
   );
 }
