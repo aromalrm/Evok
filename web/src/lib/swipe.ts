@@ -152,6 +152,24 @@ export function fanStyle(depth: number, reducedMotion = prefersReducedMotion()):
 }
 
 /**
+ * D99 (preview): a neat stack on PC instead of the fan. The next two cards sit straight behind the
+ * top one, a little smaller, showing only a thin edge above it; the fourth waits hidden. The next
+ * card grows into place as the top one is dragged away (--turn), as in the fan.
+ */
+export function stackStyle(depth: number, reducedMotion = prefersReducedMotion()): React.CSSProperties {
+  if (depth === 0) return { zIndex: 10 };
+  const transition = reducedMotion ? undefined : `transform ${TILT_MS}ms cubic-bezier(0.2,0.9,0.3,1), opacity ${TILT_MS}ms`;
+  const lift = 3.2 * Math.min(depth, 2);
+  const scale = 1 - 0.05 * Math.min(depth, 2);
+  const base = { zIndex: 10 - depth, transformOrigin: "50% 0%", transition };
+  if (depth === 1) {
+    const rest = "(1 - var(--turn, 0))";
+    return { ...base, transform: `translateY(calc(-${lift}% * ${rest})) scale(calc(${scale} + ${1 - scale} * var(--turn, 0)))` };
+  }
+  return { ...base, transform: `translateY(-${lift}%) scale(${scale})`, opacity: depth > 2 ? 0 : 1 };
+}
+
+/**
  * D71: a swipe turns the card like a page in a book. It hinges on the edge away from the finger,
  * and its free edge stays under the finger (the turn angle is worked out from how far it moved).
  * Let go early and it settles back flat; past the swipe point it turns away and is gone at 90°,
