@@ -11,9 +11,12 @@ import { cooldownBucket } from "../sync/cooldown";
  * person is looking at always have room; nothing goes past SCREEN_UNITS.
  *
  * Stored in rate_limits (no new table): bucket "gmail_units:<account id>", a one-minute window.
+ * D96: a fixed window lets the end of one minute and the start of the next fall inside one
+ * rolling minute, so up to twice the allowance can reach Google in 60 s. The allowance is kept
+ * under half of Google's limit for that reason (2 x 2,400 = 4,800 < 6,000).
  */
-export const SCREEN_UNITS = 3000;
-export const BACKGROUND_UNITS = 2400;
+export const SCREEN_UNITS = 2400;
+export const BACKGROUND_UNITS = 1800;
 const WINDOW_MS = 60_000;
 
 /** Gmail's quota cost of each call we make (developers.google.com/gmail/api/reference/quota). */

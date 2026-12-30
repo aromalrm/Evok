@@ -223,6 +223,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - Cookie notice (D94): the answer is stored in `localStorage` only; no new cookie, no tracker. Evok's cookies remain the HttpOnly session and the short sign-in state cookies. Future optional cookies must check `cookieChoice()`.
 - Footer flight (D92) and the alien restyle (D95) are visual only: no input handling, no data.
 
+## Review, Gmail pacing (D96), 30 December 2026
+
+- Fewer outbound calls only: no new data, inputs or logs. Gmail rate-limit refusals are no longer retried in the request; OAuth, OpenAI and embedding calls keep their retries.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
