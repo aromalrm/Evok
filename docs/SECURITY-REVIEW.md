@@ -231,6 +231,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - An in-memory map from inbox id to a timestamp; no mail data, no logs. Capped at 5,000 entries (cleared past that) so it cannot grow without bound. Only delays calls; never skips or reorders the budget and cool-down checks, which still run first.
 
+## Review, landing redesign (D98), 30 December 2026
+
+- Visual only: no new inputs, requests or data. The temporary /preview/landing route was removed when the design was approved.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

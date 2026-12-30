@@ -72,6 +72,53 @@
     drop-shadow(0 0 14px rgb(255 51 88 / 0.85));
 }
 
+/* D98 landing preview: the step strip's small demos. */
+@keyframes fill {
+  0% {
+    transform: scaleX(0.05);
+  }
+  70%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes swipe-demo {
+  0%,
+  25% {
+    transform: none;
+  }
+  45% {
+    transform: translateX(120%) rotate(12deg);
+    opacity: 0;
+  }
+  55% {
+    transform: none;
+    opacity: 0;
+  }
+  70%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+  95% {
+    transform: translateX(-120%) rotate(-12deg);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+
 @keyframes float {
   0%,
   100% {

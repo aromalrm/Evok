@@ -21,7 +21,9 @@ const CHERRY = [210, 4, 45];
  * the flight the alien hovers at rest over the "k" and the letters settle. The letters are the logo's own
  * pixels, unchanged: each letter is drawn from the same path, only moved as a whole.
  */
-export function FooterWordmark() {
+export function FooterWordmark({
+  compact = false,
+}: { compact?: boolean } = {}) {
   const box = useRef<HTMLDivElement>(null);
   const ufo = useRef<HTMLDivElement>(null);
   const beam = useRef<SVGPolygonElement>(null);
@@ -170,7 +172,7 @@ export function FooterWordmark() {
     <div
       ref={box}
       aria-hidden
-      className="relative select-none overflow-hidden px-4 pt-28 sm:pt-44"
+      className={`relative select-none overflow-hidden px-4 ${compact ? "pt-24 sm:pt-32" : "pt-28 sm:pt-44"}`}
     >
       <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible motion-reduce:hidden">
         <defs>
