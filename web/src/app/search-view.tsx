@@ -1,7 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { api, ApiError, limitMessage } from "@/lib/api";
+import { usePreview } from "@/lib/preview-flag";
+import { Highlight } from "./landing";
+
+/** D102: the last few questions asked, kept on this device only (cleared at sign-out). */
+const RECENT_KEY = "evok:recent-questions";
+const RECENT_MAX = 5;
+const recentListeners = new Set<() => void>();
+function readRecent(): string {
+  try {
+    return localStorage.getItem(RECENT_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+function parseRecent(raw: string): string[] {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((q): q is string => typeof q === "string").slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+export function addRecent(list: string[], q: string): string[] {
+  const t = q.trim();
+  return [t, ...list.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, RECENT_MAX);
+}
+function saveRecent(list: string[]) {
+  try {
+    if (list.length) localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    else localStorage.removeItem(RECENT_KEY);
+  } catch {
+    // Private mode: nothing is kept.
+  }
+  recentListeners.forEach((fn) => fn());
+}
+function useRecent(): string[] {
+  const raw = useSyncExternalStore(
+    (fn) => {
+      recentListeners.add(fn);
+      return () => {
+        recentListeners.delete(fn);
+      };
+    },
+    readRecent,
+    () => "[]",
+  );
+  return parseRecent(raw);
+}
 
 export type SearchSourceItem = { ref: string; threadId: string; messageId: string; subject: string | null; from: string | null; sentAt: string };
 type Result = { found: boolean; answer: string; sources: SearchSourceItem[] };
@@ -28,14 +76,18 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // D102 (preview, ?nav=next): a calmer look and recent questions.
+  const next = usePreview("nav");
+  const recent = useRecent();
 
-  const ask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!question.trim() || busy) return;
+  const ask = async (e: React.FormEvent | null, asked = question) => {
+    e?.preventDefault();
+    if (!asked.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
-      setResult(await api<Result>("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) }));
+      setResult(await api<Result>("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: asked }) }));
+      if (next) saveRecent(addRecent(recent, asked));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onAuthError(err);
       setResult(null);
@@ -50,7 +102,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
   return (
     <>
     {/* Outside the rising wrapper: a transform there would trap this fixed layer in its box. */}
-    <SearchSky />
+    {!next && <SearchSky />}
     <div className="relative flex flex-1 animate-rise flex-col pb-8 pt-6 text-center sm:pt-14">
       {/* D81: a quieter, sharper type scale over a slow red aurora. */}
       <p className="relative mx-auto inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 text-[12px] font-semibold text-zinc-600 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-300">
@@ -59,7 +111,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
       </p>
       <h1 className="relative mt-5 text-[2.5rem] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[3.6rem]">
         Ask your{" "}
-        <span className="bg-gradient-to-r from-[#ff3358] via-[#ff5c7a] to-[#ff9a6b] bg-clip-text text-transparent">inbox</span>
+        {next ? <Highlight>inbox</Highlight> : <span className="bg-gradient-to-r from-[#ff3358] via-[#ff5c7a] to-[#ff9a6b] bg-clip-text text-transparent">inbox</span>}
       </h1>
       <p className="relative mx-auto mb-8 mt-3 max-w-sm text-balance text-[15px] leading-relaxed text-zinc-500 sm:text-base dark:text-zinc-400">Ask anything. Every answer links to the emails it came from.</p>
       <form
@@ -81,7 +133,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
         <button
           type="submit"
           disabled={busy || !question.trim()}
-          className="btn-cherry px-5 py-2.5 disabled:opacity-50"
+          className={`btn-cherry px-5 py-2.5 ${next ? "disabled:bg-zinc-200 disabled:text-zinc-500 disabled:shadow-none dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400" : "disabled:opacity-50"}`}
         >
           {busy ? "Searching…" : "Ask"}
         </button>
@@ -126,6 +178,34 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
       )}
       {!result && !error && !busy && (
         <div className="relative mt-6">
+          {next && recent.length > 0 && (
+            <div className="mb-5">
+              <p className="mb-2 flex items-center justify-center gap-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
+                Recent
+                <button type="button" onClick={() => saveRecent([])} className="rounded-full px-1.5 normal-case tracking-normal text-zinc-400 underline-offset-2 hover:text-ink hover:underline dark:hover:text-white">
+                  Clear
+                </button>
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {recent.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => {
+                      setQuestion(q);
+                      void ask(null, q);
+                    }}
+                    className="flex max-w-full items-center gap-1.5 rounded-full bg-zinc-900/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-zinc-700 transition hover:bg-zinc-900/10 dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.14]"
+                  >
+                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />
+                    </svg>
+                    <span className="truncate">{q}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap justify-center gap-2">
             {["When is my next flight?", "What did legal say about the contract?", "Any invoices due this week?"].map((q) => (
               <button
