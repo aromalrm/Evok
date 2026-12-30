@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FOLDERS, type FolderId } from "./mail";
+import { usePreview } from "@/lib/preview-flag";
 
 /**
  * D85: the phone menu, opened from the button at the top left. Getting around in one place: the
@@ -18,7 +19,7 @@ export const LABELS: { id: Category; label: string; dot: string }[] = [
 ];
 
 /** Folders shown before "Show more"; the rest follow. */
-const FIRST_FOLDERS: FolderId[] = ["all", "sent", "starred", "drafts"];
+export const FIRST_FOLDERS: FolderId[] = ["all", "sent", "starred", "drafts"];
 /** Folders under each account when it is opened. */
 const ACCOUNT_FOLDERS: FolderId[] = ["all", "starred", "sent", "drafts"];
 
@@ -52,6 +53,8 @@ export function Drawer({
   onSettings: () => void;
 }) {
   const [more, setMore] = useState(false);
+  // D102 (preview, ?nav=next): Settings ends the list instead of covering its end.
+  const next = usePreview("nav");
   const [expanded, setExpanded] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -155,10 +158,17 @@ export function Drawer({
               </div>
             );
           })}
+          {next && (
+            <div className="mt-4 border-t border-zinc-200/80 pb-safe pt-3 dark:border-white/10">
+              <Row icon={ICONS.settings} label="Settings" onClick={go(onSettings)} />
+            </div>
+          )}
         </nav>
-        <div className="pb-safe border-t border-zinc-200/80 px-3 py-2 dark:border-white/10">
-          <Row icon={ICONS.settings} label="Settings" onClick={go(onSettings)} />
-        </div>
+        {!next && (
+          <div className="pb-safe border-t border-zinc-200/80 px-3 py-2 dark:border-white/10">
+            <Row icon={ICONS.settings} label="Settings" onClick={go(onSettings)} />
+          </div>
+        )}
       </div>
     </div>
   );

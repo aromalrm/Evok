@@ -247,6 +247,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - The menu's Unsubscribe uses the same endpoint and the same no-referrer link as the card (D68).
 - The temporary `?email=` preview switch was removed when the design became the default.
 
+## Review, sidebar and search preview (D102), 30 December 2026
+
+- Recent questions are kept only in this browser's localStorage (`evok:recent-questions`, at most 5) and are never sent anywhere new: tapping one runs the same search request as typing it. They can describe mail, so they are removed with the other local data at sign-out and when the account is deleted, and "Clear" removes them at once.
+- The stored list is parsed defensively (bad JSON or non-text entries are dropped) and rendered as text by React.
+- The new sidebar rows only switch views that already existed in the phone menu; no new requests or endpoints.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

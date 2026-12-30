@@ -26,10 +26,11 @@ import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
-import { Drawer, LABELS, type Category } from "./drawer";
+import { Drawer, FIRST_FOLDERS, LABELS, type Category } from "./drawer";
 import { TodoCalendar } from "./calendar";
 import { TaskList } from "./tasks";
-import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
+import { FOLDERS, FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
+import { usePreview } from "@/lib/preview-flag";
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 import { useOnce } from "@/lib/once";
@@ -56,7 +57,7 @@ function inboxLabel(email: string): string {
 }
 
 const FEED_CACHE = "evok:feed";
-const LOCAL_KEYS = [FEED_CACHE, "evok:outbox"];
+const LOCAL_KEYS = [FEED_CACHE, "evok:outbox", "evok:recent-questions"];
 
 export { api, ApiError } from "@/lib/api";
 
@@ -584,6 +585,21 @@ export function Triage({
         total={total}
         pendingCount={pendingCount}
         account={accountMenu("up")}
+        where={{ folder, accountId: mailAccount, label }}
+        labelCounts={labelCounts}
+        onFolder={(f) => {
+          setFolder(f);
+          setTab("mail");
+        }}
+        onLabel={(l) => {
+          setLabel(l);
+          setTab("inbox");
+        }}
+        onInbox={() => {
+          setLabel(null);
+          setTab("inbox");
+        }}
+        onSettings={() => setSettingsOpen(true)}
       />
       <div className="relative flex min-w-0 flex-1 flex-col">
       {/* D79: on phones the card fills the screen, so the bar floats over its top with no background. */}
@@ -1961,7 +1977,19 @@ function Sidebar({
   total,
   pendingCount,
   account,
+  where,
+  labelCounts,
+  onFolder,
+  onLabel,
+  onInbox,
+  onSettings,
 }: {
+  where: { folder: FolderId; accountId: string | null; label: Category | null };
+  labelCounts: Record<Category, number>;
+  onFolder: (f: FolderId) => void;
+  onLabel: (l: Category) => void;
+  onInbox: () => void;
+  onSettings: () => void;
   tab: Tab;
   onTab: (t: Tab) => void;
   onCompose: () => void;
@@ -1979,6 +2007,16 @@ function Sidebar({
     { id: "mail", label: "Mail" },
     { id: "search", label: "Search" },
   ];
+  // D102 (preview, ?nav=next): the phone menu's folders and labels on PC too, and Settings in reach.
+  const next = usePreview("nav");
+  const [moreFolders, setMoreFolders] = useState(false);
+  const row = (active: boolean) =>
+    `relative flex items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
+      active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+    }`;
+  const views = next ? items.filter((t) => t.id !== "mail") : items;
+  // The phone menu's order: its first four folders, then the rest as Gmail lists them.
+  const rank = (id: FolderId) => (FIRST_FOLDERS.includes(id) ? FIRST_FOLDERS.indexOf(id) : 10 + FOLDERS.findIndex((f) => f.id === id));
   return (
     // Solid, no backdrop blur: a blur would trap the account menu's click-away layer inside the sidebar.
     <aside className="sticky top-0 z-20 hidden h-dvh w-[5.5rem] shrink-0 flex-col border-r border-zinc-200/70 bg-white px-3 py-5 sm:flex lg:w-64 lg:px-4 dark:border-zinc-800/70 dark:bg-zinc-950">
@@ -1991,16 +2029,16 @@ function Sidebar({
         </svg>
         <span className="hidden lg:inline">Compose</span>
       </button>
-      <nav aria-label="Views" className="mt-6 flex flex-col gap-1">
-        {items.map((t) => {
-          const active = tab === t.id;
+      <nav aria-label="Views" className={`mt-6 flex flex-col gap-1 ${next ? "-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4 [scrollbar-width:thin] [&>*]:shrink-0" : ""}`}>
+        {views.map((t) => {
+          const active = tab === t.id && !(next && t.id === "inbox" && where.label);
           return (
             <button
               key={t.id}
-              onClick={() => onTab(t.id)}
+              onClick={() => (next && t.id === "inbox" ? onInbox() : onTab(t.id))}
               aria-current={active ? "page" : undefined}
               title={t.label}
-              className={`relative flex h-12 items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
+              className={`relative flex ${next ? "h-11" : "h-12"} items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
                 active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
               }`}
             >
@@ -2016,14 +2054,58 @@ function Sidebar({
                 )}
               </span>
               <span className="hidden flex-1 text-left lg:block">{t.label}</span>
-              {t.badge && <span className="hidden font-mono text-xs tabular-nums text-zinc-500 lg:block">{t.badge}</span>}
+              {t.badge &&
+                (next ? (
+                  <span className={`hidden text-[13px] font-semibold tabular-nums lg:block ${t.id === "inbox" ? "rounded-full bg-cherry/10 px-2 py-0.5 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "text-zinc-400"}`}>{t.badge}</span>
+                ) : (
+                  <span className="hidden font-mono text-xs tabular-nums text-zinc-500 lg:block">{t.badge}</span>
+                ))}
             </button>
           );
         })}
+        {next && (
+          <>
+            <p className="mt-4 hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Mail</p>
+            <div aria-hidden className="mx-3 my-2 h-px bg-zinc-200/80 lg:hidden dark:bg-zinc-800" />
+            {[...FOLDERS].sort((a, b) => rank(a.id) - rank(b.id)).filter((f) => moreFolders || FIRST_FOLDERS.includes(f.id)).map((f) => {
+              const active = tab === "mail" && where.folder === f.id && !where.accountId;
+              return (
+                <button key={f.id} onClick={() => onFolder(f.id)} aria-current={active ? "page" : undefined} title={f.label} className={`h-9 ${row(active)}`}>
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    {f.icon}
+                  </svg>
+                  <span className="hidden flex-1 text-left text-[14px] lg:block">{f.label}</span>
+                </button>
+              );
+            })}
+            <button onClick={() => setMoreFolders((m) => !m)} title={moreFolders ? "Show less" : "Show more"} className={`h-9 ${row(false)}`}>
+              <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
+                <path d="M6 12h.01M12 12h.01M18 12h.01" />
+              </svg>
+              <span className="hidden flex-1 text-left text-[14px] lg:block">{moreFolders ? "Show less" : "Show more"}</span>
+            </button>
+
+            <p className="mt-4 hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Labels</p>
+            <div aria-hidden className="mx-3 my-2 h-px bg-zinc-200/80 lg:hidden dark:bg-zinc-800" />
+            {LABELS.map((l) => {
+              const active = tab === "inbox" && where.label === l.id;
+              return (
+                <button key={l.id} onClick={() => onLabel(l.id)} aria-current={active ? "page" : undefined} title={l.label} className={`h-9 ${row(active)}`}>
+                  <span className="grid h-5 w-5 shrink-0 place-items-center">
+                    <span className={`h-2.5 w-2.5 rounded-full ${l.dot}`} />
+                  </span>
+                  <span className="hidden flex-1 text-left text-[14px] lg:block">{l.label}</span>
+                  {labelCounts[l.id] > 0 && <span className="hidden text-[13px] tabular-nums text-zinc-400 lg:block">{labelCounts[l.id]}</span>}
+                </button>
+              );
+            })}
+          </>
+        )}
       </nav>
 
-      <div className="mt-auto flex flex-col gap-3">
-        {tab === "inbox" && total > 0 && (
+      <div className={`flex flex-col gap-3 ${next ? "pt-3" : "mt-auto"}`}>
+        {/* D102: the new sidebar leaves this out; the inbox's own bar shows progress (D99). */}
+        {!next && tab === "inbox" && total > 0 && (
           <div className="hidden rounded-2xl border border-zinc-200/80 bg-white p-4 lg:block dark:border-zinc-800 dark:bg-zinc-950">
             <p className="text-xs font-semibold text-zinc-500">Today</p>
             <p className="mt-1 text-2xl font-semibold tracking-[-0.04em] tabular-nums">
@@ -2039,6 +2121,15 @@ function Sidebar({
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cherry" />
             <span className="hidden lg:inline">Syncing {pendingCount}</span>
           </p>
+        )}
+        {next && (
+          <button onClick={onSettings} title="Settings" className={`h-11 ${row(false)}`}>
+            <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z" />
+            </svg>
+            <span className="hidden flex-1 text-left text-[14px] lg:block">Settings</span>
+          </button>
         )}
         {account}
       </div>
