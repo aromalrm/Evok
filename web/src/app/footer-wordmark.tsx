@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Alien } from "./alien";
-import { WORDMARK_PATH } from "./onboarding";
+import { WORDMARK_PATH } from "@/lib/wordmark";
 
 /** Where each letter of the 27 x 8 wordmark starts: E, v, o, k are 6 blocks wide with a 1-block gap. */
 const LETTER_X = [0, 7, 14, 21];
