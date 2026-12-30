@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePreview } from "@/lib/preview-flag";
 import {
   buildCalendar,
   dayKey,
@@ -36,6 +37,10 @@ export function TodoCalendar({
   const today = dayKey(now);
   const [view, setView] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
+  // D101 (preview, ?todo=next): on phones the calendar starts as one week, so the list shows
+  // straight away; a tap opens the whole month. PC always shows the month.
+  const next = usePreview("todo");
+  const [wholeMonth, setWholeMonth] = useState(false);
   const cal = useMemo(
     () => buildCalendar(tasks, later, inbox),
     [tasks, later, inbox],
@@ -51,6 +56,9 @@ export function TodoCalendar({
   const pickedCol =
     pickedWeek >= 0 ? weeks[pickedWeek].findIndex((d) => d.key === picked) : -1;
   const entries = picked ? (cal.get(picked) ?? []) : [];
+  // The week shown on its own: this week in the current month, else the month's first week.
+  const focusWeek = Math.max(0, weeks.findIndex((w) => w.some((d) => d.key === today)));
+  const weekOnly = next && !wholeMonth && !picked;
 
   const cardRef = useRef<HTMLDivElement>(null);
   // On a phone the opened day can sit under the tab bar: bring the folded card into view.
@@ -90,7 +98,7 @@ export function TodoCalendar({
 
   return (
     <section aria-label="Calendar" className="mb-9">
-      <div className="mb-6 text-center">
+      <div className={`text-center ${next ? "mb-4 sm:mb-6" : "mb-6"}`}>
         <p className="text-[2.9rem] font-bold leading-none tracking-[-0.04em] tabular-nums">
           {open}
           <span className="ml-1 text-[1.6rem] font-semibold tracking-[-0.02em] text-zinc-400">
@@ -183,7 +191,7 @@ export function TodoCalendar({
               return (
                 <div
                   key={week[0].key}
-                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${shown ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${shown ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"} ${weekOnly && w !== focusWeek ? "max-sm:hidden" : ""}`}
                 >
                   <div
                     className={`min-h-0 ${w === pickedWeek ? "" : "overflow-hidden"}`}
@@ -219,6 +227,18 @@ export function TodoCalendar({
               );
             })}
           </div>
+          {next && !picked && (
+            <button
+              onClick={() => setWholeMonth((m) => !m)}
+              aria-expanded={wholeMonth}
+              className="mx-auto mt-1 flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-zinc-500 hover:bg-zinc-100 hover:text-ink sm:hidden dark:hover:bg-zinc-900 dark:hover:text-white"
+            >
+              {wholeMonth ? "Show one week" : "Show whole month"}
+              <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 transition-transform ${wholeMonth ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </section>
