@@ -9,6 +9,8 @@ export class GoogleApiError extends Error {
     public reason: string,
     /** D84: when Gmail said to try again ("Retry after <time>" on a rate limit), if it said. */
     public retryAt: Date | null = null,
+    /** D91: Google's own explanation, cleaned by `googleDetail`, for the rate-limit warning only. */
+    public detail = "",
   ) {
     super(`Google API error ${status}${reason ? ` (${reason})` : ""}`);
   }
@@ -22,7 +24,22 @@ export function isGmailRateLimit(err: unknown): err is GoogleApiError {
   return err instanceof GoogleApiError && (err.status === 429 || (err.status === 403 && RATE_LIMIT_REASONS.has(err.reason)));
 }
 
-type ErrorBody = { error?: string | { status?: string; message?: string; errors?: { reason?: string; message?: string }[] } };
+type ErrorBody = { error?: string | { status?: string; message?: string; errors?: { reason?: string; message?: string; domain?: string }[] } };
+
+/**
+ * D91: Google's error message, safe to log: email addresses become "[email]", anything but plain
+ * text characters goes, and it is cut to 240 characters. Google's rate-limit messages name the
+ * quota or the limit hit ("Quota exceeded for quota metric ..."); they never hold mail.
+ */
+export function googleDetail(body: ErrorBody): string {
+  if (!body.error || typeof body.error === "string") return "";
+  const first = body.error.errors?.[0];
+  const text = [first?.domain && `[${first.domain}]`, body.error.message ?? first?.message].filter(Boolean).join(" ");
+  return text
+    .replace(/[^\s@]+@[^\s@]+/g, "[email]")
+    .replace(/[^A-Za-z0-9 .,:;_()\[\]'/=-]/g, "")
+    .slice(0, 240);
+}
 
 /**
  * D84: the "Retry after 2026-12-29T09:50:00.000Z" time Gmail adds to a per-user rate limit. Only
@@ -87,13 +104,15 @@ export async function fetchWithBackoff(
 export async function toGoogleError(res: Response): Promise<GoogleApiError> {
   let reason = "";
   let retryAt: Date | null = null;
+  let detail = "";
   try {
     const body = (await res.json()) as ErrorBody;
     if (typeof body.error === "string") reason = body.error;
     else reason = body.error?.errors?.[0]?.reason ?? body.error?.status ?? "";
     retryAt = retryAtFrom(body);
+    detail = googleDetail(body);
   } catch {
     /* ignore */
   }
-  return new GoogleApiError(res.status, reason, retryAt);
+  return new GoogleApiError(res.status, reason, retryAt, detail);
 }

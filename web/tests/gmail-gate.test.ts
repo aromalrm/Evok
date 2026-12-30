@@ -172,3 +172,22 @@ describe("the phone's swipe queue when Gmail is busy (D87)", () => {
     expect(queue.pending()[0].nextTryAt - now).toBe(MAX_BUSY_WAIT_MS);
   });
 });
+
+describe("Google's error text in the cool-down warning (D91)", () => {
+  it("keeps the quota name, removes addresses and odd characters, and caps the length", async () => {
+    const { googleDetail } = await import("@/server/google/fetch");
+    const body = {
+      error: {
+        message: "Quota exceeded for quota metric 'Queries' of service 'gmail.googleapis.com' for consumer 'project_number:123' user me@example.com <b>",
+        errors: [{ reason: "rateLimitExceeded", domain: "usageLimits" }],
+      },
+    };
+    const d = googleDetail(body);
+    expect(d).toContain("[usageLimits] Quota exceeded for quota metric 'Queries'");
+    expect(d).toContain("[email]");
+    expect(d).not.toContain("example.com");
+    expect(d).not.toMatch(/[<>]/);
+    expect(googleDetail({ error: { message: "x".repeat(500) } })).toHaveLength(240);
+    expect(googleDetail({ error: "invalid_grant" })).toBe("");
+  });
+});
