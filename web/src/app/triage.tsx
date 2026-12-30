@@ -33,6 +33,7 @@ import { FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 import { useOnce } from "@/lib/once";
+import { usePreview } from "@/lib/preview-flag";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -791,6 +792,7 @@ export function Triage({
           onLater={() => snooze(openThread)}
           onRank={(score) => void correctRank(openThread, score)}
           onReply={() => setReplyTo(openThread)}
+          onUnsubscribed={unsubscribed}
           onError={onError}
         />
       )}
@@ -1718,6 +1720,7 @@ function ThreadView({
   onLater,
   onRank,
   onReply,
+  onUnsubscribed,
   onError,
 }: {
   item: FeedItem;
@@ -1728,8 +1731,11 @@ function ThreadView({
   onLater: () => boolean | void;
   onRank: (score: number | null) => void;
   onReply: () => void;
+  onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
+  // D100 (preview, ?email=next): the redesigned email view. Off for everyone else.
+  const next = usePreview("email");
   const [thread, setThread] = useState<ThreadDetail | null>(() => cache.get(item.id) ?? null);
   const [failed, setFailed] = useState(false);
 
@@ -1756,6 +1762,35 @@ function ThreadView({
       messages={thread?.messages ?? null}
       failed={failed}
       onClose={onClose}
+      next={next}
+      sender={senderName(item)}
+      meta={
+        next ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <RankBadges item={item} />
+            {item.messageCount > 1 && <span className={`${chip} border-transparent bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300`}>{item.messageCount} messages</span>}
+          </div>
+        ) : undefined
+      }
+      bottomBar={
+        next ? (
+          <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 right-[5.5rem] z-20 flex gap-1.5 rounded-full bg-white/85 p-1.5 shadow-[0_14px_34px_-14px_rgb(10_10_11/0.4)] ring-1 ring-black/5 backdrop-blur-xl sm:hidden dark:bg-zinc-900/85 dark:ring-white/10">
+            <button onClick={onReply} className="h-11 flex-1 rounded-full bg-zinc-100 text-sm font-bold active:scale-[0.97] dark:bg-zinc-800">
+              Reply
+            </button>
+            {inInbox && (
+              <>
+                <button onClick={onLater} className="h-11 flex-1 rounded-full bg-zinc-100 text-sm font-bold active:scale-[0.97] dark:bg-zinc-800">
+                  <span aria-hidden>← </span>To-do
+                </button>
+                <button onClick={onDone} className="h-11 flex-1 rounded-full bg-cherry text-sm font-bold text-white active:scale-[0.97]">
+                  Done<span aria-hidden> →</span>
+                </button>
+              </>
+            )}
+          </div>
+        ) : undefined
+      }
       // Swipe the opened email like the card (D64): right Done, left Later. D78: the alien reply
       // button floats at the bottom right.
       onSwipeRight={inInbox ? onDone : undefined}
@@ -1763,6 +1798,11 @@ function ThreadView({
       floating={<FloatingAlien place="bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 sm:right-8" onClick={onReply} />}
       actions={
         <>
+        {next && (
+          <button onClick={onReply} title="Reply (R)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 sm:inline-flex dark:text-zinc-200 dark:hover:bg-zinc-900">
+            Reply <span className="kbd">R</span>
+          </button>
+        )}
         {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
             swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
         {inInbox && (
@@ -1775,11 +1815,15 @@ function ThreadView({
             </button>
           </>
         )}
+        {next && <EmailMenu item={item} onRank={onRank} onUnsubscribed={(i) => {
+          onUnsubscribed(i);
+          onClose();
+        }} />}
         </>
       }
     >
       {/* The exact email above, no summary (D61); only the priority fix stays, out of the way. */}
-      <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Correct priority">
+      {!next && <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Correct priority">
         <span className="text-zinc-500">Wrong priority?</span>
         {PRIORITY_CHOICES.map((c) => {
           const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
@@ -1796,8 +1840,92 @@ function ThreadView({
             </button>
           );
         })}
-      </div>
+      </div>}
     </FullEmail>
+  );
+}
+
+/**
+ * D100 (preview): the opened email's "⋯" menu: correct the priority, and unsubscribe when the
+ * email offers it (as found for the card, D68).
+ */
+function EmailMenu({ item, onRank, onUnsubscribed }: { item: FeedItem; onRank: (score: number | null) => void; onUnsubscribed: (i: FeedItem) => void }) {
+  const [open, setOpen] = useState(false);
+  const [unsub, setUnsub] = useState<UnsubState | undefined>(() => unsubKnown.get(item.id));
+  // Esc closes the menu first, not the whole email (the email's own Esc listens on window).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+  const run = async () => {
+    setUnsub({ kind: "working" });
+    try {
+      const r = await api<{ method: string; done: boolean; url?: string }>(`/api/threads/${item.id}/unsubscribe`, { method: "POST" });
+      if (r.done) return onUnsubscribed(item);
+      const next: UnsubState = r.url ? { kind: "ready", method: "link", url: r.url } : { kind: "failed" };
+      unsubKnown.set(item.id, next);
+      setUnsub(next);
+    } catch {
+      setUnsub({ kind: "failed" });
+    }
+  };
+  const row = "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800";
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((o) => !o)} aria-label="More" aria-expanded={open} title="More" className="grid h-10 w-10 place-items-center rounded-full text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden>
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </svg>
+      </button>
+      {open && (
+        <>
+          <button aria-label="Close menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-zinc-200/80 bg-white p-1.5 shadow-[0_20px_50px_-20px_rgb(10_10_11/0.45)] dark:border-zinc-800 dark:bg-zinc-950">
+            <p className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-zinc-500">Change priority</p>
+            {PRIORITY_CHOICES.map((c) => {
+              const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
+              return (
+                <button
+                  key={c.label}
+                  role="menuitemradio"
+                  aria-checked={Boolean(active)}
+                  onClick={() => {
+                    onRank(active ? null : c.score);
+                    setOpen(false);
+                  }}
+                  className={row}
+                >
+                  {c.label}
+                  {active && <span className="text-cherry">✓</span>}
+                </button>
+              );
+            })}
+            {unsub && unsub.kind !== "none" && (
+              <>
+                <div className="my-1 h-px bg-zinc-200/80 dark:bg-zinc-800" />
+                {unsub.kind === "ready" && unsub.method === "link" && unsub.url ? (
+                  <a role="menuitem" href={unsub.url} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" onClick={() => onUnsubscribed(item)} className={row}>
+                    Unsubscribe <span aria-hidden>↗</span>
+                  </a>
+                ) : (
+                  <button role="menuitem" disabled={unsub.kind === "working"} onClick={() => void run()} className={`${row} disabled:opacity-60`}>
+                    {unsub.kind === "working" ? "Unsubscribing…" : unsub.kind === "failed" ? "Unsubscribe didn't work" : "Unsubscribe"}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -517,7 +517,19 @@ export function FullEmail({
   onSwipeLeft,
   floating,
   children,
+  next = false,
+  meta,
+  sender,
+  bottomBar,
 }: {
+  /** D100 (preview): the redesigned email view. */
+  next?: boolean;
+  /** D100: labels under the subject (priority, category, due date, messages). */
+  meta?: React.ReactNode;
+  /** D100: who it's from, for the small bar that shows once the subject scrolls away. */
+  sender?: string;
+  /** D100: the phones' action bar (Reply, To-do, Done) at the bottom. */
+  bottomBar?: React.ReactNode;
   subject: string | null;
   messages: ThreadMessage[] | null;
   failed: boolean;
@@ -535,6 +547,8 @@ export function FullEmail({
   // Pinch-zoomed in: sideways drags pan the page (swipes are off until zoomed back out).
   const zoomed = usePageZoomed();
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
+  // D100: once the subject has scrolled out of sight, it shows small in the top bar.
+  const [past, setPast] = useState(false);
   return (
     // D71: the whole email turns like a page when swiped, showing the inbox underneath.
     <div
@@ -561,11 +575,18 @@ export function FullEmail({
             ← <span className="hidden sm:inline">Back</span>{" "}
             <span className="kbd ml-1 hidden sm:inline-flex">Esc</span>
           </button>
+          {next && (
+            <div aria-hidden={!past} className={`min-w-0 flex-1 transition-opacity duration-200 ${past ? "opacity-100" : "opacity-0"}`}>
+              <p className="truncate text-sm font-semibold">{subject || "(no subject)"}</p>
+              {sender && <p className="truncate text-xs text-zinc-500">{sender}</p>}
+            </div>
+          )}
           {actions && <div className="flex items-center gap-1">{actions}</div>}
         </div>
       </header>
       <div
         className={`flex-1 overflow-y-auto overscroll-contain ${swipes && !zoomed ? "touch-pan-y touch-pinch-zoom" : ""}`}
+        onScroll={next ? (e) => setPast(e.currentTarget.scrollTop > 72) : undefined}
         onPointerDown={
           swipes ? (e) => swipe.input.down(swipePoint(e)) : undefined
         }
@@ -576,9 +597,10 @@ export function FullEmail({
         onPointerCancel={swipes ? () => swipe.input.cancel() : undefined}
       >
         <div className="mx-auto max-w-3xl px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] pt-5 sm:pt-8">
-          <h1 className="mb-4 text-[1.75rem] font-semibold leading-[1.1] tracking-[-0.04em] sm:text-[2.5rem]">
+          <h1 className={`${meta ? "mb-3" : "mb-4"} text-[1.75rem] font-semibold leading-[1.1] tracking-[-0.04em] sm:text-[2.5rem]`}>
             {subject || "(no subject)"}
           </h1>
+          {meta && <div className="mb-5">{meta}</div>}
           {messages === null && !failed && (
             <div className="-mx-4 h-64 animate-pulse bg-white sm:mx-0 sm:rounded-[1.75rem] dark:bg-zinc-950" />
           )}
@@ -591,14 +613,17 @@ export function FullEmail({
             <MessageList
               messages={messages}
               swipe={swipes ? swipe.input : undefined}
+              fold={next}
             />
           )}
           {children}
           {/* Room under the last line, so the floating button never covers it. */}
           {floating && <div aria-hidden className="h-16" />}
+          {bottomBar && <div aria-hidden className="h-6 sm:hidden" />}
         </div>
       </div>
       {floating}
+      {bottomBar}
     </div>
   );
 }

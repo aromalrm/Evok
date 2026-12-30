@@ -241,6 +241,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - File names in "Why it's here" are rendered as text by React, not as HTML.
 - The new buttons call the same done/To-do actions as a swipe, with the same undo.
 
+## Review, email view preview (D100), 30 December 2026
+
+- Folded rows show the first words of a message as plain text: tags are stripped and React renders the rest as text, never as HTML.
+- The menu's Unsubscribe uses the same endpoint and the same no-referrer link as the card (D68).
+- The `?email=` switch only changes the look on this device (sessionStorage); it grants nothing.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
