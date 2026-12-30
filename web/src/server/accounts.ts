@@ -1,4 +1,5 @@
 import "server-only";
+import { pacer } from "./google/pace";
 import { and, asc, count, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, users, type Account } from "@/db/schema";
@@ -125,6 +126,7 @@ export function gmailForAccount(
       fetch: f,
       retries,
       budget: db ? gmailBudget(db, account.userId, account.id, kind) : undefined,
+      pace: pacer(account.id),
       // The minute job keeps its own count of refusals; screens start the cool-down here (D87).
       onRateLimit: db && kind === "screen" ? (err) => noteRefusal(db, account, new Date(), err.retryAt) : undefined,
     },
