@@ -227,6 +227,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 
 - Fewer outbound calls only: no new data, inputs or logs. Gmail rate-limit refusals are no longer retried in the request; OAuth, OpenAI and embedding calls keep their retries.
 
+## Review, Gmail per-second pacing (D97), 30 December 2026
+
+- An in-memory map from inbox id to a timestamp; no mail data, no logs. Capped at 5,000 entries (cleared past that) so it cannot grow without bound. Only delays calls; never skips or reorders the budget and cool-down checks, which still run first.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

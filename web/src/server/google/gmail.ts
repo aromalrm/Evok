@@ -52,6 +52,8 @@ export class GmailClient {
       sleep?: Sleep;
       retries?: number;
       budget?: GmailBudget;
+      /** D97: spaces this inbox's calls out to stay under Gmail's per-second rate. */
+      pace?: (units: number) => Promise<void>;
       /** D87: told when Gmail says "too many requests", so the inbox cools down. */
       onRateLimit?: (err: GoogleApiError) => Promise<void>;
     } = {},
@@ -71,6 +73,7 @@ export class GmailClient {
     }
     const url = `${BASE}${path}${qs.size ? `?${qs}` : ""}`;
     await this.opts.budget?.(units);
+    await this.opts.pace?.(units);
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token(attempt > 0);
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
