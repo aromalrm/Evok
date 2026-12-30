@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 /**
  * D78: Evok's reply button mascot, a small pixel-art alien in Evok red (Evok's own drawing).
@@ -26,13 +32,23 @@ const SPRITE = [
 ];
 
 const cells = (want: string) =>
-  SPRITE.flatMap((row, y) => [...row].map((c, x) => (c === want ? { x, y } : null))).filter((c): c is { x: number; y: number } => c !== null);
+  SPRITE.flatMap((row, y) =>
+    [...row].map((c, x) => (c === want ? { x, y } : null)),
+  ).filter((c): c is { x: number; y: number } => c !== null);
 const BODY = cells("#");
 const ANTENNAE = cells("a");
 const EYES = cells("e");
 const [MOUTH] = cells("m");
 
-export function Alien({ mood = "idle", level = 0, className = "" }: { mood?: AlienMood; level?: number; className?: string }) {
+export function Alien({
+  mood = "idle",
+  level = 0,
+  className = "",
+}: {
+  mood?: AlienMood;
+  level?: number;
+  className?: string;
+}) {
   const open = mood === "listening" ? Math.min(1, Math.max(0, level)) : 0;
   return (
     <svg
@@ -44,19 +60,53 @@ export function Alien({ mood = "idle", level = 0, className = "" }: { mood?: Ali
     >
       <g className="alien-antennae">
         {ANTENNAE.map((c) => (
-          <rect key={`a${c.x}-${c.y}`} x={c.x} y={c.y} width="1" height="1" fill="currentColor" />
+          <rect
+            key={`a${c.x}-${c.y}`}
+            x={c.x}
+            y={c.y}
+            width="1"
+            height="1"
+            fill="currentColor"
+          />
         ))}
       </g>
       <g className="alien-body">
         {BODY.map((c) => (
-          <rect key={`b${c.x}-${c.y}`} x={c.x} y={c.y} width="1" height="1" fill="currentColor" />
+          <rect
+            key={`b${c.x}-${c.y}`}
+            x={c.x}
+            y={c.y}
+            width="1"
+            height="1"
+            fill="currentColor"
+          />
         ))}
-        <rect x={MOUTH.x} y={MOUTH.y} width="1" height="1" fill="currentColor" />
+        <rect
+          x={MOUTH.x}
+          y={MOUTH.y}
+          width="1"
+          height="1"
+          fill="currentColor"
+        />
         {/* The mouth: a dark slot that opens with the voice. */}
-        <rect x={MOUTH.x} y={MOUTH.y + 0.5 - open * 0.45} width="1" height={0.1 + open * 0.9} fill="#16060a" opacity={mood === "listening" ? 1 : 0} />
+        <rect
+          x={MOUTH.x}
+          y={MOUTH.y + 0.5 - open * 0.45}
+          width="1"
+          height={0.1 + open * 0.9}
+          fill="#16060a"
+          opacity={mood === "listening" ? 1 : 0}
+        />
         <g className="alien-eyes">
           {EYES.map((c) => (
-            <rect key={`e${c.x}-${c.y}`} x={c.x} y={c.y} width="1" height="1" fill="#fff" />
+            <rect
+              key={`e${c.x}-${c.y}`}
+              x={c.x}
+              y={c.y}
+              width="1"
+              height="1"
+              fill="#fff"
+            />
           ))}
           {/* Pupils, looking slightly down and in. */}
           <rect x="4" y="6" width="1" height="1" fill="#16060a" />
@@ -83,7 +133,7 @@ export function AlienButton({
   className?: string;
 }) {
   const box = size === "lg" ? "h-14 w-14" : "h-11 w-11";
-  const art = size === "lg" ? "h-8 w-8" : "h-6 w-6";
+  const art = size === "lg" ? "h-11 w-11" : "h-8 w-8";
   return (
     <button
       type="button"
@@ -94,9 +144,10 @@ export function AlienButton({
       }}
       aria-label={label}
       title={label === "Reply" ? "Reply (R): type or talk" : label}
-      className={`grid ${box} shrink-0 place-items-center rounded-full bg-[#16060a]/85 text-[#ff3358] shadow-[0_10px_28px_-8px_rgb(210_4_45/0.55)] ring-1 ring-white/15 backdrop-blur-md transition-transform hover:scale-105 active:scale-95 ${className}`}
+      // D95: just the alien, no circle behind it; a thin white outline keeps it visible on any card.
+      className={`grid ${box} shrink-0 place-items-center rounded-full text-cherry transition-transform hover:scale-110 active:scale-95 ${className}`}
     >
-      <Alien className={art} />
+      <Alien className={`alien-solo ${art}`} />
     </button>
   );
 }
@@ -115,7 +166,9 @@ const DRAG_START = 6;
 function parseSpot(raw: string | null): Spot | null {
   try {
     const v = JSON.parse(raw ?? "null");
-    return v && typeof v.x === "number" && typeof v.y === "number" ? { x: Math.min(1, Math.max(0, v.x)), y: Math.min(1, Math.max(0, v.y)) } : null;
+    return v && typeof v.x === "number" && typeof v.y === "number"
+      ? { x: Math.min(1, Math.max(0, v.x)), y: Math.min(1, Math.max(0, v.y)) }
+      : null;
   } catch {
     return null;
   }
@@ -148,7 +201,11 @@ const spotStore = {
 };
 
 function useSpot() {
-  const raw = useSyncExternalStore(spotStore.subscribe, spotStore.get, () => null);
+  const raw = useSyncExternalStore(
+    spotStore.subscribe,
+    spotStore.get,
+    () => null,
+  );
   return useMemo(() => parseSpot(raw), [raw]);
 }
 
@@ -164,7 +221,15 @@ function clampTo(px: number, py: number, size: number) {
  * The alien floating over the app (D79). Drag it anywhere and it stays there (D80); a tap still
  * opens it. Until it's moved it sits at `place` (bottom right).
  */
-export function FloatingAlien({ onClick, label = "Reply", place }: { onClick: () => void; label?: string; place: string }) {
+export function FloatingAlien({
+  onClick,
+  label = "Reply",
+  place,
+}: {
+  onClick: () => void;
+  label?: string;
+  place: string;
+}) {
   const spot = useSpot();
   const [drag, setDrag] = useState<{ left: number; top: number } | null>(null);
   const [, setSize] = useState(0);
@@ -178,7 +243,15 @@ export function FloatingAlien({ onClick, label = "Reply", place }: { onClick: ()
   }, []);
 
   const size = SIZE;
-  const at = drag ?? (spot && typeof window !== "undefined" ? clampTo(spot.x * (window.innerWidth - size), spot.y * (window.innerHeight - size), size) : null);
+  const at =
+    drag ??
+    (spot && typeof window !== "undefined"
+      ? clampTo(
+          spot.x * (window.innerWidth - size),
+          spot.y * (window.innerHeight - size),
+          size,
+        )
+      : null);
 
   return (
     <div
@@ -187,12 +260,24 @@ export function FloatingAlien({ onClick, label = "Reply", place }: { onClick: ()
       onPointerDownCapture={(e) => {
         if (e.button !== 0) return;
         const r = e.currentTarget.getBoundingClientRect();
-        const p = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY, moved: false, last: null as { left: number; top: number } | null };
+        const p = {
+          id: e.pointerId,
+          dx: e.clientX - r.left,
+          dy: e.clientY - r.top,
+          x: e.clientX,
+          y: e.clientY,
+          moved: false,
+          last: null as { left: number; top: number } | null,
+        };
         moved.current = false;
         // Follow the finger on the whole window, so a quick drag can't slip off the button.
         const move = (ev: PointerEvent) => {
           if (ev.pointerId !== p.id) return;
-          if (!p.moved && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < DRAG_START) return;
+          if (
+            !p.moved &&
+            Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < DRAG_START
+          )
+            return;
           p.moved = true;
           ev.preventDefault();
           p.last = clampTo(ev.clientX - p.dx, ev.clientY - p.dy, SIZE);
@@ -205,7 +290,10 @@ export function FloatingAlien({ onClick, label = "Reply", place }: { onClick: ()
           window.removeEventListener("pointercancel", end);
           if (p.moved && p.last && ev.type === "pointerup") {
             moved.current = true;
-            spotStore.save({ x: p.last.left / Math.max(1, window.innerWidth - SIZE), y: p.last.top / Math.max(1, window.innerHeight - SIZE) });
+            spotStore.save({
+              x: p.last.left / Math.max(1, window.innerWidth - SIZE),
+              y: p.last.top / Math.max(1, window.innerHeight - SIZE),
+            });
           }
           setDrag(null);
         };
