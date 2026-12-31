@@ -6,6 +6,7 @@ import { WORDMARK_PATH } from "@/lib/wordmark";
 import { ThemeToggle } from "./theme-switch";
 import { Glow, Highlight } from "./landing";
 import { Landing } from "./landing-next";
+import { usePreview } from "@/lib/preview-flag";
 
 /** Set once the user has finished (or skipped) the swipe tutorial on this device. */
 export const ONBOARDED_KEY = "evok:onboarded";
@@ -148,12 +149,15 @@ function Shell({
   side,
   step,
   onSkip,
+  onBack,
   footer,
 }: {
   children: React.ReactNode;
   side?: React.ReactNode;
   step?: number;
   onSkip?: () => void;
+  /** D103: a step back, shown from the second step on. */
+  onBack?: () => void;
   footer?: React.ReactNode;
 }) {
   return (
@@ -179,6 +183,17 @@ function Shell({
             </div>
           )}
           <div className="flex items-center gap-1">
+            {onBack && (
+              <button
+                onClick={onBack}
+                className="flex items-center gap-1 rounded-full px-3 py-2 text-sm font-medium text-zinc-600 hover:text-ink dark:text-zinc-400 dark:hover:text-white"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+                Back
+              </button>
+            )}
             <ThemeToggle />
             {onSkip && (
               <button
@@ -395,6 +410,8 @@ export function Tutorial({
 }) {
   const [step, setStep] = useState<Step>("done");
   const [tone, setTone] = useState(initialTone ?? "");
+  // D103 (preview, ?setup=next): phones fit the practice card, a sample reply, and Back.
+  const next = usePreview("setup");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -446,6 +463,7 @@ export function Tutorial({
     step !== "tone" ? (
       <PracticeCard
         key={step}
+        compact={next}
         direction={step === "done" ? "right" : "left"}
         onComplete={() => setStep(step === "done" ? "later" : "tone")}
       />
@@ -465,7 +483,7 @@ export function Tutorial({
             />
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
-            {["Short and direct", "Friendly, casual", "Formal and precise"].map(
+            {TONE_PRESETS.map(
               (t) => (
                 <button
                   key={t}
@@ -482,6 +500,7 @@ export function Tutorial({
               ),
             )}
           </div>
+          {next && <ToneSample tone={tone} />}
         </div>
         {error && (
           <p className="mt-4 text-sm text-cherry-deep dark:text-[#ff4d6d]">
@@ -493,14 +512,20 @@ export function Tutorial({
     );
 
   return (
-    <Shell step={index} onSkip={() => void finish(false)} side={side}>
+    <Shell
+      step={index}
+      onSkip={() => void finish(false)}
+      onBack={next && step !== "done" ? () => setStep(step === "tone" ? "later" : "done") : undefined}
+      side={side}
+    >
       <div key={step} className="flex flex-col">
         {step === "tone" ? (
           <>
             <Headline eyebrow="Optional">
               How do you{" "}
               <span className="whitespace-nowrap">
-                <Highlight>sound</Highlight>?
+                <Highlight>sound</Highlight>
+                <span className={next ? "-ml-[0.14em]" : ""}>?</span>
               </span>
             </Headline>
             <Lead>
@@ -537,6 +562,36 @@ export function Tutorial({
         {step === "tone" && <div className="hidden lg:block">{toneButton}</div>}
       </div>
     </Shell>
+  );
+}
+
+/** D103: the three tone presets, shared with Settings. */
+export const TONE_PRESETS = ["Short and direct", "Friendly, casual", "Formal and precise"] as const;
+
+/** Fixed example replies, one per preset: they only show the idea and are never sent to the AI. */
+const TONE_SAMPLES: Record<string, string> = {
+  "Short and direct": "Thursday works. I'll sign it by 5.",
+  "Friendly, casual": "Hey Priya! Thursday's great, I'll get it signed before 5. Thanks for the heads-up.",
+  "Formal and precise": "Dear Priya, thank you for the update. I will review clause 4.2 and sign by 5 pm on Thursday. Kind regards.",
+};
+
+/** D103: a sample reply under the tone box, so the choice is easy to picture. */
+export function ToneSample({ tone }: { tone: string }) {
+  const sample = TONE_SAMPLES[tone.trim()];
+  return (
+    <div className="mt-5 border-t border-zinc-200/80 pt-4 text-left dark:border-zinc-800">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">Example reply</p>
+      <div className="mt-2 flex items-start gap-2.5">
+        <span aria-hidden className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-cherry text-white">
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+          </svg>
+        </span>
+        <p key={sample ?? "own"} className="animate-rise rounded-2xl rounded-tl-md bg-zinc-100 px-3.5 py-2.5 text-[14px] leading-relaxed text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+          {sample ?? (tone.trim() ? "Your drafts will follow what you wrote above." : "Pick a style or write your own to see how a draft could sound.")}
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -650,9 +705,12 @@ const PRACTICE_THRESHOLD = 90;
 function PracticeCard({
   direction,
   onComplete,
+  compact,
 }: {
   direction: "left" | "right";
   onComplete: () => void;
+  /** D103: a shorter card on phones, so the buttons and hint fit on the first screen. */
+  compact?: boolean;
 }) {
   const [dx, setDx] = useState(0);
   const [gone, setGone] = useState(false);
@@ -692,8 +750,8 @@ function PracticeCard({
   const card = direction === "right" ? DEMO_CARDS[0] : DEMO_CARDS[1];
 
   return (
-    <div className="mt-6 animate-rise sm:mt-10 lg:mt-0">
-      <div className="relative mx-auto h-72 max-w-sm text-left sm:h-80 lg:h-96">
+    <div className={`animate-rise sm:mt-10 lg:mt-0 ${compact ? "mt-5" : "mt-6"}`}>
+      <div className={`relative mx-auto max-w-sm text-left sm:h-80 lg:h-96 ${compact ? "h-[13.5rem]" : "h-72"}`}>
         <div
           className={`absolute -inset-3 grid rounded-[2.25rem] border-2 border-dashed px-6 ${
             direction === "right"
@@ -761,7 +819,7 @@ function PracticeCard({
         <style>{`@keyframes nudge-right{0%,100%{transform:translate(0,-50%);opacity:0}20%{opacity:1}70%{transform:translate(140px,-50%);opacity:0}}
 @keyframes nudge-left{0%,100%{transform:translate(0,-50%);opacity:0}20%{opacity:1}70%{transform:translate(-140px,-50%);opacity:0}}`}</style>
       </div>
-      <div className="mt-8 flex items-center justify-center gap-5">
+      <div className={`flex items-center justify-center gap-5 sm:mt-8 ${compact ? "mt-5" : "mt-8"}`}>
         <button
           type="button"
           onClick={() => direction === "left" && fly()}
@@ -781,7 +839,7 @@ function PracticeCard({
           ✓
         </button>
       </div>
-      <p className="mt-4 text-sm text-zinc-500">
+      <p className={`text-sm text-zinc-500 sm:mt-4 ${compact ? "mt-3" : "mt-4"}`}>
         Drag the card{" "}
         <span className="hidden sm:inline">
           or press{" "}
