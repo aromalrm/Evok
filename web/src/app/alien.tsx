@@ -16,30 +16,6 @@ import {
  */
 export type AlienMood = "idle" | "listening" | "thinking";
 
-// An 11 × 10 grid: "#" body, "a" antenna, "e" eyes (white), "m" mouth. A round alien with one
-// antenna, big eyes and two feet: Evok's own shape, not a game character.
-const SPRITE = [
-  ".....a.....",
-  "....aaa....",
-  ".....a.....",
-  "...#####...",
-  ".#########.",
-  "##eee#eee##",
-  "##eee#eee##",
-  ".####m####.",
-  "..#######..",
-  "...#...#...",
-];
-
-const cells = (want: string) =>
-  SPRITE.flatMap((row, y) =>
-    [...row].map((c, x) => (c === want ? { x, y } : null)),
-  ).filter((c): c is { x: number; y: number } => c !== null);
-const BODY = cells("#");
-const ANTENNAE = cells("a");
-const EYES = cells("e");
-const [MOUTH] = cells("m");
-
 export function Alien({
   mood = "idle",
   level = 0,
@@ -49,72 +25,7 @@ export function Alien({
   level?: number;
   className?: string;
 }) {
-  const open = mood === "listening" ? Math.min(1, Math.max(0, level)) : 0;
-  return (
-    <svg
-      viewBox="-0.5 -0.5 12 11"
-      aria-hidden
-      shapeRendering="crispEdges"
-      className={`alien alien-${mood} ${className}`}
-      style={{ ["--alien-level" as string]: open }}
-    >
-      <g className="alien-antennae">
-        {ANTENNAE.map((c) => (
-          <rect
-            key={`a${c.x}-${c.y}`}
-            x={c.x}
-            y={c.y}
-            width="1"
-            height="1"
-            fill="currentColor"
-          />
-        ))}
-      </g>
-      <g className="alien-body">
-        {BODY.map((c) => (
-          <rect
-            key={`b${c.x}-${c.y}`}
-            x={c.x}
-            y={c.y}
-            width="1"
-            height="1"
-            fill="currentColor"
-          />
-        ))}
-        <rect
-          x={MOUTH.x}
-          y={MOUTH.y}
-          width="1"
-          height="1"
-          fill="currentColor"
-        />
-        {/* The mouth: a dark slot that opens with the voice. */}
-        <rect
-          x={MOUTH.x}
-          y={MOUTH.y + 0.5 - open * 0.45}
-          width="1"
-          height={0.1 + open * 0.9}
-          fill="#16060a"
-          opacity={mood === "listening" ? 1 : 0}
-        />
-        <g className="alien-eyes">
-          {EYES.map((c) => (
-            <rect
-              key={`e${c.x}-${c.y}`}
-              x={c.x}
-              y={c.y}
-              width="1"
-              height="1"
-              fill="#fff"
-            />
-          ))}
-          {/* Pupils, looking slightly down and in. */}
-          <rect x="4" y="6" width="1" height="1" fill="#16060a" />
-          <rect x="6" y="6" width="1" height="1" fill="#16060a" />
-        </g>
-      </g>
-    </svg>
-  );
+  return <AlienV2 mood={mood} level={level} className={className} />;
 }
 
 /**
@@ -132,8 +43,8 @@ export function AlienButton({
   label?: string;
   className?: string;
 }) {
-  const box = size === "lg" ? "h-14 w-14" : "h-11 w-11";
-  const art = size === "lg" ? "h-11 w-11" : "h-8 w-8";
+  const box = size === "lg" ? "h-16 w-16" : "h-11 w-11";
+  const art = size === "lg" ? "h-[3.6rem] w-[3.6rem]" : "h-10 w-10";
   return (
     <button
       type="button"
@@ -144,7 +55,7 @@ export function AlienButton({
       }}
       aria-label={label}
       title={label === "Reply" ? "Reply (R): type or talk" : label}
-      // D95: just the alien, no circle behind it; a thin white outline keeps it visible on any card.
+      // D95/D105: just the alien, no circle and no outline; a soft shadow keeps it visible on any card.
       className={`grid ${box} shrink-0 place-items-center rounded-full text-cherry transition-transform hover:scale-110 active:scale-95 ${className}`}
     >
       <Alien className={`alien-solo ${art}`} />
@@ -158,8 +69,8 @@ const POS_KEY = "evok:alien-pos";
 /** Where it was left, as a share of the screen (0 to 1), so it keeps its place when the screen turns. */
 type Spot = { x: number; y: number };
 const MARGIN = 8;
-/** The floating button is h-14 w-14. */
-const SIZE = 56;
+/** The floating button is h-16 w-16 (D105). */
+const SIZE = 64;
 /** A press that moves less than this is a tap, not a drag. */
 const DRAG_START = 6;
 
@@ -280,7 +191,7 @@ export function FloatingAlien({
             return;
           p.moved = true;
           ev.preventDefault();
-          p.last = clampTo(ev.clientX - p.dx, ev.clientY - p.dy, SIZE);
+          p.last = clampTo(ev.clientX - p.dx, ev.clientY - p.dy, size);
           setDrag(p.last);
         };
         const end = (ev: PointerEvent) => {
@@ -291,8 +202,8 @@ export function FloatingAlien({
           if (p.moved && p.last && ev.type === "pointerup") {
             moved.current = true;
             spotStore.save({
-              x: p.last.left / Math.max(1, window.innerWidth - SIZE),
-              y: p.last.top / Math.max(1, window.innerHeight - SIZE),
+              x: p.last.left / Math.max(1, window.innerWidth - size),
+              y: p.last.top / Math.max(1, window.innerHeight - size),
             });
           }
           setDrag(null);
@@ -311,5 +222,95 @@ export function FloatingAlien({
     >
       <AlienButton size="lg" label={label} onClick={onClick} />
     </div>
+  );
+}
+
+// --- D105: a bigger, shaded alien, Evok's own drawing ------------------------------
+
+/**
+ * A 15 x 15 grid. "#" body, "h" lit body (top left), "s" body in shadow (right and below),
+ * "e" eyes (near black), "g" the glint in each eye, "a" antenna stalks, "o" glowing antenna tips,
+ * "m" mouth. A domed head with big slanted eyes, two antennae and short legs. Flat, chunky pixels;
+ * the shape is Evok's own.
+ */
+const SPRITE_V2 = [
+  "..o.........o..",
+  "...a.......a...",
+  "....a.....a....",
+  ".....#####.....",
+  "...#hhh####s...",
+  "..#hh#######s..",
+  ".#h##########s.",
+  "#eee#######eees",
+  "#egeee###egeees",
+  "##eeee###eeee#s",
+  ".###ee###ee##s.",
+  "..#####m####s..",
+  "...########s...",
+  "....#####ss....",
+  "....##...ss....",
+];
+const cellsV2 = (want: string) =>
+  SPRITE_V2.flatMap((row, y) => [...row].map((c, x) => (c === want ? { x, y } : null))).filter(
+    (c): c is { x: number; y: number } => c !== null,
+  );
+const V2 = {
+  body: [...cellsV2("#"), ...cellsV2("h"), ...cellsV2("s")],
+  lit: cellsV2("h"),
+  shade: cellsV2("s"),
+  eyes: cellsV2("e"),
+  glints: cellsV2("g"),
+  stalks: cellsV2("a"),
+  tips: cellsV2("o"),
+  mouth: cellsV2("m")[0],
+};
+
+function Px({ c, fill, opacity }: { c: { x: number; y: number }; fill: string; opacity?: number }) {
+  return <rect x={c.x} y={c.y} width="1" height="1" fill={fill} opacity={opacity} />;
+}
+
+function AlienV2({ mood, level, className }: { mood: AlienMood; level: number; className: string }) {
+  const open = mood === "listening" ? Math.min(1, Math.max(0, level)) : 0;
+  return (
+    <svg
+      viewBox="-0.5 -0.5 16 16"
+      aria-hidden
+      shapeRendering="crispEdges"
+      className={`alien alien-v2 alien-${mood} ${className}`}
+      style={{ ["--alien-level" as string]: open }}
+    >
+      <g className="alien-antennae">
+        {V2.stalks.map((c) => (
+          <Px key={`a${c.x}-${c.y}`} c={c} fill="currentColor" />
+        ))}
+        {V2.tips.map((c) => (
+          <g key={`o${c.x}-${c.y}`} className="alien-tip">
+            <Px c={c} fill="currentColor" />
+            <Px c={c} fill="#fff" opacity={0.45} />
+          </g>
+        ))}
+      </g>
+      <g className="alien-body">
+        {[...V2.body, V2.mouth, ...V2.eyes, ...V2.glints].map((c) => (
+          <Px key={`b${c.x}-${c.y}`} c={c} fill="currentColor" />
+        ))}
+        {V2.lit.map((c) => (
+          <Px key={`h${c.x}-${c.y}`} c={c} fill="#fff" opacity={0.3} />
+        ))}
+        {V2.shade.map((c) => (
+          <Px key={`s${c.x}-${c.y}`} c={c} fill="#000" opacity={0.28} />
+        ))}
+        {/* The mouth: a dark slot that opens with the voice. */}
+        <rect x={V2.mouth.x} y={V2.mouth.y + 0.5 - open * 0.45} width="1" height={0.1 + open * 0.9} fill="#16060a" opacity={mood === "listening" ? 1 : 0} />
+        <g className="alien-eyes">
+          {V2.eyes.map((c) => (
+            <Px key={`e${c.x}-${c.y}`} c={c} fill="#12040a" />
+          ))}
+          {V2.glints.map((c) => (
+            <Px key={`g${c.x}-${c.y}`} c={c} fill="#fff" />
+          ))}
+        </g>
+      </g>
+    </svg>
   );
 }

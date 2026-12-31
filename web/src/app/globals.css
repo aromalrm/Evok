@@ -61,15 +61,16 @@
   }
 }
 
-/* D95: the alien on its own, no circle: a thin white pixel outline and a soft cherry shadow keep it
-   readable on any card colour. While listening it glows. */
+/* D105: the shaded alien on its own (no circle, D95) needs no white outline; a soft dark shadow lifts it off any
+   card, and the antenna tips glow. */
 .alien-solo {
-  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)
-    drop-shadow(0 8px 12px rgb(210 4 45 / 0.4));
+  filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.55)) drop-shadow(0 6px 10px rgb(0 0 0 / 0.35));
 }
 .alien-solo-live {
-  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)
-    drop-shadow(0 0 14px rgb(255 51 88 / 0.85));
+  filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.55)) drop-shadow(0 0 14px rgb(255 51 88 / 0.85));
+}
+.alien-v2 .alien-tip {
+  filter: drop-shadow(0 0 0.6px rgb(255 120 150 / 0.9));
 }
 
 /* D98 landing preview: the step strip's small demos. */

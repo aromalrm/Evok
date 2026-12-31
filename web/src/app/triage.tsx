@@ -30,7 +30,6 @@ import { Drawer, FIRST_FOLDERS, LABELS, type Category } from "./drawer";
 import { TodoCalendar } from "./calendar";
 import { TaskList } from "./tasks";
 import { FOLDERS, FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
-import { usePreview } from "@/lib/preview-flag";
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 import { useOnce } from "@/lib/once";
@@ -512,7 +511,6 @@ export function Triage({
   };
 
   const remaining = items?.length ?? 0;
-  const total = remaining + cleared;
   const initials = (me.user.name ?? me.user.email ?? "?").trim().charAt(0).toUpperCase() || "?";
 
   /** The avatar and its menu: in the phone header (opens down) and the PC sidebar (opens up). */
@@ -581,8 +579,6 @@ export function Triage({
         inboxCount={items?.length ?? null}
         more={!!cursor}
         laterCount={(later?.length ?? 0) + openTasks}
-        cleared={cleared}
-        total={total}
         pendingCount={pendingCount}
         account={accountMenu("up")}
         where={{ folder, accountId: mailAccount, label }}
@@ -1478,7 +1474,7 @@ function SwipeCard({
                     <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for To-do or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
                   </p>
                 )}
-                <div className="mt-3 grid grid-cols-2 gap-2 pr-14 sm:pr-0">
+                <div className={`mt-3 grid grid-cols-2 gap-2 sm:pr-0 pr-[4.25rem]`}>
                   <button
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
@@ -1977,8 +1973,6 @@ function Sidebar({
   inboxCount,
   more,
   laterCount,
-  cleared,
-  total,
   pendingCount,
   account,
   where,
@@ -2000,8 +1994,6 @@ function Sidebar({
   inboxCount: number | null;
   more: boolean;
   laterCount: number;
-  cleared: number;
-  total: number;
   pendingCount: number;
   account: React.ReactNode;
 }) {
@@ -2011,14 +2003,13 @@ function Sidebar({
     { id: "mail", label: "Mail" },
     { id: "search", label: "Search" },
   ];
-  // D102 (preview, ?nav=next): the phone menu's folders and labels on PC too, and Settings in reach.
-  const next = usePreview("nav");
+  // D102: the phone menu's folders and labels on PC too, and Settings in reach.
   const [moreFolders, setMoreFolders] = useState(false);
   const row = (active: boolean) =>
     `relative flex items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
       active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
     }`;
-  const views = next ? items.filter((t) => t.id !== "mail") : items;
+  const views = items.filter((t) => t.id !== "mail");
   // The phone menu's order: its first four folders, then the rest as Gmail lists them.
   const rank = (id: FolderId) => (FIRST_FOLDERS.includes(id) ? FIRST_FOLDERS.indexOf(id) : 10 + FOLDERS.findIndex((f) => f.id === id));
   return (
@@ -2033,16 +2024,16 @@ function Sidebar({
         </svg>
         <span className="hidden lg:inline">Compose</span>
       </button>
-      <nav aria-label="Views" className={`mt-6 flex flex-col gap-1 ${next ? "-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4 [scrollbar-width:thin] [&>*]:shrink-0" : ""}`}>
+      <nav aria-label="Views" className="-mx-1 mt-6 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pb-4 [scrollbar-width:thin] [&>*]:shrink-0">
         {views.map((t) => {
-          const active = tab === t.id && !(next && t.id === "inbox" && where.label);
+          const active = tab === t.id && !(t.id === "inbox" && where.label);
           return (
             <button
               key={t.id}
-              onClick={() => (next && t.id === "inbox" ? onInbox() : onTab(t.id))}
+              onClick={() => (t.id === "inbox" ? onInbox() : onTab(t.id))}
               aria-current={active ? "page" : undefined}
               title={t.label}
-              className={`relative flex ${next ? "h-11" : "h-12"} items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
+              className={`relative flex h-11 items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
                 active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
               }`}
             >
@@ -2058,17 +2049,13 @@ function Sidebar({
                 )}
               </span>
               <span className="hidden flex-1 text-left lg:block">{t.label}</span>
-              {t.badge &&
-                (next ? (
-                  <span className={`hidden text-[13px] font-semibold tabular-nums lg:block ${t.id === "inbox" ? "rounded-full bg-cherry/10 px-2 py-0.5 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "text-zinc-400"}`}>{t.badge}</span>
-                ) : (
-                  <span className="hidden font-mono text-xs tabular-nums text-zinc-500 lg:block">{t.badge}</span>
-                ))}
+              {t.badge && (
+                <span className={`hidden text-[13px] font-semibold tabular-nums lg:block ${t.id === "inbox" ? "rounded-full bg-cherry/10 px-2 py-0.5 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "text-zinc-400"}`}>{t.badge}</span>
+              )}
             </button>
           );
         })}
-        {next && (
-          <>
+                  <>
             <p className="mt-4 hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Mail</p>
             <div aria-hidden className="mx-3 my-2 h-px bg-zinc-200/80 lg:hidden dark:bg-zinc-800" />
             {[...FOLDERS].sort((a, b) => rank(a.id) - rank(b.id)).filter((f) => moreFolders || FIRST_FOLDERS.includes(f.id)).map((f) => {
@@ -2104,37 +2091,22 @@ function Sidebar({
               );
             })}
           </>
-        )}
       </nav>
 
-      <div className={`flex flex-col gap-3 ${next ? "pt-3" : "mt-auto"}`}>
-        {/* D102: the new sidebar leaves this out; the inbox's own bar shows progress (D99). */}
-        {!next && tab === "inbox" && total > 0 && (
-          <div className="hidden rounded-2xl border border-zinc-200/80 bg-white p-4 lg:block dark:border-zinc-800 dark:bg-zinc-950">
-            <p className="text-xs font-semibold text-zinc-500">Today</p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.04em] tabular-nums">
-              {cleared} <span className="text-sm font-medium tracking-normal text-zinc-500">cleared</span>
-            </p>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
-              <div className="h-full rounded-full bg-cherry transition-[width] duration-500" style={{ width: `${(cleared / total) * 100}%` }} />
-            </div>
-          </div>
-        )}
+      <div className="flex flex-col gap-3 pt-3">
         {pendingCount > 0 && (
           <p title="Actions waiting to reach Gmail" className="flex items-center justify-center gap-1.5 text-xs text-zinc-500 lg:justify-start lg:px-3">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cherry" />
             <span className="hidden lg:inline">Syncing {pendingCount}</span>
           </p>
         )}
-        {next && (
-          <button onClick={onSettings} title="Settings" className={`h-11 ${row(false)}`}>
+                  <button onClick={onSettings} title="Settings" className={`h-11 ${row(false)}`}>
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <circle cx="12" cy="12" r="3" />
               <path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z" />
             </svg>
             <span className="hidden flex-1 text-left text-[14px] lg:block">Settings</span>
           </button>
-        )}
         {account}
       </div>
     </aside>
