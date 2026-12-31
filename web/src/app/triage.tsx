@@ -1217,6 +1217,8 @@ function SwipeCard({
   onUnsubscribed: (i: FeedItem) => void;
   onError: (e: unknown) => void;
 }) {
+  // D105 (preview): the bigger floating alien needs a little more room beside the buttons.
+  const bigAlien = usePreview("alien");
   const [dx, setDx] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -1478,7 +1480,7 @@ function SwipeCard({
                     <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for To-do or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
                   </p>
                 )}
-                <div className="mt-3 grid grid-cols-2 gap-2 pr-14 sm:pr-0">
+                <div className={`mt-3 grid grid-cols-2 gap-2 sm:pr-0 ${bigAlien ? "pr-[4.25rem]" : "pr-14"}`}>
                   <button
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {

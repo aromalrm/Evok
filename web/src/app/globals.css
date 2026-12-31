@@ -72,6 +72,18 @@
     drop-shadow(0 0 14px rgb(255 51 88 / 0.85));
 }
 
+/* D105 (preview): the shaded alien needs no white outline; a soft dark shadow lifts it off any
+   card, and the antenna tips glow. */
+.alien-v2.alien-solo {
+  filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.55)) drop-shadow(0 6px 10px rgb(0 0 0 / 0.35));
+}
+.alien-v2.alien-solo-live {
+  filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.55)) drop-shadow(0 0 14px rgb(255 51 88 / 0.85));
+}
+.alien-v2 .alien-tip {
+  filter: drop-shadow(0 0 0.6px rgb(255 120 150 / 0.9));
+}
+
 /* D98 landing preview: the step strip's small demos. */
 @keyframes fill {
   0% {
