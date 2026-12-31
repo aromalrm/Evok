@@ -111,7 +111,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
       </p>
       <h1 className="relative mt-5 text-[2.5rem] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[3.6rem]">
         Ask your{" "}
-        {next ? <Highlight>inbox</Highlight> : <span className="bg-gradient-to-r from-[#ff3358] via-[#ff5c7a] to-[#ff9a6b] bg-clip-text text-transparent">inbox</span>}
+        {next ? <Highlight>inbox</Highlight> : <span className="text-cherry [text-shadow:0_0_28px_rgb(210_4_45/0.35)] dark:[text-shadow:0_0_32px_rgb(210_4_45/0.7)]">inbox</span>}
       </h1>
       <p className="relative mx-auto mb-8 mt-3 max-w-sm text-balance text-[15px] leading-relaxed text-zinc-500 sm:text-base dark:text-zinc-400">Ask anything. Every answer links to the emails it came from.</p>
       <form

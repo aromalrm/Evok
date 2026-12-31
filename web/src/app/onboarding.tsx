@@ -6,7 +6,6 @@ import { WORDMARK_PATH } from "@/lib/wordmark";
 import { ThemeToggle } from "./theme-switch";
 import { Glow, Highlight } from "./landing";
 import { Landing } from "./landing-next";
-import { usePreview } from "@/lib/preview-flag";
 
 /** Set once the user has finished (or skipped) the swipe tutorial on this device. */
 export const ONBOARDED_KEY = "evok:onboarded";
@@ -410,8 +409,6 @@ export function Tutorial({
 }) {
   const [step, setStep] = useState<Step>("done");
   const [tone, setTone] = useState(initialTone ?? "");
-  // D103 (preview, ?setup=next): phones fit the practice card, a sample reply, and Back.
-  const next = usePreview("setup");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -463,7 +460,7 @@ export function Tutorial({
     step !== "tone" ? (
       <PracticeCard
         key={step}
-        compact={next}
+        compact
         direction={step === "done" ? "right" : "left"}
         onComplete={() => setStep(step === "done" ? "later" : "tone")}
       />
@@ -500,7 +497,7 @@ export function Tutorial({
               ),
             )}
           </div>
-          {next && <ToneSample tone={tone} />}
+          <ToneSample tone={tone} />
         </div>
         {error && (
           <p className="mt-4 text-sm text-cherry-deep dark:text-[#ff4d6d]">
@@ -515,7 +512,7 @@ export function Tutorial({
     <Shell
       step={index}
       onSkip={() => void finish(false)}
-      onBack={next && step !== "done" ? () => setStep(step === "tone" ? "later" : "done") : undefined}
+      onBack={step !== "done" ? () => setStep(step === "tone" ? "later" : "done") : undefined}
       side={side}
     >
       <div key={step} className="flex flex-col">
@@ -525,7 +522,7 @@ export function Tutorial({
               How do you{" "}
               <span className="whitespace-nowrap">
                 <Highlight>sound</Highlight>
-                <span className={next ? "-ml-[0.14em]" : ""}>?</span>
+                <span className="-ml-[0.14em]">?</span>
               </span>
             </Headline>
             <Lead>
