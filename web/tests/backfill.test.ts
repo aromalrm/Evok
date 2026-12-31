@@ -11,12 +11,16 @@ import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
 
+/** Mail from a few days ago, so it is always inside the 30-day body window (fixed dates aged out). */
+const HOUR = 3_600_000;
+const BASE = Date.now() - 5 * 24 * HOUR;
+
 function inbox(n: number) {
   return Array.from({ length: n }, (_, i) => ({
     id: `t${i}`,
     messages: [
-      fakeMessage({ id: `t${i}-a`, threadId: `t${i}`, subject: `Subject ${i}`, text: `secret body ${i}`, html: `<b>${i}</b>`, at: new Date(Date.UTC(2026, 11, 1, i)) }),
-      fakeMessage({ id: `t${i}-b`, threadId: `t${i}`, labels: ["SENT"], text: "my reply", at: new Date(Date.UTC(2026, 11, 2, i)) }),
+      fakeMessage({ id: `t${i}-a`, threadId: `t${i}`, subject: `Subject ${i}`, text: `secret body ${i}`, html: `<b>${i}</b>`, at: new Date(BASE - 24 * HOUR + i * HOUR) }),
+      fakeMessage({ id: `t${i}-b`, threadId: `t${i}`, labels: ["SENT"], text: "my reply", at: new Date(BASE + i * HOUR) }),
     ],
   }));
 }

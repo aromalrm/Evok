@@ -857,6 +857,10 @@ export function Triage({
             setSettingsOpen(false);
             setDeleting(true);
           }}
+          onSignOut={() => {
+            setSettingsOpen(false);
+            void signOut();
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}
