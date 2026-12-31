@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { appendWords, useDictation } from "@/lib/dictation";
+import { AttachButton, AttachmentList, FILE_ERRORS, sendInit, useAttachments } from "./attach";
 
 const ERRORS: Record<string, string> = {
   already_sent: "This reply was already sent.",
@@ -13,6 +14,7 @@ const ERRORS: Record<string, string> = {
   nothing_to_reply_to: "There is no message to reply to in this conversation.",
   gmail_error: "Gmail didn't accept the reply. Nothing was sent; try again.",
   invalid_text: "Write something first.",
+  ...FILE_ERRORS,
 };
 
 function message(err: unknown): string {
@@ -47,7 +49,8 @@ export function ReplySheet({
   canMarkDone: boolean;
   onClose: () => void;
   onSent: (markDone: boolean) => void;
-  onDraftWithAi: (points: string) => void;
+  /** D108: the files attached so far go along to the AI composer. */
+  onDraftWithAi: (points: string, files: File[]) => void;
   onAuthError: (e: unknown) => void;
 }) {
   const keyboard = useKeyboardInset();
@@ -56,6 +59,7 @@ export function ReplySheet({
   const [markDone, setMarkDone] = useState(true);
   const [sending, setSending] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const attach = useAttachments();
   // The reply saved on the server, so a retry after a failed send never sends it twice.
   const draftId = useRef<string | null>(null);
   // A send that may have gone through: no second way to send (D67).
@@ -91,11 +95,7 @@ export function ReplySheet({
         });
         draftId.current = d.id;
       }
-      await api(`/api/drafts/${draftId.current}/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: body }),
-      });
+      await api(`/api/drafts/${draftId.current}/send`, sendInit({ text: body }, attach.files));
       onSent(canMarkDone && markDone);
     } catch (err) {
       // Not sure it went (a dropped connection): say so, rather than invite a second send.
@@ -111,7 +111,7 @@ export function ReplySheet({
 
   const close = () => {
     if (sending) return;
-    if (text.trim() && !window.confirm("Discard this reply?")) return;
+    if ((text.trim() || attach.files.length) && !window.confirm("Discard this reply?")) return;
     onClose();
   };
 
@@ -221,6 +221,7 @@ export function ReplySheet({
               )}
             </span>
           </div>
+          <AttachButton onPick={attach.add} disabled={busy} className="ml-auto" />
           <button
             type="button"
             onClick={() => void send()}
@@ -247,7 +248,7 @@ export function ReplySheet({
             <span>Sent exactly as written.</span>
           )}
           <button
-            onClick={() => onDraftWithAi(text.trim())}
+            onClick={() => onDraftWithAi(text.trim(), attach.files)}
             disabled={busy || recording || unsure}
             className="font-medium underline-offset-2 hover:text-ink hover:underline disabled:opacity-40 dark:hover:text-white"
           >
@@ -258,12 +259,13 @@ export function ReplySheet({
           Voice is turned into text, then the audio is discarded.
         </p>
 
-        {(error ?? voice.error) && (
+        <AttachmentList files={attach.files} onRemove={attach.remove} disabled={sending} />
+        {(error ?? attach.error ?? voice.error) && (
           <p
             role="alert"
             className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry"
           >
-            {error ?? voice.error}
+            {error ?? attach.error ?? voice.error}
           </p>
         )}
       </div>

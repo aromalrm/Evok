@@ -25,6 +25,7 @@ export const RATE_LIMITS = {
   attachment: { limit: 120, windowSeconds: 60 },
   avatar: { limit: 10, windowSeconds: 60 },
   mailbox: { limit: 60, windowSeconds: 60 },
+  contacts: { limit: 30, windowSeconds: 60 },
 } as const;
 
 export type RateBucket = keyof typeof RATE_LIMITS;

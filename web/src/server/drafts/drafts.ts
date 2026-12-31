@@ -11,7 +11,7 @@ import { toPreview } from "../sanitize";
 import { parseAddress, parseThread } from "../sync/parse";
 import { upsertThread } from "../sync/store";
 import type { Drafter } from "./ai";
-import { buildReply, replyHeaders } from "./mime";
+import { buildReply, buildReplyMime, replyHeaders, type OutgoingFile } from "./mime";
 import { recordUsage, requireAiBudget } from "../limits";
 
 export const MAX_POINTS = 4000;
@@ -134,7 +134,7 @@ export async function sendDraft(
   db: Db,
   userId: string,
   draftId: string,
-  input: { text: string },
+  input: { text: string; files?: OutgoingFile[] },
   gmailFor: (a: Account) => GmailClient,
   now = new Date(),
 ) {
@@ -168,7 +168,10 @@ export async function sendDraft(
       .limit(1);
     if (!original) throw new HttpError(409, "nothing_to_reply_to");
     const headers = replyHeaders(await gmail.getMessageHeaders(original.gmailMessageId), thread.subject);
-    sent = await gmail.sendMessage(buildReply(account.email, headers, input.text), thread.gmailThreadId);
+    // D108: a reply with files goes through Gmail's upload endpoint, still in the same thread.
+    sent = input.files?.length
+      ? await gmail.sendMime(buildReplyMime(account.email, headers, input.text, undefined, input.files), thread.gmailThreadId)
+      : await gmail.sendMessage(buildReply(account.email, headers, input.text), thread.gmailThreadId);
   } catch (err) {
     await release();
     if (err instanceof HttpError) throw err;

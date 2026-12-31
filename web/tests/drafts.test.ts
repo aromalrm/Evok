@@ -394,3 +394,24 @@ describe("OpenAI drafter", () => {
     expect(await d.draft(input)).toBeNull();
   });
 });
+
+describe("POST /api/drafts/{id}/send with files (D108)", () => {
+  it("sends a threaded reply with the file through Gmail's upload endpoint", async () => {
+    const s = await seed();
+    drafter.current = fakeDrafter();
+    const { id } = await (await draftReq(s.user.id, { threadId: s.threadId, points: "yes" })).json();
+    const form = new FormData();
+    form.append("payload", JSON.stringify({ text: "Slides attached. Sam" }));
+    form.append("file", new File(["deck bytes"], "deck.pdf", { type: "application/pdf" }));
+    const headers: Record<string, string> = { cookie: `${SESSION_COOKIE}=${await createSessionToken(s.user.id)}` };
+    const res = await postSend(new NextRequest(`${BASE}/api/drafts/${id}/send`, { method: "POST", body: form, headers }), ctx(id));
+    expect(res.status).toBe(200);
+    expect(s.google.sent).toHaveLength(1);
+    const sent = s.google.sent[0];
+    expect(sent.upload).toBe(true);
+    expect(sent.threadId).toBe("g1");
+    expect(sent.decoded).toContain("In-Reply-To: <m1@example.com>");
+    expect(sent.decoded).toContain('Content-Disposition: attachment; filename="deck.pdf"');
+    expect(sent.decoded).toContain(Buffer.from("deck bytes").toString("base64"));
+  });
+});

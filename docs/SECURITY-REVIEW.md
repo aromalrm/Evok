@@ -272,6 +272,15 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, attachments and recipient suggestions (D108), 31 December 2026
+
+- **Header injection:** file names and types come from the browser. Names lose line breaks and quotes, and get an RFC 2231 copy; types that aren't a plain `type/subtype` become `application/octet-stream`. The MIME boundary is random and can't appear in base64. Tests cover a name and a type that try to add headers.
+- **Size and abuse:** 10 files, 4 MB in all, checked in the browser and again on the server (declared length first, then each file). The `send` rate limit now counts before the body is read, so large bodies can't be sent faster than 10 a minute.
+- **Blocked types:** Gmail's list of blocked types is refused before upload; Gmail still has the final say.
+- **No storage:** files are read into memory, sent to Gmail, and dropped. They're never written to the database, Storage or logs.
+- **Contacts:** `GET /api/contacts` needs a session and reads only the user's own accounts (tested with a second user). It is rate-limited (30 a minute), sent with `no-store`, kept only in page memory and cleared at sign-out. No new data is stored.
+- Result: no findings. Follow-up: an `(account_id, sent_at)` index would make the contacts query cheaper for very large inboxes (needs a migration).
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |

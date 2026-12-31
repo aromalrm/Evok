@@ -66,7 +66,7 @@ export function fakeGoogle(
 ) {
   const requests: { method: string; url: string; body?: unknown }[] = [];
   const labels = [...(opts.labels ?? [])];
-  const sent: { raw: string; threadId: string; decoded: string }[] = [];
+  const sent: { raw: string; threadId: string; decoded: string; upload?: boolean }[] = [];
   const revoked: string[] = [];
   const state = { stopped: false, revokeStatus: 200, sendStatus: 200, modifyStatus: opts.modifyStatus ?? 200, history: opts.history ?? [], historyId: opts.historyId ?? "1000" };
   const pageSize = opts.pageSize ?? 2;
@@ -87,6 +87,20 @@ export function fakeGoogle(
       return json({});
     }
     if (url.host !== "gmail.googleapis.com") return json({ error: "unexpected" }, 500);
+    // D108: an email with files, sent as a multipart upload (JSON metadata, then the raw MIME).
+    if (url.pathname === "/upload/gmail/v1/users/me/messages/send" && method === "POST") {
+      if (state.sendStatus !== 200) return json({ error: { status: "ERR" } }, state.sendStatus);
+      if (url.searchParams.get("uploadType") !== "multipart") return json({ error: "bad upload" }, 400);
+      const type = new Headers(init?.headers).get("content-type") ?? "";
+      const boundary = /boundary=(\S+)/.exec(type)?.[1];
+      const all = Buffer.from(init?.body as Uint8Array).toString("utf8");
+      if (!boundary) return json({ error: "no boundary" }, 400);
+      const [, metaPart, mimePart] = all.split(`--${boundary}`);
+      const meta = JSON.parse(metaPart.split("\r\n\r\n")[1].trim()) as { threadId?: string };
+      const decoded = mimePart.slice(mimePart.indexOf("\r\n\r\n") + 4).replace(/\r\n$/, "");
+      sent.push({ raw: Buffer.from(decoded).toString("base64url"), threadId: meta.threadId as string, decoded, upload: true });
+      return json({ id: `sent${sent.length}`, threadId: meta.threadId ?? "new", labelIds: ["SENT"] });
+    }
     const path = url.pathname.replace("/gmail/v1/users/me", "");
     if (path === "/labels" && method === "GET") return json({ labels });
     if (path === "/labels" && method === "POST") {

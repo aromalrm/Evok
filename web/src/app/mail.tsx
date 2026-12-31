@@ -1,5 +1,7 @@
 "use client";
 
+import { AttachButton, AttachmentList, FILE_ERRORS, sendInit, useAttachments } from "./attach";
+import { RecipientField } from "./recipients";
 import { useEscape } from "./use-escape";
 import { SenderAvatar } from "./sender-avatar";
 import { appendWords, useDictation } from "@/lib/dictation";
@@ -645,7 +647,8 @@ export function NewEmail({
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = Boolean(to.trim() || subject.trim() || body.trim());
+  const attach = useAttachments();
+  const dirty = Boolean(to.trim() || subject.trim() || body.trim() || attach.files.length);
   // D68: talk and your words go into the message.
   const voice = useDictation({
     onText: (words) => setBody((b) => appendWords(b, words)),
@@ -669,17 +672,13 @@ export function NewEmail({
     setSending(true);
     setError(null);
     try {
-      await api("/api/compose", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to,
-          cc: showCc ? cc : "",
-          subject,
-          body,
-          accountId: from || null,
-        }),
-      });
+      await api(
+        "/api/compose",
+        sendInit(
+          { to, cc: showCc ? cc : "", subject, body, accountId: from || null },
+          attach.files,
+        ),
+      );
       onSent(to.split(/[,;]/)[0].trim());
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";
@@ -691,6 +690,8 @@ export function NewEmail({
               ? "Check the Cc address."
               : code === "too_many_recipients"
                 ? "That's more than 20 recipients."
+                : FILE_ERRORS[code]
+                  ? FILE_ERRORS[code]
                 : code === "empty_message"
                   ? "Add a subject or a message."
                   : err instanceof ApiError &&
@@ -765,46 +766,31 @@ export function NewEmail({
                 </select>
               </label>
             )}
-            <label className="flex items-center gap-3">
-              <span className="w-12 shrink-0 text-[15px] text-zinc-500">
-                To
-              </span>
-              <input
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                type="email"
-                multiple
-                inputMode="email"
-                autoComplete="email"
-                autoFocus
-                maxLength={4000}
+            <RecipientField
+              label="To"
+              value={to}
+              onChange={setTo}
+              autoFocus
+              className={field}
+              trailing={
+                !showCc && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCc(true)}
+                    className="shrink-0 text-sm font-medium text-zinc-500 hover:text-ink dark:hover:text-white"
+                  >
+                    Cc
+                  </button>
+                )
+              }
+            />
+            {showCc && (
+              <RecipientField
+                label="Cc"
+                value={cc}
+                onChange={setCc}
                 className={field}
               />
-              {!showCc && (
-                <button
-                  type="button"
-                  onClick={() => setShowCc(true)}
-                  className="shrink-0 text-sm font-medium text-zinc-500 hover:text-ink dark:hover:text-white"
-                >
-                  Cc
-                </button>
-              )}
-            </label>
-            {showCc && (
-              <label className="flex items-center gap-3">
-                <span className="w-12 shrink-0 text-[15px] text-zinc-500">
-                  Cc
-                </span>
-                <input
-                  value={cc}
-                  onChange={(e) => setCc(e.target.value)}
-                  type="email"
-                  multiple
-                  inputMode="email"
-                  maxLength={4000}
-                  className={field}
-                />
-              </label>
             )}
             <label className="flex items-center gap-3">
               <span className="sr-only">Subject</span>
@@ -825,16 +811,22 @@ export function NewEmail({
             maxLength={50000}
             className="min-h-[12rem] flex-1 resize-none bg-transparent py-3 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400"
           />
-          {(error ?? voice.error) && (
+          <AttachmentList
+            files={attach.files}
+            onRemove={attach.remove}
+            disabled={sending}
+          />
+          {(error ?? attach.error ?? voice.error) && (
             <p
               role="alert"
               className="mb-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry"
             >
-              {error ?? voice.error}
+              {error ?? attach.error ?? voice.error}
             </p>
           )}
         </div>
         <div className="flex items-center justify-end gap-3 px-4 pt-2 sm:px-6">
+          <AttachButton onPick={attach.add} disabled={sending} />
           <p
             aria-live="polite"
             className="min-w-0 flex-1 truncate text-right text-xs text-zinc-500"
