@@ -2143,33 +2143,40 @@ function TabBar({
       key={key}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      aria-label={label === "New" ? "New email" : undefined}
-      className={`relative flex flex-col items-center justify-center gap-1 rounded-[1.6rem] text-[11px] tracking-[0.01em] transition-all duration-200 active:scale-95 ${
-        active
-          ? "bg-zinc-900/[0.07] font-semibold text-ink dark:bg-white/[0.12] dark:text-white"
-          : "font-medium text-zinc-500 dark:text-zinc-400"
+      aria-label={label === "New" ? "New email" : label}
+      title={label}
+      className={`relative z-10 grid place-items-center rounded-full transition-colors duration-300 active:scale-95 ${
+        active ? "text-ink dark:text-white" : "text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
       }`}
     >
       <span className="relative">
-        <svg viewBox="0 0 24 24" className="h-[1.6rem] w-[1.6rem]" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-[1.65rem] w-[1.65rem]" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {icon}
         </svg>
         {badge && (
-          <span className="absolute -right-3 -top-1.5 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center text-[10px] font-bold leading-[1.15rem] text-white tabular-nums shadow-[0_2px_8px_rgb(210_4_45/0.45)] ring-2 ring-white dark:ring-zinc-900">
+          <span className="absolute -right-3.5 -top-2 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center text-[10px] font-bold leading-[1.15rem] text-white tabular-nums shadow-[0_2px_8px_rgb(210_4_45/0.45)] ring-2 ring-white dark:ring-zinc-900">
             {badge}
           </span>
         )}
       </span>
-      {label}
     </button>
   );
-  // A floating frosted-glass bar (D65): the current tab sits on a soft pill.
+  const at = tabs.findIndex((t) => t.id === tab);
+  // D110: icons only on a frosted pill with a thick glass rim; the current tab sits on a raised
+  // soft pill that slides between tabs. Names stay as aria-labels and tooltips.
   return (
     <nav
       aria-label="Views"
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] z-20 mx-auto max-w-md rounded-[2.1rem] border border-white/70 bg-white/65 p-1.5 shadow-[0_18px_40px_-14px_rgb(10_10_11/0.35),inset_0_1px_0_rgb(255_255_255/0.6)] backdrop-blur-2xl backdrop-saturate-150 sm:hidden dark:border-white/10 dark:bg-zinc-900/60 dark:shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),inset_0_1px_0_rgb(255_255_255/0.08)]"
+      className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] z-20 mx-auto max-w-md rounded-full border-[3px] border-white bg-white/[0.88] p-1.5 shadow-[0_20px_44px_-16px_rgb(10_10_11/0.35),0_2px_6px_-2px_rgb(10_10_11/0.08)] backdrop-blur-2xl backdrop-saturate-150 sm:hidden dark:border-white/[0.09] dark:bg-zinc-900/70 dark:shadow-[0_20px_44px_-12px_rgb(0_0_0/0.85)]"
     >
-      <div className="grid h-[3.9rem] grid-cols-4 gap-1">
+      <div className="relative grid h-[3.7rem] grid-cols-4">
+        {at >= 0 && (
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 w-1/4 rounded-full bg-zinc-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.9),0_6px_14px_-8px_rgb(10_10_11/0.35)] ring-1 ring-black/[0.04] transition-transform duration-500 ease-[cubic-bezier(0.32,1.4,0.5,1)] motion-reduce:transition-none dark:bg-white/[0.11] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] dark:ring-white/[0.05]"
+            style={{ transform: `translateX(${at * 100}%)` }}
+          />
+        )}
         {tabs.map((t) => item(t.id, t.label, t.icon, tab === t.id, () => onTab(t.id), t.badge))}
         {item("new", "New", TAB_ICONS.new, false, onCompose)}
       </div>
