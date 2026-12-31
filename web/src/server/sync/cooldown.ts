@@ -14,6 +14,8 @@ import { rateLimits, type Account } from "@/db/schema";
 const PREFIX = "gmail_cooldown:";
 const FIRST_MS = 2 * 60_000;
 const MAX_MS = 30 * 60_000;
+/** A cool-down that ended this long ago is history: the next refusal starts again at 2 minutes. */
+export const STALE_MS = 60 * 60_000;
 
 export const cooldownBucket = (accountId: string) => PREFIX + accountId;
 
@@ -39,10 +41,12 @@ export function waiting(rows: Map<string, Date>, now: Date): string[] {
 export async function startCooldown(db: Db, account: Pick<Account, "id" | "userId">, now: Date, gmailRetryAt: Date | null = null): Promise<number> {
   const bucket = cooldownBucket(account.id);
   const [prev] = await db
-    .select({ count: rateLimits.count })
+    .select({ count: rateLimits.count, until: rateLimits.windowStart })
     .from(rateLimits)
     .where(and(eq(rateLimits.userId, account.userId), eq(rateLimits.bucket, bucket)));
-  const strikes = (prev?.count ?? 0) + 1;
+  // Refusals only count "in a row" while they keep coming; old strikes from days ago don't.
+  const fresh = prev && new Date(prev.until).getTime() > now.getTime() - STALE_MS;
+  const strikes = (fresh ? prev.count : 0) + 1;
   const ms = Math.min(Math.max(cooldownMs(strikes), gmailRetryAt ? gmailRetryAt.getTime() - now.getTime() : 0), 86_400_000);
   const until = new Date(now.getTime() + ms);
   await db
@@ -67,7 +71,7 @@ export async function noteRefusal(db: Db, account: Pick<Account, "id" | "userId"
 }
 
 /** A good sync: forget earlier refusals. */
-export async function clearCooldown(db: Db, account: Account): Promise<void> {
+export async function clearCooldown(db: Db, account: Pick<Account, "id" | "userId">): Promise<void> {
   await db.delete(rateLimits).where(and(eq(rateLimits.userId, account.userId), eq(rateLimits.bucket, cooldownBucket(account.id))));
 }
 

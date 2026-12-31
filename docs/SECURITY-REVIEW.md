@@ -272,6 +272,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, stale Gmail cool-downs (D109), 31 December 2026
+
+Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs.ts` (clear on expired sign-in). No new input from people, no new route. The new log line `gmail reauth needed` carries no address, subject or token. Clearing only touches the account's own `gmail_cooldown` row, scoped by user id. No findings.
+
 ## Review, attachments and recipient suggestions (D108), 31 December 2026
 
 - **Header injection:** file names and types come from the browser. Names lose line breaks and quotes, and get an RFC 2231 copy; types that aren't a plain `type/subtype` become `application/octet-stream`. The MIME boundary is random and can't appear in base64. Tests cover a name and a type that try to add headers.
