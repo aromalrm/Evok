@@ -266,6 +266,12 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - The `?nav=` and `?alien=` preview switches and `lib/preview-flag.ts` are removed; nothing reads the old `evok:preview:*` session keys any more.
 - The alien change is drawing only (SVG and CSS). The sidebar and search changes were reviewed under D102; recent questions stay on the device and are cleared at sign-out.
 
+## Review, onboarding redesign (D107), 31 December 2026
+
+- Only `web/src/app/onboarding.tsx` changed: layout, styles and copy. The calls are unchanged: the tone still goes to `PATCH /api/me`, cut to 300 characters on the client and checked on the server.
+- No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
+- Result: no findings.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
