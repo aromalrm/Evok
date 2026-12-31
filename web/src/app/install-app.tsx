@@ -49,10 +49,10 @@ export function useInstallMode(): Mode {
 }
 
 /**
- * `soft` (D103, preview): a lighter cherry card with a hide button. `row`: the same tip as one
+ * `soft` (D103): a lighter cherry card with a hide button. `row`: the same tip as one
  * short line, shown in Notifications once the card is hidden.
  */
-export function InstallApp({ variant = "dark", onHide }: { variant?: "dark" | "soft" | "row"; onHide?: () => void } = {}) {
+export function InstallApp({ variant = "soft", onHide }: { variant?: "soft" | "row"; onHide?: () => void } = {}) {
   const mode = useInstallMode();
   if (mode === "none" || mode === "installed") return null;
 
@@ -118,30 +118,7 @@ export function InstallApp({ variant = "dark", onHide }: { variant?: "dark" | "s
       </section>
     );
 
-  return (
-    <section className="mt-5 flex items-center gap-4 rounded-3xl bg-ink p-4 text-paper dark:bg-zinc-800">
-      <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-cherry">
-        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m6 12.5 3.5 3.5L18 8" />
-        </svg>
-      </span>
-      <div className="min-w-0 flex-1 text-sm">
-        <p className="font-bold">Add Evok to your home screen</p>
-        {mode === "ios" ? (
-          <p className="mt-0.5 text-zinc-400">
-            Tap <ShareIcon /> Share, then <span className="font-medium text-paper">Add to Home Screen</span>. Needed for notifications on iPhone.
-          </p>
-        ) : (
-          <p className="mt-0.5 text-zinc-400">Opens full screen, like an app.</p>
-        )}
-      </div>
-      {mode === "prompt" && (
-        <button onClick={() => void install()} className="btn-cherry shrink-0 px-4 py-2 text-sm">
-          Install
-        </button>
-      )}
-    </section>
-  );
+  return null;
 }
 
 function ShareIcon() {

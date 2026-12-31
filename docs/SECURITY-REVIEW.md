@@ -258,6 +258,7 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new requests or endpoints. Sign out in Settings calls the same sign-out as the account menu (pending actions flushed, push turned off, local data cleared).
 - The example replies are fixed text in the page; nothing the user types on the tone step is sent anywhere until they save, as before.
 - Hiding the home-screen tip stores one flag in localStorage (`evok:install-tip-hidden`); it holds nothing about the user.
+- The temporary `?setup=` preview switch was removed when the design became the default (31 December).
 - `tests/backfill.test.ts` used mail dated 1-2 December 2026, which fell outside the 30-day body window on 31 December, so three tests started failing. The test mail is now dated a few days before the test runs. No app code changed.
 
 ## Open (need a decision or are accepted)
