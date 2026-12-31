@@ -1,8 +1,11 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { GMAIL_COST, type GmailBudget } from "./budget";
 import { fetchWithBackoff, isGmailRateLimit, toGoogleError, type GoogleApiError, type Sleep } from "./fetch";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
+/** D108: emails with files go up as raw MIME through Gmail's upload endpoint (up to 35 MB, no base64 in JSON). */
+const UPLOAD_BASE = "https://gmail.googleapis.com/upload/gmail/v1/users/me";
 
 export type GmailHeader = { name: string; value: string };
 export type GmailPart = {
@@ -66,21 +69,24 @@ export class GmailClient {
     params: Record<string, string | string[] | undefined> = {},
     body?: unknown,
     retries?: number,
+    upload?: { contentType: string; data: Uint8Array },
   ): Promise<T> {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
       for (const one of Array.isArray(v) ? v : v === undefined ? [] : [v]) qs.append(k, one);
     }
-    const url = `${BASE}${path}${qs.size ? `?${qs}` : ""}`;
+    const url = `${upload ? UPLOAD_BASE : BASE}${path}${qs.size ? `?${qs}` : ""}`;
     await this.opts.budget?.(units);
     await this.opts.pace?.(units);
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token(attempt > 0);
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (upload) headers["Content-Type"] = upload.contentType;
+      else if (body !== undefined) headers["Content-Type"] = "application/json";
+      const payload: BodyInit | undefined = upload ? new Uint8Array(upload.data) : body === undefined ? undefined : JSON.stringify(body);
       const res = await fetchWithBackoff(
         url,
-        { method, headers, body: body === undefined ? undefined : JSON.stringify(body) },
+        { method, headers, body: payload },
         { ...this.opts, ...(retries === undefined ? {} : { retries }), retryRateLimits: false },
       );
       if (res.status === 401 && attempt === 0) continue;
@@ -181,6 +187,26 @@ export class GmailClient {
       {},
       threadId ? { raw, threadId } : { raw },
       0,
+    );
+  }
+
+  /** D108: sends raw MIME bytes (an email with files) as a multipart upload, in `threadId` if given. */
+  sendMime(mime: Uint8Array, threadId?: string) {
+    const boundary = `evok_up_${randomBytes(12).toString("hex")}`;
+    const meta = JSON.stringify(threadId ? { threadId } : {});
+    const data = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: message/rfc822\r\n\r\n`, "utf8"),
+      Buffer.from(mime),
+      Buffer.from(`\r\n--${boundary}--`, "utf8"),
+    ]);
+    return this.request<{ id: string; threadId: string; labelIds?: string[] }>(
+      GMAIL_COST.send,
+      "POST",
+      "/messages/send",
+      { uploadType: "multipart" },
+      undefined,
+      0,
+      { contentType: `multipart/related; boundary=${boundary}`, data },
     );
   }
 

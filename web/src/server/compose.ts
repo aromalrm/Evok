@@ -2,7 +2,7 @@ import "server-only";
 import type { Db } from "@/db";
 import type { Account } from "@/db/schema";
 import { getAccountForUser, getOwnedAccount } from "./accounts";
-import { buildMessage } from "./drafts/mime";
+import { buildMessage, buildMessageMime, type OutgoingFile } from "./drafts/mime";
 import type { GmailClient } from "./google/gmail";
 import { HttpError } from "./http";
 
@@ -53,9 +53,18 @@ export async function senderAccount(db: Db, userId: string, accountId: string | 
   return accountId ? getOwnedAccount(db, userId, accountId) : getAccountForUser(db, userId);
 }
 
-export async function sendNewEmail(db: Db, userId: string, input: ComposeInput, gmailFor: (a: Account) => GmailClient): Promise<{ sent: true; from: string }> {
+export async function sendNewEmail(
+  db: Db,
+  userId: string,
+  input: ComposeInput,
+  gmailFor: (a: Account) => GmailClient,
+  files: OutgoingFile[] = [],
+): Promise<{ sent: true; from: string }> {
   const account = await senderAccount(db, userId, input.accountId);
-  const raw = buildMessage(account.email, input.to.join(", "), input.subject, input.body, input.cc.join(", ") || undefined);
-  await gmailFor(account).sendMessage(raw);
+  const to = input.to.join(", ");
+  const cc = input.cc.join(", ") || undefined;
+  // D108: with files, the raw message goes through Gmail's upload endpoint.
+  if (files.length) await gmailFor(account).sendMime(buildMessageMime(account.email, to, input.subject, input.body, cc, files));
+  else await gmailFor(account).sendMessage(buildMessage(account.email, to, input.subject, input.body, cc));
   return { sent: true, from: account.email };
 }

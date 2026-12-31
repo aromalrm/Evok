@@ -21,6 +21,7 @@ import { SettingsDialog } from "./settings-dialog";
 import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
+import { clearContacts } from "./recipients";
 import { FloatingAlien } from "./alien";
 import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
@@ -62,6 +63,7 @@ export { api, ApiError } from "@/lib/api";
 
 export function clearLocalData() {
   for (const key of LOCAL_KEYS) localStorage.removeItem(key);
+  clearContacts(); // D108: recipient suggestions live in memory only
 }
 
 function formatDate(iso: string): string {
@@ -491,7 +493,7 @@ export function Triage({
     openById(id);
   }, [items, openById]);
 
-  const [aiReply, setAiReply] = useState<{ points: string } | null>(null);
+  const [aiReply, setAiReply] = useState<{ points: string; files: File[] } | null>(null);
   const replySent = (item: FeedItem, done: boolean) => {
     setReplyTo(null);
     setAiReply(null);
@@ -815,7 +817,7 @@ export function Triage({
           canMarkDone={tab === "inbox" && !!items?.some((i) => i.id === replyTo.id)}
           onClose={() => setReplyTo(null)}
           onAuthError={onError}
-          onDraftWithAi={(points) => setAiReply({ points })}
+          onDraftWithAi={(points, files) => setAiReply({ points, files })}
           onSent={(done) => replySent(replyTo, done)}
         />
       )}
@@ -825,6 +827,7 @@ export function Triage({
           subject={replyTo.subject}
           initialTone={tone}
           initialPoints={aiReply.points}
+          initialFiles={aiReply.files}
           onToneSaved={setTone}
           onClose={() => {
             setAiReply(null);

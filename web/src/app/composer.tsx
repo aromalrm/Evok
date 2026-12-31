@@ -4,6 +4,7 @@ import { useEscape } from "./use-escape";
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
+import { AttachButton, AttachmentList, FILE_ERRORS, sendInit, useAttachments } from "./attach";
 
 const ERRORS: Record<string, string> = {
   drafting_not_configured: "Drafting is not set up on the server yet (OPENAI_API_KEY).",
@@ -15,6 +16,7 @@ const ERRORS: Record<string, string> = {
   send_in_progress: "This reply is already being sent.",
   nothing_to_reply_to: "There is no message to reply to in this conversation.",
   gmail_error: "Gmail didn't accept the reply. Nothing was sent; try again.",
+  ...FILE_ERRORS,
 };
 
 function message(err: unknown): string {
@@ -36,6 +38,7 @@ export function Composer({
   subject,
   initialTone,
   initialPoints = "",
+  initialFiles = [],
   onClose,
   onSent,
   onToneSaved,
@@ -46,6 +49,8 @@ export function Composer({
   initialTone: string | null;
   /** What the user already typed or said in the quick reply (D67). */
   initialPoints?: string;
+  /** D108: files attached in the quick reply before switching to AI. */
+  initialFiles?: File[];
   onClose: () => void;
   onSent: (markDone: boolean) => void;
   onToneSaved: (tone: string | null) => void;
@@ -53,6 +58,7 @@ export function Composer({
 }) {
   const keyboard = useKeyboardInset();
   const [points, setPoints] = useState(initialPoints);
+  const attach = useAttachments(initialFiles);
   const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("points");
@@ -137,11 +143,7 @@ export function Composer({
     setError(null);
     setPhase("sending");
     try {
-      await api(`/api/drafts/${draft.id}/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
+      await api(`/api/drafts/${draft.id}/send`, sendInit({ text }, attach.files));
       onSent(markDone);
     } catch (err) {
       fail(err);
@@ -258,10 +260,13 @@ export function Composer({
               maxLength={20000}
               className="mt-1 resize-y rounded-2xl border border-zinc-200 bg-card outline-none focus:border-ink focus:ring-4 focus:ring-cherry/30 px-3 py-2 text-sm leading-relaxed dark:border-zinc-700 dark:bg-zinc-900"
             />
-            <label className="mt-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
-              Mark done after sending
-            </label>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
+                Mark done after sending
+              </label>
+              <AttachButton onPick={attach.add} disabled={busy} />
+            </div>
             <button
               onClick={send}
               disabled={!text.trim() || busy}
@@ -272,9 +277,10 @@ export function Composer({
           </>
         )}
 
-        {error && (
+        <AttachmentList files={attach.files} onRemove={attach.remove} disabled={busy} />
+        {(error ?? attach.error) && (
           <p role="alert" className="mt-3 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">
-            {error}
+            {error ?? attach.error}
           </p>
         )}
       </div>
