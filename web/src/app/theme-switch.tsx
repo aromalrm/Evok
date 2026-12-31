@@ -58,29 +58,43 @@ export function ThemeSwitch({ compact = false }: { compact?: boolean }) {
   );
 }
 
+const isDark = () => document.documentElement.dataset.theme === "dark";
+
 /**
- * One-tap light/dark button for page headers (landing, privacy, terms). It flips whatever is
- * showing now; "System" stays available in the footer and Settings. Both icons are rendered and
- * CSS picks one, so the server HTML matches whatever theme the head script chose.
+ * D110: one-tap light/dark switch for page headers (landing, privacy, terms). A little face rides
+ * the knob: eyes open in light mode; in dark mode it slides over a cherry track and falls asleep.
+ * Every look comes from `dark:` CSS, so the server HTML matches whatever theme the head script
+ * chose; only aria-checked waits for the browser. "System" stays in the footer and Settings.
  */
 export function ThemeToggle() {
-  const flip = () => saveChoice(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  const dark = useSyncExternalStore(subscribe, isDark, () => false);
   return (
     <button
       type="button"
-      onClick={flip}
-      aria-label="Switch between light and dark mode"
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark mode"
       title="Light or dark"
-      className="grid h-10 w-10 place-items-center rounded-full border border-zinc-200 text-zinc-700 transition-colors hover:border-ink hover:text-ink dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-white dark:hover:text-white"
+      onClick={() => saveChoice(isDark() ? "light" : "dark")}
+      className="group relative h-9 w-[3.75rem] shrink-0 rounded-full bg-zinc-200 shadow-[inset_0_2px_4px_rgb(10_10_11/0.12)] outline-none transition-colors duration-500 focus-visible:ring-2 focus-visible:ring-cherry focus-visible:ring-offset-2 dark:bg-cherry dark:shadow-[inset_0_2px_5px_rgb(0_0_0/0.35)] dark:focus-visible:ring-offset-zinc-950"
     >
-      {/* Moon in light mode (tap for dark), sun in dark mode (tap for light). */}
-      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] dark:hidden" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-      </svg>
-      <svg viewBox="0 0 24 24" className="hidden h-[18px] w-[18px] dark:block" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-      </svg>
+      <span
+        aria-hidden
+        className="absolute left-[3px] top-[3px] grid h-[1.875rem] w-[1.875rem] place-items-center rounded-full bg-white shadow-[0_2px_5px_rgb(10_10_11/0.25),inset_0_-2px_0_rgb(10_10_11/0.06)] transition-[transform,background-color,box-shadow] duration-500 ease-[cubic-bezier(0.34,1.45,0.5,1)] group-active:scale-95 motion-reduce:transition-none dark:translate-x-6 dark:bg-[#f1eff4] dark:shadow-[-3px_0_0_rgb(255_180_195/0.55),0_2px_6px_rgb(0_0_0/0.4)]"
+      >
+        <svg viewBox="0 0 24 24" className="h-[1.5rem] w-[1.5rem] text-ink">
+          {/* Awake: two upright eyes that blink shut when the switch goes dark. */}
+          <g className="origin-center transition-transform duration-300 dark:scale-y-0">
+            <rect x="6.6" y="7.5" width="3.6" height="8.5" rx="1.8" fill="currentColor" />
+            <rect x="13.8" y="7.5" width="3.6" height="8.5" rx="1.8" fill="currentColor" />
+          </g>
+          {/* Asleep: closed, curved eyes. */}
+          <g className="opacity-0 transition-opacity delay-150 duration-300 dark:opacity-100" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+            <path d="M6 12.2q2.4 2.6 4.8 0" />
+            <path d="M13.2 12.2q2.4 2.6 4.8 0" />
+          </g>
+        </svg>
+      </span>
     </button>
   );
 }

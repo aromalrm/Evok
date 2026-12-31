@@ -272,6 +272,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, phone tab bar and theme switch (D110), 31 December 2026
+
+Scope: `app/triage.tsx` (TabBar markup), `app/theme-switch.tsx` (ThemeToggle). Styling only; no new input, route, storage or data. No findings.
+
 ## Review, stale Gmail cool-downs (D109), 31 December 2026
 
 Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs.ts` (clear on expired sign-in). No new input from people, no new route. The new log line `gmail reauth needed` carries no address, subject or token. Clearing only touches the account's own `gmail_cooldown` row, scoped by user id. No findings.
