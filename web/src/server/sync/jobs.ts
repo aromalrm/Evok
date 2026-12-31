@@ -119,7 +119,12 @@ export async function runTick(
         synced++;
         if (until) await clearCooldown(db, account).catch(() => {});
       } catch (err) {
-        if (err instanceof GoogleAuthExpiredError) needsReauth++;
+        if (err instanceof GoogleAuthExpiredError) {
+          needsReauth++;
+          // No Gmail call can run until the person signs in again, so old refusals mean nothing.
+          if (until) await clearCooldown(db, account).catch(() => {});
+          console.warn("gmail reauth needed");
+        }
         // D84: Evok's own allowance for this inbox is used for this minute; carry on next minute.
         else if (err instanceof GmailBudgetError) paced++;
         else if (isRateLimit(err)) {
