@@ -261,6 +261,11 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - The temporary `?setup=` preview switch was removed when the design became the default (31 December).
 - `tests/backfill.test.ts` used mail dated 1-2 December 2026, which fell outside the 30-day body window on 31 December, so three tests started failing. The test mail is now dated a few days before the test runs. No app code changed.
 
+## Review, sidebar, search and alien made default (D102, D105, D106), 31 December 2026
+
+- The `?nav=` and `?alien=` preview switches and `lib/preview-flag.ts` are removed; nothing reads the old `evok:preview:*` session keys any more.
+- The alien change is drawing only (SVG and CSS). The sidebar and search changes were reviewed under D102; recent questions stay on the device and are cleared at sign-out.
+
 ## Open (need a decision or are accepted)
 
 | Item | Why it's open |
