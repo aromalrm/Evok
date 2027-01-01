@@ -11,6 +11,7 @@ import { ThemeSwitch } from "./theme-switch";
 import type { AccountInfo } from "./triage";
 import { useOnce } from "@/lib/once";
 import { TONE_PRESETS } from "./onboarding";
+import { TasteCard } from "./taste-card";
 
 /** Same limit as the server (MAX_ACCOUNTS). */
 const MAX_ACCOUNTS = 3;
@@ -21,7 +22,7 @@ const THRESHOLDS = [
   { value: 60, label: "Anything above normal" },
 ];
 
-/** PRD settings screen: accounts, notifications, appearance, voice tone, delete account. */
+/** PRD settings screen: accounts, notifications, appearance, taste and tone (D113), delete account. */
 export function SettingsDialog({
   tone,
   threshold,
@@ -291,7 +292,11 @@ export function SettingsDialog({
           <ThemeSwitch />
         </Group>
 
-        <Group icon={ICON.pen} title="Reply tone" note="Used when Evok drafts replies for you.">
+        <Group icon={ICON.spark} title="Taste" note="Learned from your sent replies so drafts sound like you. Stored encrypted; only you see it.">
+          <TasteCard />
+          <div className="-mx-4 my-4 border-t border-zinc-200/80 dark:border-zinc-800" />
+          <p className="mb-2 text-sm font-medium">Tone note</p>
+          <p className="-mt-1.5 mb-2 text-xs text-zinc-500">Extra guidance for every draft, on top of your taste.</p>
           <textarea
             value={toneText}
             onChange={(e) => {
@@ -391,6 +396,7 @@ const ICON = {
   mail: svg("M3 6h18v12H3zM3 7l9 6 9-6"),
   bell: svg("M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"),
   sun: svg("M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"),
+  spark: svg("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"),
   pen: svg("M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"),
   key: svg("M15 7a4 4 0 1 1-3.9 4.9L3 20v-3h3v-3h3l1.1-1.1A4 4 0 0 1 15 7Z"),
 };

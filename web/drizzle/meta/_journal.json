@@ -92,6 +92,13 @@
       "when": 1798540180703,
       "tag": "0012_clear_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798774624772,
+      "tag": "0013_taste",
+      "breakpoints": true
     }
   ]
 }

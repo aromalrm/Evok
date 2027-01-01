@@ -13,6 +13,7 @@ import { upsertThread } from "../sync/store";
 import type { Drafter } from "./ai";
 import { buildReply, buildReplyMime, replyHeaders, type OutgoingFile } from "./mime";
 import { recordUsage, requireAiBudget } from "../limits";
+import { tasteForDrafts } from "../taste";
 
 export const MAX_POINTS = 4000;
 export const MAX_REPLY = 20_000;
@@ -87,6 +88,7 @@ export async function createDraft(db: Db, userId: string, input: { threadId: str
     userName: user.name,
     userEmail: account.email,
     tone: user.tonePreference,
+    taste: await tasteForDrafts(db, userId),
     points: input.points,
     thread: rows.map((m) => ({
       from: m.from ?? "(unknown)",
