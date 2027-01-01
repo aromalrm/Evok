@@ -190,7 +190,13 @@ export function SettingsDialog({
       <div className="relative pb-safe-6 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-zinc-50 px-5 pb-6 shadow-float sm:rounded-[2rem] dark:bg-zinc-900" style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}>
         <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between bg-zinc-50/85 px-5 pb-3 pt-6 backdrop-blur-xl dark:bg-zinc-900/85">
           {page ? (
-            <button onClick={() => setPage(null)} className="-ml-2 flex items-center gap-1 rounded-full py-1 pl-1 pr-3 text-[1.35rem] font-semibold tracking-[-0.03em] hover:bg-zinc-900/[0.05] dark:hover:bg-white/10">
+            <button
+              onClick={() => {
+                // D116: an error belongs to the page it happened on.
+                setError(null);
+                setPage(null);
+              }}
+              className="-ml-2 flex items-center gap-1 rounded-full py-1 pl-1 pr-3 text-[1.35rem] font-semibold tracking-[-0.03em] hover:bg-zinc-900/[0.05] dark:hover:bg-white/10">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="m15 18-6-6 6-6" />
               </svg>
