@@ -272,6 +272,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, hoodie mascot and footer (D112), 1 January 2027
+
+Scope: `app/alien.tsx` (new sprite and `pose`), `app/footer-wordmark.tsx` (alien and beam removed), `app/globals.css` (one selector renamed). Drawing only: static SVG rectangles from a constant grid, with no user input, route, storage or data. The footer animation loop now stops once the letters settle, so it no longer runs every frame while the footer is on screen. No findings.
+
 ## Review, To-do timeline (D111), 1 January 2027
 
 Scope: `lib/todo-timeline.ts`, `app/tasks.tsx`, `app/calendar.tsx`, `app/triage.tsx` (LaterList). Display only: the same feed data, regrouped in the browser. No new input, route, storage or data. No findings.
