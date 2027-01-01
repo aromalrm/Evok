@@ -202,8 +202,14 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
               </div>
             </div>
           )}
+          {/* D118: a suggestion already under Recent isn't shown twice. */}
+          {tryAsking(recent).length > 0 && (
+          <div>
+          {recent.length > 0 && (
+            <p className="mb-2 text-center text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-zinc-400">Try asking</p>
+          )}
           <div className="flex flex-wrap justify-center gap-2">
-            {["When is my next flight?", "What did legal say about the contract?", "Any invoices due this week?"].map((q) => (
+            {tryAsking(recent).map((q) => (
               <button
                 key={q}
                 type="button"
@@ -214,9 +220,20 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
               </button>
             ))}
           </div>
+          </div>
+          )}
         </div>
       )}
     </div>
     </>
   );
+}
+
+const SUGGESTIONS = ["When is my next flight?", "What did legal say about the contract?", "Any invoices due this week?"];
+
+/** D118: the example questions, less any already in Recent (compared without case or spaces). */
+export function tryAsking(recent: string[]): string[] {
+  const key = (q: string) => q.trim().toLowerCase();
+  const seen = new Set(recent.map(key));
+  return SUGGESTIONS.filter((q) => !seen.has(key(q)));
 }

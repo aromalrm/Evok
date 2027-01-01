@@ -343,3 +343,8 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 - **Link labels**: the visible text is the host from `new URL()` (falls back to "link"); `href` is unchanged and React-escaped, `rel="noopener noreferrer nofollow"` kept. A link's text can no longer show a different address than it opens: it shows only the real host, which makes look-alike text harder, not easier.
 - **Retries**: at most three extra requests per open email, stopped when the view closes; no log of bodies, subjects or tokens.
 
+## D118: polish fixes
+
+- UI only, no new endpoint or data. The To-do list (`GET /api/later`) is now also requested once at start: same session and ownership checks, one extra request per visit.
+- Removed the floating alien's saved position (`evok:alien-pos` in localStorage); nothing new is stored. Reply buttons stop the pointer event so a tap never starts a swipe.
+

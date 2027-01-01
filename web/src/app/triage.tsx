@@ -21,7 +21,7 @@ import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
 import { clearContacts } from "./recipients";
-import { Alien, FloatingAlien } from "./alien";
+import { Alien, AlienButton } from "./alien";
 import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
@@ -103,8 +103,6 @@ export function Triage({
   const [label, setLabel] = useState<Category | null>(null);
   const [mailAccount, setMailAccount] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
-  // D79: a new email opened from the floating alien starts listening.
-  const [composeListen, setComposeListen] = useState(false);
   /** M9: at the low-priority pile the stack becomes one list; this shows the cards instead. */
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -276,8 +274,12 @@ export function Triage({
     }
   }, [items, cursor, prefetch, loadFeed]);
 
+  // D118: also loaded once at the start, so the To-do badge counts snoozed emails from the first
+  // screen (it used to count only tasks until To-do was opened: 5, then 9).
+  const laterLoaded = useRef(false);
   useEffect(() => {
-    if (tab !== "later") return;
+    if (tab !== "later" && laterLoaded.current) return;
+    laterLoaded.current = true;
     api<{ items: FeedItem[] }>("/api/later")
       .then((r) => {
         const pending = queue?.pending() ?? [];
@@ -686,7 +688,7 @@ export function Triage({
                       </button>
                     )}
                   </div>
-                <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} onScrolled={setCardScrolled} />
+                <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} onScrolled={setCardScrolled} onReply={setReplyTo} />
               </>
             )
           ) : tab === "later" ? (
@@ -715,21 +717,8 @@ export function Triage({
       </div>
       </div>
 
-      {/* D79: the alien floats on every screen. On the inbox it replies to the top card (and stays
-          put while you read it); elsewhere it starts a new email by voice. */}
-      {!openThread && !replyTo && !composing && (
-        <FloatingAlien
-          place="bottom-[calc(env(safe-area-inset-bottom)+6.6rem)] right-4 sm:bottom-8 sm:right-8"
-          label={fullCard ? "Reply" : "New email by voice"}
-          // D114: surprised when the top card is very urgent.
-          mood={fullCard && (shown?.[0]?.rank?.score ?? 0) >= 85 ? "surprised" : "idle"}
-          onClick={() => {
-            if (fullCard && shown) return setReplyTo(shown[0]);
-            setComposeListen(true);
-            setComposing(true);
-          }}
-        />
-      )}
+      {/* D118: no mascot floating over lists any more: on the inbox it is the card's Reply button,
+          in an open email the Reply button in its bar; Compose (tab bar) has the voice alien. */}
       <TabBar
         tab={tab}
         onTab={(t) => {
@@ -780,14 +769,11 @@ export function Triage({
       {composing && (
         <NewEmail
           accounts={me.accounts ?? []}
-          listen={composeListen}
           onClose={() => {
             setComposing(false);
-            setComposeListen(false);
           }}
           onSent={(to) => {
             setComposing(false);
-            setComposeListen(false);
             setToastMessage(to ? `Sent to ${to}` : "Sent");
           }}
         />
@@ -1038,7 +1024,10 @@ function CardStack({
   onUnsubscribed,
   onError,
   onScrolled,
+  onReply,
 }: {
+  /** D118: reply to the top card (the alien button in its row). */
+  onReply: (i: FeedItem) => void;
   items: FeedItem[];
   cache: Map<string, ThreadDetail>;
   epoch: number;
@@ -1072,7 +1061,7 @@ function CardStack({
             // Each card keeps its wrapper as it moves up the deck, so it glides to its new place.
             <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(stackStyle(depth))}>
               {depth <= 1 ? (
-                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} />
+                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} onReply={onReply} />
               ) : (
                 <PeekCard item={item} />
               )}
@@ -1203,7 +1192,9 @@ function SwipeCard({
   enter = true,
   behind = false,
   onScrolled,
+  onReply,
 }: {
+  onReply: (i: FeedItem) => void;
   /** D99: tells the phone bar when the email has scrolled up under it (top card only). */
   onScrolled?: (scrolled: boolean) => void;
   /** Rise in on arrival (the first card only; later ones are already in place). */
@@ -1449,19 +1440,20 @@ function SwipeCard({
             </span>
           </div>
 
-          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className={`relative flex flex-1 flex-col items-center justify-start pt-[6%]`}>
+          <button onClick={() => !moved.current && readEmail()} aria-label="Read the full email" className="relative flex min-h-0 flex-1 flex-col items-center justify-center pb-2 pt-4">
             <SenderAvatar
               name={name}
               email={item.from?.email}
               max={2}
-              className={`h-20 w-20 bg-white/12 text-[1.9rem] font-black tracking-[-0.04em] shadow-[0_20px_50px_-15px_rgb(0_0_0/0.55)] ring-[6px] backdrop-blur-sm sm:h-24 sm:w-24 sm:text-4xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
+              className={`h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_24px_60px_-18px_rgb(0_0_0/0.6)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
               logoClassName="bg-white"
             />
             <WhyHere item={item} thread={thread} light={light} />
           </button>
 
-          {/* Name, subject and summary on a dark fade; room below for the floating buttons */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-24 sm:pb-6">
+          {/* Name, subject and summary on a dark fade; room below for the tab bar. D118: in the
+              card's own layout, so the logo above centres in exactly the space that is left. */}
+          <div className="relative -mt-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-16 sm:pb-6">
             <RankBadges item={item} onDark hideDue />
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
@@ -1485,15 +1477,15 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className={`mt-2 pr-16 text-[0.9375rem] leading-snug text-white/75 sm:pr-20 line-clamp-2`}>{item.rank?.summary || item.preview || "No preview available."}</p>
+            <p className="mt-2 line-clamp-2 text-[0.9375rem] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
             {!behind && (
               <>
                 {hint && (
-                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 pr-14 text-xs font-semibold text-white/80 sm:hidden">
+                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-white/80 sm:hidden">
                     <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for To-do or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
                   </p>
                 )}
-                <div className={`mt-3 grid grid-cols-2 gap-2 sm:pr-0 pr-[4.25rem]`}>
+                <div className="mt-3 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
                   <button
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
@@ -1516,6 +1508,8 @@ function SwipeCard({
                   >
                     Done <span aria-hidden>→</span>
                   </button>
+                  {/* D118: the alien is the card's own Reply button, in the row, never over the card. */}
+                  <AlienButton label="Reply" mood={(item.rank?.score ?? 0) >= 85 ? "surprised" : "idle"} onClick={() => onReply(item)} />
                 </div>
               </>
             )}
@@ -1774,8 +1768,10 @@ function ThreadView({
         </div>
       }
       bottomBar={
-          <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 right-[5.5rem] z-20 flex gap-1.5 rounded-full bg-white/85 p-1.5 shadow-[0_14px_34px_-14px_rgb(10_10_11/0.4)] ring-1 ring-black/5 backdrop-blur-xl sm:hidden dark:bg-zinc-900/85 dark:ring-white/10">
-            <button onClick={onReply} className="h-11 flex-1 rounded-full bg-zinc-100 text-sm font-bold active:scale-[0.97] dark:bg-zinc-800">
+          <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 right-4 z-20 flex gap-1.5 rounded-full bg-white/85 p-1.5 shadow-[0_14px_34px_-14px_rgb(10_10_11/0.4)] ring-1 ring-black/5 backdrop-blur-xl sm:hidden dark:bg-zinc-900/85 dark:ring-white/10">
+            {/* D118: the alien lives in the bar as Reply, instead of floating over the email. */}
+            <button onClick={onReply} className="flex h-11 flex-1 items-center justify-center gap-1 rounded-full bg-zinc-100 pr-2 text-sm font-bold text-ink active:scale-[0.97] dark:bg-zinc-800 dark:text-white">
+              <Alien mood="idle" className="alien-solo h-8 w-8 text-cherry" />
               Reply
             </button>
             {inInbox && (
@@ -1790,11 +1786,9 @@ function ThreadView({
             )}
           </div>
       }
-      // Swipe the opened email like the card (D64): right Done, left Later. D78: the alien reply
-      // button floats at the bottom right.
+      // Swipe the opened email like the card (D64): right Done, left Later.
       onSwipeRight={inInbox ? onDone : undefined}
       onSwipeLeft={inInbox ? onLater : undefined}
-      floating={<FloatingAlien place="bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 sm:right-8" onClick={onReply} />}
       actions={
         <>
         <button onClick={onReply} title="Reply (R)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-zinc-700 hover:bg-zinc-100 sm:inline-flex dark:text-zinc-200 dark:hover:bg-zinc-900">
