@@ -6,7 +6,6 @@ import {
   saveCookieChoice,
   type CookieChoice,
 } from "@/lib/cookie-choice";
-import { Alien } from "./alien";
 
 /**
  * D94: a first-visit cookie notice on the landing page. Accept or Reject is remembered on this
@@ -58,42 +57,28 @@ export function CookieNotice() {
     <div
       role="dialog"
       aria-label="Cookies"
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-50 sm:inset-x-auto sm:bottom-6 sm:left-6 sm:w-[23rem]"
+      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-50 sm:inset-x-auto sm:bottom-6 sm:left-6 sm:w-[28rem]"
     >
-      <div className="animate-rise rounded-[1.6rem] border border-black/5 bg-white p-5 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.35)] dark:border-white/10 dark:bg-zinc-900">
-        <div className="flex items-start gap-3.5">
-          <Alien className="mt-0.5 h-9 w-9 shrink-0 text-cherry" />
-          <div>
-            <p className="font-semibold tracking-[-0.02em] text-ink dark:text-white">
-              Cookies, the boring kind.
-            </p>
-            <p className="mt-1 text-[0.8438rem] leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Evok only uses cookies that keep you signed in. No ads, no
-              trackers. See our{" "}
-              <a
-                href="/privacy"
-                className="font-medium text-cherry underline-offset-2 hover:underline"
-              >
-                privacy policy
-              </a>
-              .
-            </p>
-          </div>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
-            onClick={() => choose("rejected")}
-            className="rounded-full bg-zinc-100 py-2.5 text-sm font-semibold text-ink transition hover:bg-zinc-200 dark:bg-white/10 dark:text-white dark:hover:bg-white/15"
-          >
-            Reject
-          </button>
-          <button
-            onClick={() => choose("accepted")}
-            className="rounded-full bg-cherry py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgb(210_4_45/0.7)] transition hover:bg-cherry-deep"
-          >
-            Accept
-          </button>
-        </div>
+      {/* D118: a slim bar on phones (one line and two small buttons), not half the first screen. */}
+      <div className="animate-rise flex items-center gap-3 rounded-2xl border border-black/5 bg-white/95 py-2.5 pl-4 pr-2.5 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.35)] backdrop-blur-xl sm:rounded-[1.4rem] sm:py-3 dark:border-white/10 dark:bg-zinc-900/95">
+        <p className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-zinc-600 dark:text-zinc-400">
+          <span className="font-semibold text-ink dark:text-white">Only sign-in cookies.</span> No ads, no trackers.{" "}
+          <a href="/privacy" className="font-medium text-cherry underline-offset-2 hover:underline">
+            Privacy
+          </a>
+        </p>
+        <button
+          onClick={() => choose("rejected")}
+          className="shrink-0 rounded-full px-3 py-2 text-[0.8125rem] font-semibold text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/10"
+        >
+          Reject
+        </button>
+        <button
+          onClick={() => choose("accepted")}
+          className="shrink-0 rounded-full bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-ink dark:hover:bg-zinc-200"
+        >
+          Accept
+        </button>
       </div>
     </div>
   );
