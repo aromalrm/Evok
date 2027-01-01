@@ -5,7 +5,6 @@ import {
   buildCalendar,
   dayKey,
   monthGrid,
-  openInMonth,
   type CalendarEntry,
 } from "@/lib/calendar";
 import type { FeedItem, TaskItem } from "@/lib/feed-types";
@@ -44,7 +43,6 @@ export function TodoCalendar({
     [tasks, later, inbox],
   );
   const weeks = useMemo(() => monthGrid(view.y, view.m), [view]);
-  const open = openInMonth(cal, view.y, view.m);
   const monthName = new Date(view.y, view.m, 1).toLocaleDateString(undefined, {
     month: "long",
   });
@@ -87,37 +85,9 @@ export function TodoCalendar({
       m: (m + by + 12) % 12,
     }));
   };
-  const counts = { tasks: 0, emails: 0 };
-  const prefix = `${view.y}-${String(view.m + 1).padStart(2, "0")}-`;
-  for (const [day, list] of cal)
-    if (day.startsWith(prefix))
-      for (const e of list)
-        if (!e.done) counts[e.kind === "task" ? "tasks" : "emails"]++;
-
+  // D111: the one count line lives in the To-do header; the calendar only shows the days.
   return (
-    <section aria-label="Calendar" className="mb-9">
-      <div className="mb-4 text-center sm:mb-6">
-        <p className="text-[2.9rem] font-bold leading-none tracking-[-0.04em] tabular-nums">
-          {open}
-          <span className="ml-1 text-[1.6rem] font-semibold tracking-[-0.02em] text-zinc-400">
-            {" "}
-            due
-          </span>
-        </p>
-        <p className="mt-2 text-[13px] text-zinc-500 dark:text-zinc-400">
-          {open === 0
-            ? `Nothing due in ${monthName}`
-            : [
-                counts.tasks &&
-                  `${counts.tasks} ${counts.tasks === 1 ? "task" : "tasks"}`,
-                counts.emails &&
-                  `${counts.emails} ${counts.emails === 1 ? "email" : "emails"}`,
-              ]
-                .filter(Boolean)
-                .join(" · ") + ` in ${monthName}`}
-        </p>
-      </div>
-
+    <section aria-label="Calendar" className="mb-9 pt-3 lg:mb-0">
       <div ref={cardRef} className="relative mx-auto max-w-md scroll-mb-28">
         {/* The pages underneath and the spiral binding: a desk calendar. */}
         <div
@@ -259,51 +229,32 @@ function Day({
   onPick: () => void;
 }) {
   const open = entries.filter((e) => !e.done);
-  const first = open[0] ?? entries[0];
   const label = `${date}${entries.length ? `, ${open.length} due` : ""}`;
+  // D111: small cherry dots under the day, one per item (up to 3); ticked ones are grey.
+  const dots = [...open.map(() => true), ...entries.filter((e) => e.done).map(() => false)].slice(0, 3);
   return (
     <button
       onClick={onPick}
       aria-label={label}
       aria-pressed={picked}
-      className={`group grid h-12 place-items-center ${inMonth ? "" : "opacity-35"}`}
+      className={`group flex h-12 flex-col items-center justify-center gap-[3px] ${inMonth ? "" : "opacity-35"}`}
     >
-      {first ? (
-        <span
-          className={`relative transition-transform duration-200 group-active:scale-90 ${picked ? "scale-110" : "group-hover:-translate-y-0.5"}`}
-        >
-          {open.length > 1 && (
-            <span
-              aria-hidden
-              className="absolute -right-1 -top-1 h-9 w-9 rotate-6 rounded-[11px] bg-zinc-200 ring-2 ring-white dark:bg-zinc-800 dark:ring-zinc-950"
-            />
-          )}
-          <SenderAvatar
-            name={first.sender.name}
-            email={first.sender.email}
-            className={`h-9 w-9 rounded-[11px]! text-[13px] font-extrabold shadow-sm ring-2 ${picked ? "ring-ink dark:ring-white" : "ring-white dark:ring-zinc-950"} ${first.done ? "bg-zinc-100 text-zinc-400 dark:bg-zinc-900" : "bg-cherry-soft text-cherry-deep dark:bg-cherry/25 dark:text-[#ff4d6d]"}`}
-            logoClassName="bg-white"
-          />
-          <span
-            aria-hidden
-            className={`absolute -bottom-1.5 -right-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ring-white dark:ring-zinc-950 ${today ? "bg-cherry text-white" : "bg-ink text-white dark:bg-white dark:text-ink"}`}
-          >
-            {date}
-          </span>
-        </span>
-      ) : (
-        <span
-          className={`grid h-9 w-9 place-items-center rounded-full text-[14px] font-medium tabular-nums transition ${
-            picked
-              ? "bg-ink text-white dark:bg-white dark:text-ink"
-              : today
-                ? "bg-cherry font-bold text-white"
-                : "text-zinc-700 group-hover:bg-zinc-100 dark:text-zinc-300 dark:group-hover:bg-zinc-900"
-          }`}
-        >
-          {date}
-        </span>
-      )}
+      <span
+        className={`grid h-8 w-8 place-items-center rounded-full text-[14px] tabular-nums transition group-active:scale-90 ${
+          picked
+            ? "bg-ink font-semibold text-white dark:bg-white dark:text-ink"
+            : today
+              ? "bg-cherry font-bold text-white"
+              : `${open.length ? "font-semibold text-ink dark:text-white" : "font-medium text-zinc-600 dark:text-zinc-400"} group-hover:bg-zinc-100 dark:group-hover:bg-zinc-900`
+        }`}
+      >
+        {date}
+      </span>
+      <span aria-hidden className="flex h-[5px] gap-[3px]">
+        {dots.map((hot, i) => (
+          <span key={i} className={`h-[5px] w-[5px] rounded-full ${hot ? "bg-cherry" : "bg-zinc-300 dark:bg-zinc-600"}`} />
+        ))}
+      </span>
     </button>
   );
 }

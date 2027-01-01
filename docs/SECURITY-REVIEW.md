@@ -272,6 +272,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, To-do timeline (D111), 1 January 2027
+
+Scope: `lib/todo-timeline.ts`, `app/tasks.tsx`, `app/calendar.tsx`, `app/triage.tsx` (LaterList). Display only: the same feed data, regrouped in the browser. No new input, route, storage or data. No findings.
+
 ## Review, phone tab bar and theme switch (D110), 31 December 2026
 
 Scope: `app/triage.tsx` (TabBar markup), `app/theme-switch.tsx` (ThemeToggle). Styling only; no new input, route, storage or data. No findings.
