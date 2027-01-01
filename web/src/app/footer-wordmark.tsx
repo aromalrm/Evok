@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Alien } from "./alien";
 import { WORDMARK_PATH } from "@/lib/wordmark";
 
 /** Where each letter of the 27 x 8 wordmark starts: E, v, o, k are 6 blocks wide with a 1-block gap. */
@@ -16,17 +15,15 @@ const GLOW = [
 const CHERRY = [210, 4, 45];
 
 /**
- * D90/D92: the landing page's giant wordmark comes alive. As the footer scrolls into view the pixel
- * alien flies across it from the left with a tractor beam, and the letters under the beam lift, lean in and glow. After
- * the flight the alien hovers at rest over the "k" and the letters settle. The letters are the logo's own
+ * D90/D92/D112: the landing page's giant wordmark comes alive. As the footer scrolls into view the letters
+ * rise in, then a wave sweeps across them from the left: each letter lifts, leans in and glows as it
+ * passes, then settles. No mascot flies over them (D112). The letters are the logo's own
  * pixels, unchanged: each letter is drawn from the same path, only moved as a whole.
  */
 export function FooterWordmark({
   compact = false,
 }: { compact?: boolean } = {}) {
   const box = useRef<HTMLDivElement>(null);
-  const ufo = useRef<HTMLDivElement>(null);
-  const beam = useRef<SVGPolygonElement>(null);
   const letters = useRef<(HTMLSpanElement | null)[]>([]);
   const shown = useRef<HTMLDivElement>(null);
 
@@ -46,13 +43,12 @@ export function FooterWordmark({
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       return () => io.disconnect();
 
-    // D92: no cursor. Each time the footer scrolls into view, the alien flies in from the left,
-    // across the letters, beaming each one up as it passes, then rests over the "k".
+    // D92: no cursor. Each time the footer scrolls into view, a wave sweeps in from the left,
+    // across the letters, lifting each one as it passes, then settles past the "k".
     const FLIGHT_MS = 3600;
     let flightAt: number | null = null;
     let pointer: { x: number; y: number } | null = null;
     let pos: { x: number; y: number } | null = null;
-    let tilt = 0;
     const lift = LETTER_X.map(() => 0);
     let frame = 0;
     let visible = false;
@@ -65,9 +61,7 @@ export function FooterWordmark({
       );
       const top = glyphs[0]?.top ?? r.top + r.height / 2;
       const size = Math.max(36, r.width * 0.075);
-      // At rest: above the "k", bobbing gently.
       const now = performance.now();
-      const bob = Math.sin(now / 600) * size * 0.08;
       const lineY = top - r.top - size * 1.1;
       pointer = null;
       if (flightAt !== null) {
@@ -84,7 +78,7 @@ export function FooterWordmark({
       }
       const target = pointer ?? {
         x: r.width * 0.8,
-        y: top - r.top - size * 1.1 + bob,
+        y: top - r.top - size * 1.1,
       };
       // Keep it above the letters, so the beam always has somewhere to shine.
       const goal = {
@@ -96,21 +90,8 @@ export function FooterWordmark({
       pos ??= goal;
       const dx = (goal.x - pos.x) * 0.14;
       pos = { x: pos.x + dx, y: pos.y + (goal.y - pos.y) * 0.14 };
-      tilt += (Math.max(-20, Math.min(20, dx * 1.2)) - tilt) * 0.2;
-      if (ufo.current)
-        ufo.current.style.transform = `translate3d(${pos.x - size / 2}px, ${pos.y - size / 2}px, 0) rotate(${tilt}deg)`;
-      if (ufo.current) ufo.current.style.width = `${size}px`;
-
-      // The beam: from under the alien down to the letters' baseline.
-      const base = (glyphs[0]?.bottom ?? r.bottom) - r.top;
+      // How wide the wave reaches (it was the alien's tractor beam before D112).
       const spread = size * (pointer ? 1.25 : 0.9);
-      if (beam.current) {
-        beam.current.setAttribute(
-          "points",
-          `${pos.x - size * 0.22},${pos.y + size * 0.3} ${pos.x + size * 0.22},${pos.y + size * 0.3} ${pos.x + spread},${base} ${pos.x - spread},${base}`,
-        );
-        beam.current.style.opacity = pointer ? "1" : "0.35";
-      }
 
       let moving =
         flightAt !== null ||
@@ -134,8 +115,8 @@ export function FooterWordmark({
         l.style.transform = `translateY(${-k * 16}%) scaleY(${1 + k * 0.08}) rotate(${lean * k * 7}deg)`;
         l.style.color = `rgb(${Math.round(r0 + (r1 - r0) * k)}, ${Math.round(g0 + (g1 - g0) * k)}, ${Math.round(b0 + (b1 - b0) * k)})`;
       });
-      // Keep going while in view: the resting alien bobs; off screen nothing runs.
-      if (visible && (moving || !pointer)) frame = requestAnimationFrame(tick);
+      // Keep going while the wave or the letters are still moving; once settled, or off screen, nothing runs.
+      if (visible && moving) frame = requestAnimationFrame(tick);
     };
     const start = () => {
       if (!frame && visible) frame = requestAnimationFrame(tick);
@@ -174,27 +155,6 @@ export function FooterWordmark({
       aria-hidden
       className={`relative select-none overflow-hidden px-4 ${compact ? "pt-24 sm:pt-32" : "pt-28 sm:pt-44"}`}
     >
-      <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible motion-reduce:hidden">
-        <defs>
-          <linearGradient id="evok-beam" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ff4d6d" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#ff4d6d" stopOpacity="0.04" />
-          </linearGradient>
-        </defs>
-        <polygon
-          ref={beam}
-          points=""
-          fill="url(#evok-beam)"
-          style={{ transition: "opacity 300ms", mixBlendMode: "normal" }}
-        />
-      </svg>
-      <div
-        ref={ufo}
-        className="pointer-events-none absolute left-0 top-0 z-10 text-cherry motion-reduce:hidden drop-shadow-[0_8px_18px_rgb(210_4_45/0.45)] will-change-transform"
-        style={{ width: 48 }}
-      >
-        <Alien className="h-auto w-full" />
-      </div>
       <div
         ref={shown}
         className="group/in flex justify-center text-[clamp(5rem,22vw,19rem)] leading-none"

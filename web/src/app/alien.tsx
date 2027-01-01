@@ -9,7 +9,7 @@ import {
 } from "react";
 
 /**
- * D78: Evok's reply button mascot, a small pixel-art alien in Evok red (Evok's own drawing).
+ * D78/D112: Evok's mascot, a pixel-art alien in Evok red wearing an ink hoodie (Evok's own drawing).
  * Moods: "idle" blinks now and then, "listening" bounces and glows with the voice (`level`, 0 to
  * 1) and opens its mouth, "thinking" wiggles its antenna while Evok writes. With reduced motion
  * it stays still (styles in globals.css).
@@ -19,13 +19,16 @@ export type AlienMood = "idle" | "listening" | "thinking";
 export function Alien({
   mood = "idle",
   level = 0,
+  pose = "head",
   className = "",
 }: {
   mood?: AlienMood;
   level?: number;
+  /** D112: "head" for small spots such as buttons, "full" for the whole figure in its hoodie. */
+  pose?: AlienPose;
   className?: string;
 }) {
-  return <AlienV2 mood={mood} level={level} className={className} />;
+  return <HoodieAlien mood={mood} level={level} pose={pose} className={className} />;
 }
 
 /**
@@ -225,65 +228,103 @@ export function FloatingAlien({
   );
 }
 
-// --- D105: a bigger, shaded alien, Evok's own drawing ------------------------------
+// --- D112: the hoodie alien, Evok's own drawing --------------------------------------
 
 /**
- * A 15 x 15 grid. "#" body, "h" lit body (top left), "s" body in shadow (right and below),
- * "e" eyes (near black), "g" the glint in each eye, "a" antenna stalks, "o" glowing antenna tips,
- * "m" mouth. A domed head with big slanted eyes, two antennae and short legs. Flat, chunky pixels;
- * the shape is Evok's own.
+ * A 26 x 30 grid. "#" body, "h" lit body (top left), "s" body in shadow, "e" eyes (near black),
+ * "g" the glint in each eye, "a" antenna stalks, "o" glowing antenna tips, "m" the smile,
+ * "H" hoodie, "D" hoodie fold and pocket, "W" drawstrings. A big head with almond eyes, a
+ * peace sign and one hand in its pocket. The shape is Evok's own.
  */
-const SPRITE_V2 = [
-  "..o.........o..",
-  "...a.......a...",
-  "....a.....a....",
-  ".....#####.....",
-  "...#hhh####s...",
-  "..#hh#######s..",
-  ".#h##########s.",
-  "#eee#######eees",
-  "#egeee###egeees",
-  "##eeee###eeee#s",
-  ".###ee###ee##s.",
-  "..#####m####s..",
-  "...########s...",
-  "....#####ss....",
-  "....##...ss....",
+const SPRITE = [
+  "......oo.........oo.......",
+  "......oo.........oo.......",
+  "........a.......a.........",
+  ".........a.....a..........",
+  "..........a...a...........",
+  ".........######s..........",
+  ".......##hhh#####s........",
+  "......##hh########s.......",
+  ".....##h##########ss#...#.",
+  ".....#h###########ss#...#.",
+  ".....#eeee#####eeees.#.#..",
+  ".....#egeee###eeeges.#.#..",
+  ".....##eeeee#eeeeess.#.#..",
+  "......##eee###eee#s..###..",
+  ".......##########s...###..",
+  "........##m###m#s....DDD..",
+  ".........##mmm#s.....HH...",
+  "..........####s......HH...",
+  "...........###......HH....",
+  ".......HHDDDDDDDHH.HH.....",
+  "....HHHHHHWHHHWHHHDHD.....",
+  "....HHHHHHWHHHWHHHDD......",
+  "....HHHHHHHHHHHHHHD.......",
+  "....HHHHDDDDDDDDDHD.......",
+  "....HHHHDHHHHHHHDHD.......",
+  "....##HHHHHHHHHHHHD.......",
+  ".......HHHHHHHHHHD........",
+  ".........##...##..........",
+  ".........##...##..........",
+  "........###...###.........",
 ];
-const cellsV2 = (want: string) =>
-  SPRITE_V2.flatMap((row, y) => [...row].map((c, x) => (c === want ? { x, y } : null))).filter(
-    (c): c is { x: number; y: number } => c !== null,
-  );
-const V2 = {
-  body: [...cellsV2("#"), ...cellsV2("h"), ...cellsV2("s")],
-  lit: cellsV2("h"),
-  shade: cellsV2("s"),
-  eyes: cellsV2("e"),
-  glints: cellsV2("g"),
-  stalks: cellsV2("a"),
-  tips: cellsV2("o"),
-  mouth: cellsV2("m")[0],
-};
 
-function Px({ c, fill, opacity }: { c: { x: number; y: number }; fill: string; opacity?: number }) {
+type Cell = { x: number; y: number };
+/** "head" keeps the head and antennae only (x 5 to 19, rows 0 to 18), for small spots. */
+function spriteCells(pose: AlienPose) {
+  const all = SPRITE.flatMap((row, y) => [...row].map((c, x) => ({ c, x, y })));
+  const kept = pose === "head" ? all.filter((p) => p.x <= 19 && p.y <= 18 && !"HDW".includes(p.c)) : all;
+  const pick = (chars: string): Cell[] => kept.filter((p) => chars.includes(p.c)).map(({ x, y }) => ({ x, y }));
+  return {
+    body: pick("#hs"),
+    lit: pick("h"),
+    shade: pick("s"),
+    eyes: pick("eg"),
+    glints: pick("g"),
+    smile: pick("m"),
+    stalks: pick("a"),
+    tips: pick("o"),
+    hoodie: pick("H"),
+    fold: pick("D"),
+    strings: pick("W"),
+  };
+}
+const CELLS = { head: spriteCells("head"), full: spriteCells("full") };
+/** Square-ish frames so the head and the whole figure both sit centred in their box. */
+const VIEW = { head: "2.5 -0.5 20 20", full: "-1.5 -0.5 30 30" };
+
+export type AlienPose = "head" | "full";
+
+function Px({ c, fill, opacity }: { c: Cell; fill: string; opacity?: number }) {
   return <rect x={c.x} y={c.y} width="1" height="1" fill={fill} opacity={opacity} />;
 }
 
-function AlienV2({ mood, level, className }: { mood: AlienMood; level: number; className: string }) {
+function HoodieAlien({
+  mood,
+  level,
+  pose,
+  className,
+}: {
+  mood: AlienMood;
+  level: number;
+  pose: AlienPose;
+  className: string;
+}) {
   const open = mood === "listening" ? Math.min(1, Math.max(0, level)) : 0;
+  const k = CELLS[pose];
   return (
     <svg
-      viewBox="-0.5 -0.5 16 16"
+      viewBox={VIEW[pose]}
       aria-hidden
       shapeRendering="crispEdges"
-      className={`alien alien-v2 alien-${mood} ${className}`}
+      className={`alien alien-hoodie alien-${mood} ${className}`}
       style={{ ["--alien-level" as string]: open }}
     >
       <g className="alien-antennae">
-        {V2.stalks.map((c) => (
+        {k.stalks.map((c) => (
           <Px key={`a${c.x}-${c.y}`} c={c} fill="currentColor" />
         ))}
-        {V2.tips.map((c) => (
+        {k.tips.map((c) => (
           <g key={`o${c.x}-${c.y}`} className="alien-tip">
             <Px c={c} fill="currentColor" />
             <Px c={c} fill="#fff" opacity={0.45} />
@@ -291,22 +332,35 @@ function AlienV2({ mood, level, className }: { mood: AlienMood; level: number; c
         ))}
       </g>
       <g className="alien-body">
-        {[...V2.body, V2.mouth, ...V2.eyes, ...V2.glints].map((c) => (
+        {[...k.body, ...k.eyes].map((c) => (
           <Px key={`b${c.x}-${c.y}`} c={c} fill="currentColor" />
         ))}
-        {V2.lit.map((c) => (
+        {k.lit.map((c) => (
           <Px key={`h${c.x}-${c.y}`} c={c} fill="#fff" opacity={0.3} />
         ))}
-        {V2.shade.map((c) => (
+        {k.shade.map((c) => (
           <Px key={`s${c.x}-${c.y}`} c={c} fill="#000" opacity={0.28} />
         ))}
-        {/* The mouth: a dark slot that opens with the voice. */}
-        <rect x={V2.mouth.x} y={V2.mouth.y + 0.5 - open * 0.45} width="1" height={0.1 + open * 0.9} fill="#16060a" opacity={mood === "listening" ? 1 : 0} />
+        {/* The smile; while listening it becomes a mouth that opens with the voice. */}
+        {mood === "listening" ? (
+          <rect x={11} y={15.6} width="3" height={0.5 + open * 1.4} fill="#16060a" />
+        ) : (
+          k.smile.map((c) => <Px key={`m${c.x}-${c.y}`} c={c} fill="#16060a" />)
+        )}
+        {k.hoodie.map((c) => (
+          <Px key={`H${c.x}-${c.y}`} c={c} fill="#2c2c34" />
+        ))}
+        {k.fold.map((c) => (
+          <Px key={`D${c.x}-${c.y}`} c={c} fill="#1b1b21" />
+        ))}
+        {k.strings.map((c) => (
+          <Px key={`W${c.x}-${c.y}`} c={c} fill="#fff" />
+        ))}
         <g className="alien-eyes">
-          {V2.eyes.map((c) => (
+          {k.eyes.map((c) => (
             <Px key={`e${c.x}-${c.y}`} c={c} fill="#12040a" />
           ))}
-          {V2.glints.map((c) => (
+          {k.glints.map((c) => (
             <Px key={`g${c.x}-${c.y}`} c={c} fill="#fff" />
           ))}
         </g>
