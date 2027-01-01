@@ -7,6 +7,7 @@ import { parseThread } from "@/server/sync/parse";
 import { upsertThread } from "@/server/sync/store";
 import { messages, threads } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { encrypt } from "@/server/crypto";
 import { createTestDb } from "./helpers/db";
 import { createUser } from "./helpers/fixtures";
 import { fakeGoogle, fakeMessage } from "./helpers/gmail";
@@ -182,6 +183,20 @@ describe("GET /api/threads/[id]", () => {
     expect(t.messages[0].html).not.toMatch(/script|onclick/);
     // D116: Gmail didn't answer (the fake is offline), so this is the saved copy, and says so.
     expect(t.saved).toBe(true);
+  });
+
+  it("D117: says when only the short copy is here, with the thread in Gmail", async () => {
+    const { user, threadId } = await setup();
+    await db.update(threads).set({ gmailThreadId: "18c0ffee000000bb" }).where(eq(threads.id, threadId));
+    // A full copy (as stored for the last 30 days) is not a preview.
+    let t = await (await getThread(await req(`/api/threads/${threadId}`, user.id), ctx(threadId))).json();
+    expect(t.messages[0].preview).toBeUndefined();
+    // Past 30 days only a short text copy stays (D75); Gmail is offline in this test.
+    await db.update(messages).set({ bodyTextEnc: encrypt("Short copy https://app.example.com/?utm=1"), bodyHtmlEnc: null }).where(eq(messages.threadId, threadId));
+    t = await (await getThread(await req(`/api/threads/${threadId}`, user.id), ctx(threadId))).json();
+    expect(t.saved).toBe(true);
+    expect(t.messages[0].preview).toBe(true);
+    expect(t.messages[0].gmailUrl).toBe("https://mail.google.com/mail/?authuser=me%40example.com#all/18c0ffee000000bb");
   });
 
   it("404 for another user's thread, unknown ids and junk ids; 401 signed out", async () => {

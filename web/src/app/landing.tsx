@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_LOGOS } from "./brand-logos";
 import { useEffect, useRef, useState } from "react";
 import { GoogleMark, Wordmark } from "./onboarding";
 import { ThemeToggle } from "./theme-switch";
@@ -267,9 +268,9 @@ export function Phone({
 }
 
 /**
- * The emails in the drawn inbox, each in its sender's colour like the real cards (D69). The marks
- * are simple icons Evok draws itself, not the companies' logos: this is Evok's page, and no one
- * here endorses it.
+ * The emails in the drawn inbox, each in its sender's colour like the real cards (D69). D117: the
+ * brands show their own logos (see brand-logos.ts; the developer is asking each for permission);
+ * the rest keep simple icons Evok draws itself.
  */
 export type DemoCard = {
   from: string;
@@ -279,6 +280,8 @@ export type DemoCard = {
   time: string;
   cover: string;
   mark: string;
+  /** D117: the sender's own logo, drawn filled in its colour. */
+  logo?: { color: string; path: string };
   ink?: boolean;
   hot?: boolean;
 };
@@ -314,6 +317,7 @@ export const STACK: DemoCard[] = [
     time: "9:05 AM",
     cover: "linear-gradient(160deg,#3be477 0%,#169c46 48%,#04210f 100%)",
     mark: ICON.note,
+    logo: BRAND_LOGOS.spotify,
   },
   {
     from: "Snapchat",
@@ -324,6 +328,7 @@ export const STACK: DemoCard[] = [
     time: "8:58 AM",
     cover: "linear-gradient(160deg,#fffc3a 0%,#ffe500 55%,#f2b705 100%)",
     mark: ICON.chat,
+    logo: BRAND_LOGOS.snapchat,
     ink: true,
   },
   {
@@ -335,6 +340,7 @@ export const STACK: DemoCard[] = [
     time: "8:51 AM",
     cover: "linear-gradient(160deg,#3a3a3d 0%,#141414 45%,#5c0309 100%)",
     mark: ICON.play,
+    logo: BRAND_LOGOS.netflix,
   },
   {
     from: "Flight desk",
@@ -353,6 +359,7 @@ export const STACK: DemoCard[] = [
     time: "8:22 AM",
     cover: "linear-gradient(160deg,#ff8a8d 0%,#ff385c 50%,#6e0f22 100%)",
     mark: ICON.home,
+    logo: BRAND_LOGOS.airbnb,
   },
   {
     from: "Uber",
@@ -362,6 +369,7 @@ export const STACK: DemoCard[] = [
     time: "8:10 AM",
     cover: "linear-gradient(160deg,#4a4a4f 0%,#111113 55%,#000000 100%)",
     mark: ICON.car,
+    logo: BRAND_LOGOS.uber,
   },
   {
     from: "Swiggy",
@@ -371,6 +379,7 @@ export const STACK: DemoCard[] = [
     time: "7:58 AM",
     cover: "linear-gradient(160deg,#ffae5c 0%,#fc8019 50%,#5a2200 100%)",
     mark: ICON.bowl,
+    logo: BRAND_LOGOS.swiggy,
   },
   {
     from: "Amazon",
@@ -495,13 +504,9 @@ export function PhoneStack({
                 <svg
                   viewBox="0 0 24 24"
                   className={`pointer-events-none absolute -right-[18%] -top-[6%] w-[78%] ${c.ink ? "text-ink/[0.07]" : "text-white/[0.09]"}`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  {...(c.logo ? { fill: "currentColor" } : { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const })}
                 >
-                  <path d={c.mark} />
+                  <path d={c.logo?.path ?? c.mark} />
                 </svg>
                 <span
                   className={`relative h-[3px] rounded-full ${c.ink ? "bg-ink/70" : "bg-white/80"}`}
@@ -515,17 +520,23 @@ export function PhoneStack({
                   </span>
                 </div>
                 <span className="relative mx-auto mt-[11%] grid aspect-square w-[34%] place-items-center rounded-full bg-white text-zinc-800 shadow-[0_14px_34px_-8px_rgb(0_0_0/0.4)] ring-4 ring-white/30">
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-[46%]"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d={c.mark} />
-                  </svg>
+                  {c.logo ? (
+                    <svg viewBox="0 0 24 24" className="w-[52%]" fill={c.logo.color} role="img" aria-label={`${c.from} logo`}>
+                      <path d={c.logo.path} />
+                    </svg>
+                  ) : (
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-[46%]"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d={c.mark} />
+                    </svg>
+                  )}
                 </span>
                 <div className="relative mt-auto">
                   <span

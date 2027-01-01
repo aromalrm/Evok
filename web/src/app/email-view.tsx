@@ -89,16 +89,39 @@ function MessageBlock({ m, still, swipe, tint = false }: { m: ThreadMessage; sti
         </div>
       </header>
       {m.invite && <InviteCard invite={m.invite} />}
+      {m.preview && <PreviewNotice gmailUrl={m.gmailUrl} />}
       {m.html ? (
         <EmailHtml html={m.html} still={still} swipe={swipe} />
       ) : (
-        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[0.9375rem] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{linkify(m.text ?? "(empty message)")}</p>
+        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[0.9375rem] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">
+          {m.preview ? withoutLinks(m.text ?? "") : linkify(m.text ?? "(empty message)")}
+        </p>
       )}
       {m.shortened && (
         <p className="px-4 pb-4 text-xs font-medium text-zinc-500 sm:px-6">This long thread is shortened here to load quickly. Open it in Gmail to see this message in full.</p>
       )}
       {m.attachments && m.attachments.length > 0 && <Attachments files={m.attachments} />}
     </article>
+  );
+}
+
+/**
+ * D117: Gmail couldn't be reached and this older email has only Evok's short copy. Say so
+ * plainly, rather than pass a preview off as the whole email; Evok keeps trying meanwhile.
+ */
+function PreviewNotice({ gmailUrl }: { gmailUrl?: string }) {
+  return (
+    <div role="note" className="mx-4 mb-3 mt-1 flex items-start gap-3 rounded-2xl bg-zinc-100 px-4 py-3 text-sm sm:mx-6 dark:bg-zinc-900">
+      <span aria-hidden className="mt-1 h-2 w-2 shrink-0 animate-pulse rounded-full bg-cherry" />
+      <p className="min-w-0 flex-1 text-zinc-700 dark:text-zinc-300">
+        <span className="font-semibold text-ink dark:text-white">Short preview.</span> Gmail is busy, so the full email couldn&rsquo;t load yet. It appears here on its own.
+      </p>
+      {gmailUrl && (
+        <a href={gmailUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-800 dark:bg-white dark:text-ink dark:hover:bg-zinc-200">
+          Open in Gmail
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -185,17 +208,41 @@ function contentSize(d: Document, room: number, zoom: number): { span: number; w
 }
 
 /** Web addresses in a plain-text email become links, as in Gmail (D70). */
+/**
+ * D117: links in a plain-text email show as the site's name (app.example.com ↗), never a long
+ * tracking address; the full address stays in the link, and shows on hover.
+ */
 function linkify(text: string) {
   const parts = text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g);
   return parts.map((p, i) =>
     i % 2 === 1 ? (
-      <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-cherry underline underline-offset-2">
-        {p}
+      <a key={i} href={p} title={p} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-baseline gap-0.5 whitespace-nowrap font-medium text-cherry underline decoration-cherry/40 underline-offset-2 hover:decoration-cherry">
+        {linkLabel(p)}
+        <span aria-hidden className="text-[0.8em]">↗</span>
       </a>
     ) : (
       p
     ),
   );
+}
+
+/** D117: a short copy's web addresses are often cut off part-way: drop them, keep the words. */
+export function withoutLinks(text: string): string {
+  return text
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([.,;:!?])/g, "$1")
+    .replace(/\s*\(\s*$/, "")
+    .trim();
+}
+
+export function linkLabel(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "link";
+  }
 }
 
 function size(bytes: number): string {

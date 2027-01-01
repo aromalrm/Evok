@@ -13,6 +13,7 @@ import type { Invite } from "./invite";
 import { HttpError } from "./http";
 import { proxiedImageUrl } from "./images";
 import { sanitizeEmailHtml } from "./sanitize";
+import { isShortCopy } from "./retention";
 import { parseAddress } from "./sync/parse";
 
 export type ThreadMessage = {
@@ -28,6 +29,13 @@ export type ThreadMessage = {
   attachments?: Attachment[];
   /** D115: a calendar invite carried by the email, for the invite card. */
   invite?: Invite;
+  /**
+   * D117: only Evok's short copy is here (emails past 30 days keep 400 characters, D75) because
+   * Gmail couldn't be reached; the app says so and offers Gmail, instead of passing it off as the email.
+   */
+  preview?: boolean;
+  /** D117: the thread in Gmail, for "Open in Gmail" on a preview. */
+  gmailUrl?: string;
   /** D70: shortened to fit the thread in one response (see `fitThread`). */
   shortened?: boolean;
 };
@@ -87,6 +95,9 @@ export async function getThreadDetail(
       text: m.bodyTextEnc ? decrypt(m.bodyTextEnc) : null,
       html: m.bodyHtmlEnc ? sanitizeEmailHtml(decrypt(m.bodyHtmlEnc), { image: (u) => proxiedImageUrl(userId, u) }) : null,
       isSentByUser: m.isSentByUser,
+      ...(isShortCopy(m.bodyTextEnc, m.bodyHtmlEnc)
+        ? { preview: true, gmailUrl: `https://mail.google.com/mail/?authuser=${encodeURIComponent(thread.account.email)}#all/${encodeURIComponent(thread.gmailThreadId)}` }
+        : {}),
     }))),
   };
 }
