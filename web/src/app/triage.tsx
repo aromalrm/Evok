@@ -634,7 +634,17 @@ export function Triage({
             )}
           </div>
           <div className="flex items-center gap-2 text-sm text-zinc-500">
-            {tab === "inbox" && lowCount > 0 && !label && (
+            {/* D119: reading the email under the card, Reply is up here (the card's row has scrolled away). */}
+            {fullCard && !overCard && shown && (
+              <button
+                onClick={() => setReplyTo(shown[0])}
+                className="flex items-center gap-1 whitespace-nowrap rounded-full bg-cherry py-1 pl-1.5 pr-3.5 text-xs font-bold text-white shadow-[0_8px_20px_-10px_rgb(210_4_45/0.8)] active:scale-[0.97]"
+              >
+                <Alien mood="idle" className="alien-solo h-6 w-6 text-white" />
+                Reply
+              </button>
+            )}
+            {tab === "inbox" && lowCount > 0 && !label && !(fullCard && !overCard) && (
               <button
                 onClick={clearLowPriority}
                 title="Mark every low-priority thread as done (you can undo)"
@@ -1556,17 +1566,20 @@ const CLIP = "m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17a1.
 function WhyHere({ item, thread, light }: { item: FeedItem; thread: ThreadDetail | null; light: boolean }) {
   const files = thread?.messages.flatMap((m) => m.attachments ?? []) ?? [];
   const chips: { text: string; file?: boolean }[] = [];
-  if (item.rank?.dueDate) chips.push({ text: `Due ${formatDue(item.rank.dueDate)}` });
+  if (item.rank?.dueDate) chips.push({ text: dueText(item.rank.dueDate) });
   if (files.length > 0) chips.push({ text: `${files[0].name}${files.length > 1 ? ` +${files.length - 1}` : ""}`, file: true });
   if (item.messageCount > 1) chips.push({ text: `${item.messageCount} messages` });
   if (item.lastFromYou) chips.push({ text: "Waiting on them" });
   if (chips.length === 0) return null;
+  // D119: the heading only earns its place over two or more reasons; one reason stands alone, a size up.
+  const shown = chips.slice(0, 3);
+  const one = shown.length === 1;
   return (
     <span className="mt-5 flex max-w-[88%] flex-col items-center gap-2">
-      <span className={`text-[0.625rem] font-extrabold uppercase tracking-[0.14em] ${light ? "text-black/50" : "text-white/60"}`}>Why it&apos;s here</span>
+      {!one && <span className={`text-[0.625rem] font-extrabold uppercase tracking-[0.14em] ${light ? "text-black/50" : "text-white/60"}`}>Why it&apos;s here</span>}
       <span className="flex flex-wrap justify-center gap-1.5">
-        {chips.map((c) => (
-          <span key={c.text} className={`flex max-w-[14rem] items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 backdrop-blur-md ${light ? "bg-black/[0.06] text-zinc-900 ring-black/10" : "bg-white/15 text-white ring-white/25"}`}>
+        {shown.map((c) => (
+          <span key={c.text} className={`flex max-w-[14rem] items-center gap-1 rounded-full font-semibold ${one ? "px-4 py-2 text-sm" : "px-3 py-1.5 text-xs"} ring-1 backdrop-blur-md ${light ? "bg-black/[0.06] text-zinc-900 ring-black/10" : "bg-white/15 text-white ring-white/25"}`}>
             {c.file && (
               <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-label="File">
                 <path d={CLIP} />
@@ -1586,6 +1599,17 @@ export function priorityOf(score: number): { label: string; className: string } 
   if (score >= 70) return { label: "High", className: "bg-cherry/12 text-cherry-deep dark:bg-cherry/20 dark:text-cherry" };
   if (score >= LOW_PRIORITY_BELOW) return { label: "Normal", className: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" };
   return { label: "Low", className: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" };
+}
+
+/** D119: a due date in words, counted from today: "Due today", "Due tomorrow", "Overdue · Thu, Dec 31". */
+export function dueText(date: string, now = new Date()): string {
+  const due = new Date(`${date}T12:00:00`);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000);
+  if (days < 0) return `Overdue · ${formatDue(date)}`;
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  return `Due ${formatDue(date)}`;
 }
 
 function formatDue(date: string): string {
@@ -1666,13 +1690,13 @@ function LaterList({
     );
   const sum = summarize(sections, now);
   const week = firstWeekSection(sections, now);
-  // D111: one count line; each part jumps to its day.
-  const parts: { label: string; n: number; to: string | null; hot?: boolean }[] = [
-    ...(sum.overdue ? [{ label: "Overdue", n: sum.overdue, to: "overdue", hot: true }] : []),
-    { label: "Today", n: sum.today, to: sum.today ? "today" : null, hot: sum.today > 0 },
-    { label: "Tomorrow", n: sum.tomorrow, to: sum.tomorrow ? "tomorrow" : null },
+  // D111: one count line; each part jumps to its day. D119: a part with nothing in it isn't shown.
+  const parts = ([
+    { label: "Overdue", n: sum.overdue, to: "overdue", hot: true },
+    { label: "Today", n: sum.today, to: "today", hot: true },
+    { label: "Tomorrow", n: sum.tomorrow, to: "tomorrow" },
     { label: "This week", n: sum.week, to: week },
-  ];
+  ] as { label: string; n: number; to: string | null; hot?: boolean }[]).filter((p) => p.n > 0);
   const jump = (id: string) => document.getElementById(`todo-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <div className="mb-8 animate-rise">
@@ -1817,8 +1841,43 @@ function ThreadView({
         </>
       }
     >
+      {thread && <EmailEnd messages={thread.messages} summary={item.rank?.summary} />}
     </FullEmail>
   );
+}
+
+/**
+ * D119: a short email no longer ends in a blank page: Evok's one-line take, then a quiet end mark.
+ * Long emails and threads end as they are (there is no empty space to fill).
+ */
+function EmailEnd({ messages, summary }: { messages: ThreadDetail["messages"]; summary?: string | null }) {
+  if (!isShortEmail(messages)) return null;
+  return (
+    <div className="mt-6 space-y-5 sm:mt-8">
+      {summary && (
+        <div className="flex items-start gap-3 rounded-2xl bg-zinc-100/80 px-4 py-3.5 dark:bg-zinc-900">
+          <Alien mood="idle" className="alien-solo mt-0.5 h-7 w-7 shrink-0 text-cherry" />
+          <p className="min-w-0 text-[0.9375rem] leading-snug text-zinc-700 dark:text-zinc-300">
+            <span className="block text-[0.6875rem] font-extrabold uppercase tracking-[0.12em] text-zinc-400">In short</span>
+            {summary}
+          </p>
+        </div>
+      )}
+      <p aria-hidden className="flex items-center gap-3 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-zinc-300 dark:text-zinc-700">
+        <span className="h-px flex-1 bg-current" />
+        End of email
+        <span className="h-px flex-1 bg-current" />
+      </p>
+    </div>
+  );
+}
+
+/** One message with under about 600 characters of text (tags left out for HTML). */
+export function isShortEmail(messages: { text: string | null; html: string | null }[]): boolean {
+  if (messages.length !== 1) return false;
+  const m = messages[0];
+  const text = m.text ?? (m.html ? m.html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ") : "");
+  return text.replace(/\s+/g, " ").trim().length < 600;
 }
 
 /**
