@@ -105,7 +105,7 @@ export function ErrorScreen({
 
       <div className="m-auto flex max-w-xl flex-col items-center px-6 py-24 text-center">
         <span className="grid h-16 w-16 animate-[float_3.2s_ease-in-out_infinite] place-items-center rounded-[1.2rem] bg-white text-cherry shadow-[0_18px_40px_-12px_rgb(0_0_0/0.35)] motion-reduce:animate-none">
-          <Alien className="h-9 w-9" />
+          <Alien mood="oops" className="h-9 w-9" />
         </span>
         <h1 className="mt-8 text-[clamp(2.6rem,7vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.045em]">
           {title}

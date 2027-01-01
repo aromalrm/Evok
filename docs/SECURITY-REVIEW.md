@@ -272,6 +272,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, mascot actions (D114), 1 January 2027
+
+Scope: `app/alien.tsx`, `app/alien-poses.ts`, `app/globals.css`, and the places that show an action (`app/triage.tsx`, `app/onboarding.tsx`, `app/error-screen.tsx`, `app/taste-card.tsx`). Drawing only: static SVG rectangles from constant grids, chosen from app state the page already has (a card's score, the cleared count). No new input, route, storage or data. No findings.
+
 ## Review, Taste (D113), 1 January 2027
 
 Scope: `server/taste.ts`, `server/prompts/taste-v1.ts`, `app/api/taste/route.ts`, `app/api/taste/learn/route.ts`, `server/prompts/draft-v1.ts`, `server/drafts/drafts.ts`, `app/taste-card.tsx`, `app/settings-dialog.tsx`, migration `0013_taste`.

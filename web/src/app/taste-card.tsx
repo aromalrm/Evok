@@ -29,6 +29,7 @@ export function TasteCard() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<"learn" | "save" | "reset" | "switch" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [fresh, setFresh] = useState(false);
 
   const show = (t: Taste) => {
     setTaste(t);
@@ -45,6 +46,8 @@ export function TasteCard() {
     try {
       show(await call());
       if (done) setNote(done);
+      // D114: the alien celebrates a fresh learn.
+      setFresh(kind === "learn");
     } catch (err) {
       setNote(errorText(err));
     } finally {
@@ -52,7 +55,10 @@ export function TasteCard() {
     }
   };
 
-  const learn = () => run("learn", () => api<Taste>("/api/taste/learn", { method: "POST" }), "Learned from your sent mail.");
+  const learn = async () => {
+    setFresh(false);
+    await run("learn", () => api<Taste>("/api/taste/learn", { method: "POST" }), "Learned from your sent mail.");
+  };
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const save = () =>
     run(
@@ -119,7 +125,8 @@ export function TasteCard() {
 
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {note && (
-          <span role="status" className="mr-auto text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          <span role="status" className="mr-auto flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {fresh && <Alien pose="full" mood="celebrating" className="h-10 w-10 shrink-0 text-cherry" />}
             {note}
           </span>
         )}
