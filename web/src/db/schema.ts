@@ -32,6 +32,12 @@ export const users = pgTable("users", {
   sessionVersion: integer("session_version").notNull().default(0),
   /** When the profile photo was last uploaded; null = none. The photo itself is in Supabase Storage (D60). */
   avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
+  /** D113 Taste: the learned writing style, encrypted JSON (a list of short lines); null = not learned. */
+  tasteProfileEnc: text("taste_profile_enc"),
+  /** When the profile was last learned from sent mail (D113). */
+  tasteLearnedAt: timestamp("taste_learned_at", { withTimezone: true }),
+  /** Drafts follow the profile only while this is on (D113). */
+  tasteEnabled: boolean("taste_enabled").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 

@@ -272,6 +272,17 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, Taste (D113), 1 January 2027
+
+Scope: `server/taste.ts`, `server/prompts/taste-v1.ts`, `app/api/taste/route.ts`, `app/api/taste/learn/route.ts`, `server/prompts/draft-v1.ts`, `server/drafts/drafts.ts`, `app/taste-card.tsx`, `app/settings-dialog.tsx`, migration `0013_taste`.
+
+- **Access:** every route needs a session and reads or writes only the caller's own user row. Learning reads only messages from the caller's own accounts that they sent (tested against a second user's mail and the caller's inbox mail).
+- **Abuse and cost:** learning is limited to 5 a day and checks the daily AI budget first; the other routes allow 30 a minute. PATCH takes at most 20 lines of 500 characters, then keeps 8 of up to 160.
+- **Data:** the profile is encrypted at rest like mail bodies, sent with `no-store`, never logged, and removed with the user row on account deletion. Sent-mail text goes only to OpenAI with `store: false`, as drafts already do.
+- **Prompt injection:** sent emails are fenced in `<sent_email>` tags (tags inside are stripped), strict JSON output, no tools. The taste lines are fenced the same way in the draft prompt, and the prompt says they carry style, not facts. Lines with an @, a link or a run of 4+ digits are dropped, so the profile can't smuggle addresses or numbers into drafts. Worst case, a bad line changes a draft's style, and the user reviews every draft before sending.
+- **Deploy order:** the migration must run in production before this code is deployed, or every query on `users` fails.
+- Result: no findings.
+
 ## Review, hoodie mascot and footer (D112), 1 January 2027
 
 Scope: `app/alien.tsx` (new sprite and `pose`), `app/footer-wordmark.tsx` (alien and beam removed), `app/globals.css` (one selector renamed). Drawing only: static SVG rectangles from a constant grid, with no user input, route, storage or data. The footer animation loop now stops once the letters settle, so it no longer runs every frame while the footer is on screen. No findings.
