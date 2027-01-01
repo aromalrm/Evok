@@ -3,12 +3,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { followSystem, readChoice, saveChoice, THEME_EVENT, type ThemeChoice } from "@/lib/theme";
 
-const OPTIONS: { value: ThemeChoice; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
-
 const subscribe = (onChange: () => void) => {
   window.addEventListener(THEME_EVENT, onChange);
   window.addEventListener("storage", onChange);
@@ -29,31 +23,33 @@ export function ThemeSync() {
   return null;
 }
 
-/** System / Light / Dark segmented control. `compact` is the small version for the site footer. */
-export function ThemeSwitch({ compact = false }: { compact?: boolean }) {
+/**
+ * D115: Settings' appearance control, built from the same sleepy toggle as the page headers, so
+ * Evok has one theme control. "Match my device" follows the phone or computer; tapping the
+ * toggle picks light or dark for this device and turns matching off.
+ */
+export function AppearanceControl() {
   const choice = useThemeChoice();
   return (
-    <div
-      role="radiogroup"
-      aria-label="Appearance"
-      className={`inline-flex rounded-full bg-zinc-100 p-1 dark:bg-zinc-800 ${compact ? "text-xs" : "w-full text-sm"}`}
-    >
-      {OPTIONS.map((o) => {
-        const on = choice === o.value;
-        return (
-          <button
-            key={o.value}
-            role="radio"
-            aria-checked={on}
-            onClick={() => saveChoice(o.value)}
-            className={`rounded-full font-semibold transition-colors ${compact ? "px-3 py-1.5" : "min-h-10 flex-1 px-3 py-2"} ${
-              on ? "bg-white text-ink shadow-sm dark:bg-zinc-950 dark:text-white" : "text-zinc-500 hover:text-ink dark:hover:text-white"
-            }`}
-          >
-            {o.label}
-          </button>
-        );
-      })}
+    <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
+      <div className="flex items-center justify-between gap-4 pb-3">
+        <span className="text-sm font-medium">Dark mode</span>
+        <ThemeToggle />
+      </div>
+      <label className="flex items-center justify-between gap-4 pt-3 text-sm">
+        <span>
+          <span className="block font-medium">Match my device</span>
+          <span className="block text-xs text-zinc-500">Switches with your phone or computer.</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Match my device"
+          checked={choice === "system"}
+          onChange={(e) => saveChoice(e.target.checked ? "system" : isDark() ? "dark" : "light")}
+          className="switch"
+        />
+      </label>
     </div>
   );
 }
@@ -64,7 +60,7 @@ const isDark = () => document.documentElement.dataset.theme === "dark";
  * D110: one-tap light/dark switch for page headers (landing, privacy, terms). A little face rides
  * the knob: eyes open in light mode; in dark mode it slides over a cherry track and falls asleep.
  * Every look comes from `dark:` CSS, so the server HTML matches whatever theme the head script
- * chose; only aria-checked waits for the browser. "System" stays in the footer and Settings.
+ * chose; only aria-checked waits for the browser. D115: Settings uses it too (AppearanceControl).
  */
 export function ThemeToggle() {
   const dark = useSyncExternalStore(subscribe, isDark, () => false);

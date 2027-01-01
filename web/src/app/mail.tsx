@@ -167,7 +167,7 @@ export function FolderMenu({
                   role="menuitemradio"
                   aria-checked={active}
                   onClick={() => onPick(f.id)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] font-semibold transition-colors ${
+                  className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[0.9375rem] font-semibold transition-colors ${
                     active
                       ? "bg-cherry text-white"
                       : "text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
@@ -359,7 +359,7 @@ export function MailView({
           {[0, 1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-[4.5rem] animate-pulse rounded-2xl bg-white dark:bg-zinc-950"
+              className="skeleton h-[4.5rem] rounded-2xl"
             />
           ))}
         </div>
@@ -380,13 +380,13 @@ export function MailView({
                   <SenderAvatar
                     name={who}
                     email={m.from.email}
-                    className="mt-0.5 h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
+                    className="mt-0.5 h-10 w-10 bg-zinc-100 text-[0.9375rem] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
                     logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span
-                        className={`truncate text-[15px] ${m.unread ? "font-extrabold" : "font-semibold"}`}
+                        className={`truncate text-[0.9375rem] ${m.unread ? "font-extrabold" : "font-semibold"}`}
                       >
                         {showTo && (
                           <span className="font-normal text-zinc-500">
@@ -548,13 +548,21 @@ export function FullEmail({
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
   // D100: once the subject has scrolled out of sight, it shows small in the top bar.
   const [past, setPast] = useState(false);
+  // D115: the email grows out of the card on open and shrinks back on Back, like Netflix's title view.
+  const [closing, setClosing] = useState(false);
+  const back = () => {
+    if (closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onClose();
+    setClosing(true);
+    setTimeout(onClose, 170);
+  };
   return (
     // D71: the whole email turns like a page when swiped, showing the inbox underneath.
     <div
       role="dialog"
       aria-modal
       aria-label="Email"
-      className="fixed inset-0 z-30 flex animate-enter flex-col overflow-hidden bg-zinc-50 dark:bg-black"
+      className={`fixed inset-0 z-30 flex flex-col overflow-hidden bg-zinc-50 dark:bg-black ${closing ? "animate-email-close" : "animate-email-open"}`}
       style={swipes ? swipe.style : undefined}
     >
       {swipes && (
@@ -567,8 +575,8 @@ export function FullEmail({
       <header className="pt-safe border-b border-zinc-200/80 bg-white/90 px-2 backdrop-blur-xl sm:border-0 sm:bg-transparent sm:px-6 dark:border-zinc-800 dark:bg-zinc-950/90 sm:dark:bg-transparent">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:p-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
           <button
-            onClick={onClose}
-            className="flex items-center gap-1.5 px-3 py-2 text-[15px] font-semibold"
+            onClick={back}
+            className="flex items-center gap-1.5 px-3 py-2 text-[0.9375rem] font-semibold"
             aria-label="Back"
           >
             ← <span className="hidden sm:inline">Back</span>{" "}
@@ -600,7 +608,11 @@ export function FullEmail({
           </h1>
           {meta && <div className="mb-5">{meta}</div>}
           {messages === null && !failed && (
-            <div className="-mx-4 h-64 animate-pulse bg-white sm:mx-0 sm:rounded-[1.75rem] dark:bg-zinc-950" />
+            <div aria-label="Loading email" className="-mx-4 space-y-3 bg-white p-6 sm:mx-0 sm:rounded-[1.75rem] dark:bg-zinc-950">
+              {[92, 100, 84, 100, 68, 40].map((w, i) => (
+                <div key={i} className="skeleton h-3 rounded-full" style={{ width: `${w}%` }} />
+              ))}
+            </div>
           )}
           {messages === null && failed && (
             <p className="p-8 text-center text-zinc-500">
@@ -705,7 +717,7 @@ export function NewEmail({
   };
 
   const field =
-    "w-full bg-transparent py-3 text-[15px] outline-none placeholder:text-zinc-400";
+    "w-full bg-transparent py-3 text-[0.9375rem] outline-none placeholder:text-zinc-400";
   return (
     <div
       role="dialog"
@@ -751,7 +763,7 @@ export function NewEmail({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6">
           <div className="divide-y divide-zinc-200 border-b border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
             {accounts.length > 1 && (
-              <label className="flex items-center gap-3 text-[15px]">
+              <label className="flex items-center gap-3 text-[0.9375rem]">
                 <span className="w-12 shrink-0 text-zinc-500">From</span>
                 <select
                   value={from}
@@ -809,7 +821,7 @@ export function NewEmail({
             aria-label="Message"
             placeholder="Write your email"
             maxLength={50000}
-            className="min-h-[12rem] flex-1 resize-none bg-transparent py-3 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400"
+            className="min-h-[12rem] flex-1 resize-none bg-transparent py-3 text-[0.9375rem] leading-relaxed outline-none placeholder:text-zinc-400"
           />
           <AttachmentList
             files={attach.files}

@@ -90,7 +90,7 @@ export function RecipientField({
   return (
     <div>
       <label className="flex items-center gap-3">
-        <span className="w-12 shrink-0 text-[15px] text-zinc-500">{label}</span>
+        <span className="w-12 shrink-0 text-[0.9375rem] text-zinc-500">{label}</span>
         <input
           value={value}
           onChange={(e) => {
@@ -144,8 +144,8 @@ export function RecipientField({
                 {(c.name ?? c.email).charAt(0).toUpperCase()}
               </span>
               <span className="min-w-0">
-                {c.name && <span className="block truncate text-[15px] font-medium">{c.name}</span>}
-                <span className={`block truncate ${c.name ? "text-xs text-zinc-500" : "text-[15px]"}`}>{c.email}</span>
+                {c.name && <span className="block truncate text-[0.9375rem] font-medium">{c.name}</span>}
+                <span className={`block truncate ${c.name ? "text-xs text-zinc-500" : "text-[0.9375rem]"}`}>{c.email}</span>
               </span>
             </li>
           ))}

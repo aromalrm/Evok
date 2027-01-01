@@ -84,11 +84,12 @@ export async function createDraft(db: Db, userId: string, input: { threadId: str
     )
     .limit(5);
 
+  const taste = await tasteForDrafts(db, userId);
   const text = await drafter.draft({
     userName: user.name,
     userEmail: account.email,
     tone: user.tonePreference,
-    taste: await tasteForDrafts(db, userId),
+    taste,
     points: input.points,
     thread: rows.map((m) => ({
       from: m.from ?? "(unknown)",
@@ -106,7 +107,8 @@ export async function createDraft(db: Db, userId: string, input: { threadId: str
     .insert(drafts)
     .values({ threadId: thread.id, inputTextEnc: encrypt(input.points), outputTextEnc: encrypt(text), model: drafter.model, promptVersion: drafter.promptVersion })
     .returning({ id: drafts.id });
-  return { id: draft.id, text };
+  // D115: `taste` says whether the user's learned style shaped this draft, for the "Sounds like you" tag.
+  return { id: draft.id, text, taste: taste.length > 0 };
 }
 
 /**

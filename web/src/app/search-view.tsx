@@ -101,7 +101,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
     {/* Outside the rising wrapper: a transform there would trap this fixed layer in its box. */}
     <div className="relative flex flex-1 animate-rise flex-col pb-8 pt-6 text-center sm:pt-14">
       {/* D81: a quieter, sharper type scale over a slow red aurora. */}
-      <p className="relative mx-auto inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 text-[12px] font-semibold text-zinc-600 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-300">
+      <p className="relative mx-auto inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 text-[0.75rem] font-semibold text-zinc-600 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-300">
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cherry shadow-[0_0_10px_2px_rgb(255_51_88/0.7)]" />
         Answers from your mail only
       </p>
@@ -109,7 +109,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
         Ask your{" "}
         <span className="text-cherry [text-shadow:0_0_28px_rgb(210_4_45/0.35)] dark:[text-shadow:0_0_32px_rgb(210_4_45/0.7)]">inbox</span>
       </h1>
-      <p className="relative mx-auto mb-8 mt-3 max-w-sm text-balance text-[15px] leading-relaxed text-zinc-500 sm:text-base dark:text-zinc-400">Ask anything. Every answer links to the emails it came from.</p>
+      <p className="relative mx-auto mb-8 mt-3 max-w-sm text-balance text-[0.9375rem] leading-relaxed text-zinc-500 sm:text-base dark:text-zinc-400">Ask anything. Every answer links to the emails it came from.</p>
       <form
         onSubmit={ask}
         className="relative flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/80 p-1.5 pl-4 text-left shadow-[0_20px_50px_-24px_rgb(10_10_11/0.35)] backdrop-blur-xl focus-within:border-cherry/60 focus-within:ring-4 focus-within:ring-cherry/20 dark:border-white/10 dark:bg-white/[0.06] dark:shadow-[0_20px_60px_-20px_rgb(255_51_88/0.35)]"
@@ -124,7 +124,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
           placeholder="e.g. When is my flight?"
           aria-label="Ask your inbox"
           maxLength={500}
-          className="min-w-0 flex-1 bg-transparent px-1 py-2.5 text-[15px] outline-none placeholder:text-zinc-400"
+          className="min-w-0 flex-1 bg-transparent px-1 py-2.5 text-[0.9375rem] outline-none placeholder:text-zinc-400"
         />
         <button
           type="submit"
@@ -139,7 +139,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
 
       {result && (
         <div className="relative mt-5 rounded-[1.6rem] border border-zinc-200/80 bg-white/85 p-6 text-left shadow-[0_30px_60px_-30px_rgb(10_10_11/0.3)] backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/70" aria-live="polite">
-          <p className="whitespace-pre-wrap text-[15px] leading-7">
+          <p className="whitespace-pre-wrap text-[0.9375rem] leading-7">
             {result.answer.split(/(\[S\d+\])/g).map((part, i) => {
               const s = byRef.get(part.slice(1, -1));
               if (!s) return <span key={i}>{part}</span>;
@@ -148,7 +148,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
                   key={i}
                   onClick={() => onOpen(s)}
                   title={`${s.from ?? "Unknown"}: ${s.subject ?? "(no subject)"}`}
-                  className="mx-0.5 rounded-full bg-cherry px-1.5 font-mono text-[11px] font-medium align-middle text-white hover:brightness-95"
+                  className="mx-0.5 rounded-full bg-cherry px-1.5 font-mono text-[0.6875rem] font-medium align-middle text-white hover:brightness-95"
                 >
                   {s.ref.slice(1)}
                 </button>
@@ -176,7 +176,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
         <div className="relative mt-6">
           {recent.length > 0 && (
             <div className="mb-5">
-              <p className="mb-2 flex items-center justify-center gap-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
+              <p className="mb-2 flex items-center justify-center gap-2 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-zinc-400">
                 Recent
                 <button type="button" onClick={() => saveRecent([])} className="rounded-full px-1.5 normal-case tracking-normal text-zinc-400 underline-offset-2 hover:text-ink hover:underline dark:hover:text-white">
                   Clear
@@ -191,7 +191,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
                       setQuestion(q);
                       void ask(null, q);
                     }}
-                    className="flex max-w-full items-center gap-1.5 rounded-full bg-zinc-900/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-zinc-700 transition hover:bg-zinc-900/10 dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.14]"
+                    className="flex max-w-full items-center gap-1.5 rounded-full bg-zinc-900/[0.05] px-3.5 py-1.5 text-[0.8125rem] font-medium text-zinc-700 transition hover:bg-zinc-900/10 dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.14]"
                   >
                     <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />
@@ -208,7 +208,7 @@ export function SearchView({ onOpen, onAuthError }: { onOpen: (s: SearchSourceIt
                 key={q}
                 type="button"
                 onClick={() => setQuestion(q)}
-                className="rounded-full border border-zinc-200/80 bg-white/70 px-3.5 py-1.5 text-[13px] font-medium text-zinc-600 backdrop-blur-md transition hover:border-cherry/50 hover:text-ink dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300 dark:hover:border-cherry/50 dark:hover:text-white"
+                className="rounded-full border border-zinc-200/80 bg-white/70 px-3.5 py-1.5 text-[0.8125rem] font-medium text-zinc-600 backdrop-blur-md transition hover:border-cherry/50 hover:text-ink dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300 dark:hover:border-cherry/50 dark:hover:text-white"
               >
                 {q}
               </button>

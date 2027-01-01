@@ -42,7 +42,7 @@ export function CookieNotice() {
       >
         <div className="flex animate-rise items-center gap-2.5 rounded-full bg-ink px-4 py-2.5 text-sm text-paper shadow-float dark:bg-zinc-800">
           <span
-            className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${state === "accepted" ? "bg-cherry text-white" : "bg-white/15 text-white"}`}
+            className={`grid h-5 w-5 place-items-center rounded-full text-[0.6875rem] font-bold ${state === "accepted" ? "bg-cherry text-white" : "bg-white/15 text-white"}`}
             aria-hidden
           >
             {state === "accepted" ? "✓" : "–"}
@@ -67,7 +67,7 @@ export function CookieNotice() {
             <p className="font-semibold tracking-[-0.02em] text-ink dark:text-white">
               Cookies, the boring kind.
             </p>
-            <p className="mt-1 text-[13.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+            <p className="mt-1 text-[0.8438rem] leading-relaxed text-zinc-600 dark:text-zinc-400">
               Evok only uses cookies that keep you signed in. No ads, no
               trackers. See our{" "}
               <a

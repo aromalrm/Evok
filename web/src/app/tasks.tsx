@@ -29,10 +29,10 @@ export function TodoTimeline({
         return (
           <section key={s.id} id={`todo-${s.id}`} aria-labelledby={`todo-h-${s.id}`} className="scroll-mt-24">
             <div className="mb-2 flex items-center gap-2 px-1">
-              <h2 id={`todo-h-${s.id}`} className={`text-[13px] font-semibold ${s.id === "overdue" ? "text-cherry-deep dark:text-[#ff4d6d]" : "text-zinc-700 dark:text-zinc-200"}`}>
+              <h2 id={`todo-h-${s.id}`} className={`text-[0.8125rem] font-semibold ${s.id === "overdue" ? "text-cherry-deep dark:text-[#ff4d6d]" : "text-zinc-700 dark:text-zinc-200"}`}>
                 {s.title}
               </h2>
-              {open > 0 && <span className="text-[13px] text-zinc-400 tabular-nums">{open}</span>}
+              {open > 0 && <span className="text-[0.8125rem] text-zinc-400 tabular-nums">{open}</span>}
             </div>
             <ul className={`overflow-hidden rounded-[1.4rem] border bg-white/90 backdrop-blur-sm dark:bg-zinc-950/70 ${s.id === "overdue" ? "border-cherry/30 dark:border-cherry/30" : "border-zinc-200/80 dark:border-zinc-800/80"}`}>
               {s.rows.map((r) =>
@@ -51,7 +51,7 @@ export function TodoTimeline({
 }
 
 const ROW = "group flex items-start gap-3.5 border-b border-zinc-100 px-4 py-3.5 last:border-0 sm:px-5 dark:border-zinc-900";
-const TAG = "rounded-md px-1.5 py-0.5 text-[11px] font-semibold";
+const TAG = "rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold";
 const TAG_HOT = `${TAG} bg-cherry/10 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]`;
 const TAG_PLAIN = `${TAG} bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200`;
 
@@ -75,8 +75,8 @@ function TaskRow({ task: t, overdue, hot, onToggle, onOpen }: { task: TaskItem; 
         )}
       </button>
       <button onClick={() => onOpen(t)} className="min-w-0 flex-1 text-left">
-        <span className={`block text-[15px] font-medium leading-snug tracking-[-0.01em] ${done ? "line-through decoration-zinc-400" : ""}`}>{t.title}</span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-zinc-500 dark:text-zinc-400">
+        <span className={`block text-[0.9375rem] font-medium leading-snug tracking-[-0.01em] ${done ? "line-through decoration-zinc-400" : ""}`}>{t.title}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7812rem] text-zinc-500 dark:text-zinc-400">
           {overdue && t.dueDate && !done && <span className={TAG_HOT}>{dueLabel(t.dueDate).text}</span>}
           {t.priority === "high" && !overdue && !done && <span className={TAG_HOT}>Urgent</span>}
           <span className="min-w-0 truncate">
@@ -114,8 +114,8 @@ function EmailRow({ item, section, onOpen, onMoveToInbox }: { item: FeedItem; se
         </svg>
       </span>
       <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-[15px] font-medium leading-snug tracking-[-0.01em]">{item.subject ?? "(no subject)"}</span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-zinc-500 dark:text-zinc-400">
+        <span className="block truncate text-[0.9375rem] font-medium leading-snug tracking-[-0.01em]">{item.subject ?? "(no subject)"}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7812rem] text-zinc-500 dark:text-zinc-400">
           {tag && <span className={tag.hot ? TAG_HOT : TAG_PLAIN}>{tag.text}</span>}
           <span className="min-w-0 truncate">{sender}</span>
         </span>

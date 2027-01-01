@@ -7,7 +7,7 @@ import { api, ApiError, limitMessage } from "@/lib/api";
 import { squarePhoto } from "@/lib/avatar";
 import { disablePush, enablePush, pushActive, pushSupported } from "@/lib/push";
 import { InstallApp, useInstallMode } from "./install-app";
-import { ThemeSwitch } from "./theme-switch";
+import { AppearanceControl, useThemeChoice } from "./theme-switch";
 import type { AccountInfo } from "./triage";
 import { useOnce } from "@/lib/once";
 import { TONE_PRESETS } from "./onboarding";
@@ -57,6 +57,9 @@ export function SettingsDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // D115: Settings opens as a short list; each row opens its own page.
+  const [page, setPage] = useState<Page | null>(null);
+  const theme = useThemeChoice();
   const canPush = !!pushKey && pushSupported();
 
   useEffect(() => {
@@ -186,16 +189,64 @@ export function SettingsDialog({
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
       <div className="relative pb-safe-6 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-zinc-50 px-5 pb-6 shadow-float sm:rounded-[2rem] dark:bg-zinc-900" style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}>
         <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between bg-zinc-50/85 px-5 pb-3 pt-6 backdrop-blur-xl dark:bg-zinc-900/85">
-          <h2 className="text-[2rem] font-semibold leading-none tracking-[-0.04em]">Settings</h2>
+          {page ? (
+            <button onClick={() => setPage(null)} className="-ml-2 flex items-center gap-1 rounded-full py-1 pl-1 pr-3 text-[1.35rem] font-semibold tracking-[-0.03em] hover:bg-zinc-900/[0.05] dark:hover:bg-white/10">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              <span className="sr-only">Back to Settings: </span>
+              {PAGES[page].title}
+            </button>
+          ) : (
+            <h2 className="text-[2rem] font-semibold leading-none tracking-[-0.04em]">Settings</h2>
+          )}
           <button onClick={onClose} className="rounded-full bg-zinc-900/[0.06] px-4 py-1.5 text-sm font-semibold hover:bg-zinc-900/10 dark:bg-white/10 dark:hover:bg-white/15">
             Done
           </button>
         </div>
 
-        {installTip && <InstallApp variant="soft" onHide={hideInstallTip} />}
+        {!page && installTip && <InstallApp variant="soft" onHide={hideInstallTip} />}
 
-        {avatar && (
-          <Group icon={ICON.user} title="Profile photo" note={photoNote ?? "Shown in the round circle at the top. Only you see it."}>
+        {!page && (
+          <nav aria-label="Settings sections" className="mt-5 overflow-hidden rounded-3xl border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+            {(Object.keys(PAGES) as Page[])
+              .filter((k) => k !== "profile" || avatar)
+              .map((k) => (
+                <button
+                  key={k}
+                  onClick={() => {
+                    setError(null);
+                    setPage(k);
+                  }}
+                  className="flex w-full items-center gap-3 border-b border-zinc-200/80 px-4 py-3.5 text-left last:border-b-0 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-white/5"
+                >
+                  <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-cherry/10 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]">
+                    {PAGES[k].icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.9375rem] font-medium">{PAGES[k].title}</span>
+                    <span className="block truncate text-xs text-zinc-500">
+                      {k === "profile"
+                        ? avatar?.url ? "Photo set" : "No photo yet"
+                        : k === "accounts"
+                          ? `${accounts.length} connected`
+                          : k === "notifications"
+                            ? on ? "On for this device" : "Off"
+                            : k === "appearance"
+                              ? theme === "system" ? "Matches your device" : theme === "dark" ? "Dark" : "Light"
+                              : "How Evok drafts for you"}
+                    </span>
+                  </span>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </button>
+              ))}
+          </nav>
+        )}
+
+        {page === "profile" && avatar && (
+          <Group icon={ICON.user} title="Profile photo" sub note={photoNote ?? "Shown in the round circle at the top. Only you see it."}>
             <div className="flex items-center gap-4">
               <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-cherry text-xl font-bold text-white">
                 {avatar.url ? (
@@ -220,11 +271,12 @@ export function SettingsDialog({
           </Group>
         )}
 
-        <Group icon={ICON.mail} title="Gmail accounts" note="All of them share one stack. Replies go out from the account the email came to." flush>
+        {page === "accounts" && (
+        <Group icon={ICON.mail} title="Gmail accounts" sub note="All of them share one stack. Replies go out from the account the email came to." flush>
           <ul className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
             {accounts.map((a) => (
               <li key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cherry text-[13px] font-bold uppercase text-white">
+                <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cherry text-[0.8125rem] font-bold uppercase text-white">
                   {a.email.charAt(0)}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -254,8 +306,10 @@ export function SettingsDialog({
             )}
           </ul>
         </Group>
+        )}
 
-        <Group icon={ICON.bell} title="Notifications">
+        {page === "notifications" && (
+        <Group icon={ICON.bell} title="Notifications" sub>
           {!canPush ? (
             <p className="text-sm text-zinc-500">
               {!pushKey
@@ -268,7 +322,7 @@ export function SettingsDialog({
             <>
               <label className="flex items-center justify-between gap-4 text-sm">
                 <span>Notify me about important new mail on this device</span>
-                <input type="checkbox" role="switch" aria-label="Notifications" checked={on} disabled={busy || here === null} onChange={(e) => void toggle(e.target.checked)} className="h-5 w-5 accent-cherry" />
+                <input type="checkbox" role="switch" aria-label="Notifications" checked={on} disabled={busy || here === null} onChange={(e) => void toggle(e.target.checked)} className="switch" />
               </label>
               {on && (
                 <label className="mt-3 block text-sm">
@@ -287,12 +341,16 @@ export function SettingsDialog({
           )}
           {!installTip && <InstallApp variant="row" />}
         </Group>
+        )}
 
-        <Group icon={ICON.sun} title="Appearance" note="System follows your phone or computer. Saved on this device.">
-          <ThemeSwitch />
+        {page === "appearance" && (
+        <Group icon={ICON.sun} title="Appearance" sub note="Saved on this device.">
+          <AppearanceControl />
         </Group>
+        )}
 
-        <Group icon={ICON.spark} title="Taste" note="Learned from your sent replies so drafts sound like you. Stored encrypted; only you see it.">
+        {page === "taste" && (
+        <Group icon={ICON.spark} title="Taste" sub note="Learned from your sent replies so drafts sound like you. Stored encrypted; only you see it.">
           <TasteCard />
           <div className="-mx-4 my-4 border-t border-zinc-200/80 dark:border-zinc-800" />
           <p className="mb-2 text-sm font-medium">Tone note</p>
@@ -318,7 +376,7 @@ export function SettingsDialog({
                   setSaved(null);
                 }}
                 aria-pressed={toneText.trim() === t}
-                className={`rounded-full border px-3 py-1 text-[13px] font-medium transition-colors ${
+                className={`rounded-full border px-3 py-1 text-[0.8125rem] font-medium transition-colors ${
                   toneText.trim() === t
                     ? "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink"
                     : "border-zinc-200 text-zinc-600 hover:border-ink hover:text-ink dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:text-white"
@@ -343,8 +401,11 @@ export function SettingsDialog({
           </div>
         </Group>
 
+        )}
+
         {error && <p className="mt-4 rounded-2xl bg-cherry/10 px-4 py-3 text-sm text-cherry-deep dark:text-cherry">{error}</p>}
 
+        {!page && (
         <Group icon={ICON.key} title="Account" flush>
           <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
             {onSignOut && (
@@ -360,20 +421,24 @@ export function SettingsDialog({
             </button>
           </div>
         </Group>
+        )}
+        {!page && (
         <p className="mt-4 flex justify-center gap-4 text-xs text-zinc-500">
           <a href="/privacy" target="_blank" className="hover:text-ink hover:underline dark:hover:text-white">Privacy policy</a>
           <a href="/terms" target="_blank" className="hover:text-ink hover:underline dark:hover:text-white">Terms</a>
         </p>
+        )}
       </div>
     </div>
   );
 }
 
 /** D103: one settings section, as a card with a small icon and title, and a note under it. */
-function Group({ icon, title, note, flush, children }: { icon: React.ReactNode; title: string; note?: string; flush?: boolean; children: React.ReactNode }) {
+function Group({ icon, title, note, flush, sub, children }: { icon: React.ReactNode; title: string; note?: string; flush?: boolean; sub?: boolean; children: React.ReactNode }) {
+  // D115: on a sub-page the back button already names it, so the heading is for screen readers only.
   return (
-    <section className="mt-5">
-      <h3 className="mb-2 flex items-center gap-2 px-1 text-[13px] font-semibold text-zinc-700 dark:text-zinc-300">
+    <section className={sub ? "mt-3" : "mt-5"}>
+      <h3 className={`${sub ? "sr-only" : ""} mb-2 flex items-center gap-2 px-1 text-[0.8125rem] font-semibold text-zinc-700 dark:text-zinc-300`}>
         <span aria-hidden className="grid h-6 w-6 place-items-center rounded-lg bg-cherry/10 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]">
           {icon}
         </span>
@@ -399,4 +464,14 @@ const ICON = {
   spark: svg("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"),
   pen: svg("M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"),
   key: svg("M15 7a4 4 0 1 1-3.9 4.9L3 20v-3h3v-3h3l1.1-1.1A4 4 0 0 1 15 7Z"),
+};
+
+type Page = "profile" | "accounts" | "notifications" | "appearance" | "taste";
+/** D115: the rows on Settings' first page, in order. */
+const PAGES: Record<Page, { title: string; icon: React.ReactNode }> = {
+  profile: { title: "Profile photo", icon: ICON.user },
+  accounts: { title: "Gmail accounts", icon: ICON.mail },
+  notifications: { title: "Notifications", icon: ICON.bell },
+  appearance: { title: "Appearance", icon: ICON.sun },
+  taste: { title: "Taste", icon: ICON.spark },
 };

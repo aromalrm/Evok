@@ -112,7 +112,7 @@ export function TodoCalendar({
 
         <div className="relative rounded-[1.6rem] bg-white px-3 pb-3 pt-6 shadow-card ring-1 ring-zinc-200/80 dark:bg-zinc-950 dark:ring-zinc-800">
           <div className="mb-3 flex items-center justify-between px-2">
-            <h2 className="text-[17px] font-bold tracking-[-0.02em]">
+            <h2 className="text-[1.0625rem] font-bold tracking-[-0.02em]">
               {monthName}{" "}
               <span className="font-medium text-zinc-400">{view.y}</span>
             </h2>
@@ -148,7 +148,7 @@ export function TodoCalendar({
               {WEEKDAYS.map((d) => (
                 <span
                   key={d}
-                  className="pb-1.5 text-center text-[11px] font-medium text-zinc-400"
+                  className="pb-1.5 text-center text-[0.6875rem] font-medium text-zinc-400"
                 >
                   {d}
                 </span>
@@ -240,7 +240,7 @@ function Day({
       className={`group flex h-12 flex-col items-center justify-center gap-[3px] ${inMonth ? "" : "opacity-35"}`}
     >
       <span
-        className={`grid h-8 w-8 place-items-center rounded-full text-[14px] tabular-nums transition group-active:scale-90 ${
+        className={`grid h-8 w-8 place-items-center rounded-full text-[0.875rem] tabular-nums transition group-active:scale-90 ${
           picked
             ? "bg-ink font-semibold text-white dark:bg-white dark:text-ink"
             : today
@@ -286,9 +286,9 @@ function DayCard({
   return (
     <div className="relative mb-3 animate-rise rounded-[1.25rem] bg-white shadow-float ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800">
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-        <h3 className="text-[15px] font-bold tracking-[-0.01em]">{title}</h3>
+        <h3 className="text-[0.9375rem] font-bold tracking-[-0.01em]">{title}</h3>
         <span className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold text-zinc-500 tabular-nums">
+          <span className="text-[0.8125rem] font-semibold text-zinc-500 tabular-nums">
             {entries.length === 0 ? "Free" : `${open} due`}
           </span>
           <button
@@ -311,7 +311,7 @@ function DayCard({
         </span>
       </div>
       {entries.length === 0 ? (
-        <p className="px-4 py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
+        <p className="px-4 py-4 text-[0.875rem] text-zinc-500 dark:text-zinc-400">
           Nothing due this day.
         </p>
       ) : (
@@ -321,7 +321,7 @@ function DayCard({
               <SenderAvatar
                 name={e.sender.name}
                 email={e.sender.email}
-                className="h-10 w-10 rounded-[12px]! bg-zinc-100 text-[14px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
+                className="h-10 w-10 rounded-[12px]! bg-zinc-100 text-[0.875rem] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
                 logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700"
               />
               <button
@@ -331,11 +331,11 @@ function DayCard({
                 className="min-w-0 flex-1 text-left"
               >
                 <span
-                  className={`block truncate text-[14.5px] font-semibold tracking-[-0.01em] ${e.done ? "text-zinc-400 line-through" : ""}`}
+                  className={`block truncate text-[0.9062rem] font-semibold tracking-[-0.01em] ${e.done ? "text-zinc-400 line-through" : ""}`}
                 >
                   {e.title}
                 </span>
-                <span className="block truncate text-[12.5px] text-zinc-500 dark:text-zinc-400">
+                <span className="block truncate text-[0.7812rem] text-zinc-500 dark:text-zinc-400">
                   {e.sender.name}
                 </span>
               </button>
@@ -359,7 +359,7 @@ function DayCard({
                   </svg>
                 </button>
               ) : (
-                <span className="shrink-0 text-[12px] font-medium text-zinc-400">
+                <span className="shrink-0 text-[0.75rem] font-medium text-zinc-400">
                   {e.note}
                 </span>
               )}

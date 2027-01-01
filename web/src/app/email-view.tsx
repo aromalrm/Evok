@@ -4,6 +4,7 @@ import { SenderAvatar } from "./sender-avatar";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { swipePoint, usePageZoomed, type SwipeInput } from "@/lib/swipe";
 import type { ThreadMessage } from "@/server/threads";
+import type { Invite } from "@/server/invite";
 
 /**
  * The email exactly as it was sent (D61): every message of a thread, full width on phones, with
@@ -74,7 +75,7 @@ function MessageBlock({ m, still, swipe, tint = false }: { m: ThreadMessage; sti
       }
     >
       <header className="flex items-start gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
-        <SenderAvatar name={name} email={m.isSentByUser ? null : m.from.email} className="h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
+        <SenderAvatar name={name} email={m.isSentByUser ? null : m.from.email} className="h-10 w-10 bg-zinc-100 text-[0.9375rem] font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
             <p className="truncate font-semibold">{name}</p>
@@ -87,16 +88,61 @@ function MessageBlock({ m, still, swipe, tint = false }: { m: ThreadMessage; sti
           {m.cc && <p className="truncate text-xs text-zinc-500">Cc: {m.cc}</p>}
         </div>
       </header>
+      {m.invite && <InviteCard invite={m.invite} />}
       {m.html ? (
         <EmailHtml html={m.html} still={still} swipe={swipe} />
       ) : (
-        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[15px] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{linkify(m.text ?? "(empty message)")}</p>
+        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[0.9375rem] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{linkify(m.text ?? "(empty message)")}</p>
       )}
       {m.shortened && (
         <p className="px-4 pb-4 text-xs font-medium text-zinc-500 sm:px-6">This long thread is shortened here to load quickly. Open it in Gmail to see this message in full.</p>
       )}
       {m.attachments && m.attachments.length > 0 && <Attachments files={m.attachments} />}
     </article>
+  );
+}
+
+/** Google Calendar's "new event" page with the invite's details filled in (nothing is saved until the user does). */
+export function googleCalendarLink(inv: Invite): string {
+  const stamp = (iso: string, day: boolean) => (day ? iso.slice(0, 10).replace(/-/g, "") : iso.replace(/[-:]/g, "").replace(/\.\d{3}/, ""));
+  const endIso = inv.end ?? (inv.allDay ? new Date(Date.parse(inv.start) + 86_400_000).toISOString() : new Date(Date.parse(inv.start) + 3_600_000).toISOString());
+  const q = new URLSearchParams({ action: "TEMPLATE", text: inv.title, dates: `${stamp(inv.start, inv.allDay)}/${stamp(endIso, inv.allDay)}` });
+  if (inv.location) q.set("location", inv.location);
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+/**
+ * D115: a calendar invite, as a card above the email: a date block, the title, when and where.
+ * "Add to Google Calendar" opens Google Calendar's own page with the details filled in.
+ */
+function InviteCard({ invite }: { invite: Invite }) {
+  const start = new Date(invite.start);
+  const opts = invite.allDay ? ({ timeZone: "UTC" } as const) : {};
+  const month = start.toLocaleString(undefined, { month: "short", ...opts });
+  const day = start.toLocaleString(undefined, { day: "numeric", ...opts });
+  const weekday = start.toLocaleString(undefined, { weekday: "long", ...opts });
+  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const when = invite.allDay ? `${weekday}, all day` : `${weekday}, ${time(start)}${invite.end ? ` – ${time(new Date(invite.end))}` : ""}`;
+  const cancelled = invite.method === "CANCEL";
+  return (
+    <section aria-label="Calendar invite" className="mx-4 mb-3 mt-1 flex gap-4 rounded-2xl border border-zinc-200/80 bg-zinc-50 p-4 sm:mx-6 dark:border-zinc-800 dark:bg-zinc-900">
+      <div aria-hidden className={`flex h-16 w-14 shrink-0 flex-col overflow-hidden rounded-xl bg-white text-center shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-700 ${cancelled ? "opacity-50" : ""}`}>
+        <span className="bg-cherry py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-white">{month}</span>
+        <span className="flex flex-1 items-center justify-center text-2xl font-bold tracking-tight">{day}</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        {cancelled && <p className="text-xs font-bold uppercase tracking-wide text-cherry">Cancelled</p>}
+        <p className={`font-semibold leading-snug ${cancelled ? "line-through decoration-zinc-400" : ""}`}>{invite.title}</p>
+        <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{when}</p>
+        {invite.location && <p className="truncate text-sm text-zinc-500">{invite.location}</p>}
+        {invite.organizer && <p className="truncate text-xs text-zinc-500">From {invite.organizer}</p>}
+        {!cancelled && (
+          <a href={googleCalendarLink(invite)} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-white hover:bg-zinc-800 dark:bg-white dark:text-ink dark:hover:bg-zinc-200">
+            Add to Google Calendar
+          </a>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -179,7 +225,7 @@ function Attachments({ files }: { files: NonNullable<ThreadMessage["attachments"
               // eslint-disable-next-line @next/next/no-img-element -- the user's own attachment, behind the session
               <img src={f.url} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
             ) : (
-              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[10px] font-extrabold uppercase text-cherry dark:bg-zinc-900">
+              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[0.625rem] font-extrabold uppercase text-cherry dark:bg-zinc-900">
                 {(f.name.split(".").pop() ?? "file").slice(0, 4)}
               </span>
             )}

@@ -164,9 +164,9 @@ function Hero({ error, notice }: { error?: string; notice?: string }) {
           >
             <div
               key={state.top}
-              className="mb-1 max-w-[210px] animate-rise rounded-2xl rounded-br-md bg-white px-3.5 py-2.5 text-left text-[13px] leading-snug shadow-float ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800"
+              className="mb-1 max-w-[210px] animate-rise rounded-2xl rounded-br-md bg-white px-3.5 py-2.5 text-left text-[0.8125rem] leading-snug shadow-float ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800"
             >
-              <span className="block text-[10px] font-bold uppercase tracking-wide text-cherry dark:text-[#ff4d6d]">
+              <span className="block text-[0.625rem] font-bold uppercase tracking-wide text-cherry dark:text-[#ff4d6d]">
                 {card.tag}
               </span>
               {SAYS[card.from] ?? card.summary}
@@ -315,7 +315,7 @@ function Steps() {
             }`}
           >
             <span
-              className={`absolute -top-3 left-5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${active === i ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-900"}`}
+              className={`absolute -top-3 left-5 rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem] font-bold ${active === i ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-900"}`}
             >
               0{i + 1}
             </span>
@@ -342,7 +342,7 @@ function StepDemo({ i, on }: { i: number; on: boolean }) {
   if (i === 0)
     return (
       <div className="w-[78%] text-left">
-        <div className="flex items-center gap-2 text-[11px] font-semibold">
+        <div className="flex items-center gap-2 text-[0.6875rem] font-semibold">
           <span className="grid h-6 w-6 place-items-center rounded-full bg-white shadow-sm ring-1 ring-zinc-200 dark:ring-zinc-700">
             <GoogleMark />
           </span>
@@ -363,7 +363,7 @@ function StepDemo({ i, on }: { i: number; on: boolean }) {
           style={{ transform: "translateY(6px) scale(0.92)" }}
         />
         <div
-          className={`absolute inset-0 animate-[swipe-demo_2.8s_ease-in-out_infinite] rounded-xl bg-gradient-to-br from-[#ef4870] to-[#c3123c] p-2 text-left text-[9px] font-bold text-white shadow-card ${play}`}
+          className={`absolute inset-0 animate-[swipe-demo_2.8s_ease-in-out_infinite] rounded-xl bg-gradient-to-br from-[#ef4870] to-[#c3123c] p-2 text-left text-[0.5625rem] font-bold text-white shadow-card ${play}`}
         >
           Priya
           <span className="mt-1 block h-1.5 w-12 rounded-full bg-white/60" />
@@ -384,7 +384,7 @@ function StepDemo({ i, on }: { i: number; on: boolean }) {
       </div>
     );
   return (
-    <div className="w-[82%] space-y-1.5 text-left text-[11px]">
+    <div className="w-[82%] space-y-1.5 text-left text-[0.6875rem]">
       <div className="ml-auto w-fit rounded-xl rounded-br-sm bg-ink px-2.5 py-1.5 font-medium text-white dark:bg-white dark:text-ink">
         When is my flight?
       </div>

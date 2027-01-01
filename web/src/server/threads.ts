@@ -9,6 +9,7 @@ import { accounts, messages, threads } from "@/db/schema";
 import { isUuid } from "./actions";
 import { decrypt } from "./crypto";
 import type { Attachment } from "./attachments";
+import type { Invite } from "./invite";
 import { HttpError } from "./http";
 import { proxiedImageUrl } from "./images";
 import { sanitizeEmailHtml } from "./sanitize";
@@ -25,6 +26,8 @@ export type ThreadMessage = {
   isSentByUser: boolean;
   /** D70: files to open or download (pictures shown inside the email aren't listed again). */
   attachments?: Attachment[];
+  /** D115: a calendar invite carried by the email, for the invite card. */
+  invite?: Invite;
   /** D70: shortened to fit the thread in one response (see `fitThread`). */
   shortened?: boolean;
 };

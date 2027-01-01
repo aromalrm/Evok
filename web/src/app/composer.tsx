@@ -59,7 +59,8 @@ export function Composer({
   const keyboard = useKeyboardInset();
   const [points, setPoints] = useState(initialPoints);
   const attach = useAttachments(initialFiles);
-  const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
+  const [draft, setDraft] = useState<{ id: string; text: string; taste?: boolean } | null>(null);
+  const [learning, setLearning] = useState<"busy" | "done" | "short" | null>(null);
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("points");
   const [error, setError] = useState<string | null>(null);
@@ -119,12 +120,25 @@ export function Composer({
     setRecording(false);
   };
 
+  /** D115: learn Taste from sent replies without leaving the reply. */
+  const learnStyle = async () => {
+    setLearning("busy");
+    try {
+      await api("/api/taste/learn", { method: "POST" });
+      setLearning("done");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return onAuthError(err);
+      setLearning(err instanceof ApiError && err.status === 422 ? "short" : null);
+      if (!(err instanceof ApiError && err.status === 422)) setError(limitMessage(err) ?? "Couldn't learn your style. Try again in Settings.");
+    }
+  };
+
   const writeDraft = async () => {
     if (!points.trim()) return;
     setError(null);
     setPhase("drafting");
     try {
-      const d = await api<{ id: string; text: string }>("/api/drafts", {
+      const d = await api<{ id: string; text: string; taste?: boolean }>("/api/drafts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ threadId, points }),
@@ -249,9 +263,28 @@ export function Composer({
 
         {draft && (
           <>
-            <label className="mt-4 text-sm font-medium" htmlFor="draft">
-              Draft (edit anything before sending)
-            </label>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-medium" htmlFor="draft">
+                Draft (edit anything before sending)
+              </label>
+              {/* D115: show when Taste shaped the draft, or offer to learn it in one tap. */}
+              {draft.taste ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-cherry/10 px-2.5 py-1 text-xs font-semibold text-cherry-deep dark:bg-cherry/20 dark:text-[#ff6b85]">
+                  <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor" aria-hidden>
+                    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+                  </svg>
+                  Sounds like you
+                </span>
+              ) : learning === "done" ? (
+                <span role="status" className="text-xs font-medium text-zinc-500">Learned. Rewrite to use it.</span>
+              ) : learning === "short" ? (
+                <span role="status" className="text-xs font-medium text-zinc-500">Send a few replies first.</span>
+              ) : (
+                <button onClick={() => void learnStyle()} disabled={learning === "busy"} className="rounded-full px-2.5 py-1 text-xs font-semibold text-cherry-deep hover:bg-cherry/10 disabled:opacity-60 dark:text-[#ff6b85]">
+                  {learning === "busy" ? "Learning…" : "Learn my style"}
+                </button>
+              )}
+            </div>
             <textarea
               id="draft"
               value={text}
