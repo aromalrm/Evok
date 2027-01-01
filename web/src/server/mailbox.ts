@@ -1,4 +1,5 @@
 import "server-only";
+import { inviteOf, type Invite } from "./invite";
 import { GoogleApiError, RATE_LIMIT_REASONS } from "./google/fetch";
 import type { GmailClient, GmailMessage, GmailPart } from "./google/gmail";
 import { GoogleAuthExpiredError } from "./google/oauth";
@@ -150,7 +151,13 @@ export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string
         html: html ? sanitizeEmailHtml(html, reader ? { image: (u) => proxiedImageUrl(reader.userId, u), cid: carried!.cid } : {}) : null,
         isSentByUser: labels.includes("SENT") || labels.includes("DRAFT"),
         ...(carried ? { attachments: carried.attachments } : {}),
+        ...inviteField(m.payload),
       };
     })),
   };
+}
+
+function inviteField(payload: Parameters<typeof inviteOf>[0]): { invite?: Invite } {
+  const invite = inviteOf(payload);
+  return invite ? { invite } : {};
 }

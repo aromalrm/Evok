@@ -901,7 +901,7 @@ function CardSkeleton() {
       {[40, 85, 70, 100, 92].map((w, i) => (
         <div
           key={i}
-          className={`mb-4 animate-shimmer rounded-full bg-[linear-gradient(90deg,var(--color-zinc-100),var(--color-zinc-200),var(--color-zinc-100))] bg-[length:200%_100%] dark:opacity-20 ${i === 1 ? "h-7" : "h-3"}`}
+          className={`skeleton mb-4 rounded-full ${i === 1 ? "h-7" : "h-3"}`}
           style={{ width: `${w}%`, marginTop: i === 1 ? 28 : undefined }}
         />
       ))}
@@ -1511,7 +1511,11 @@ function SwipeCard({
             ) : failed ? (
               <p className="px-4 py-10 text-center text-sm text-zinc-500">Couldn&apos;t load the full email. Check your connection.</p>
             ) : (
-              <div className="mx-4 h-40 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />
+              <div aria-label="Loading email" className="mx-4 space-y-3 py-2">
+                {[92, 100, 76, 60].map((w) => (
+                  <div key={w} className="skeleton h-3 rounded-full" style={{ width: `${w}%` }} />
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -1613,7 +1617,15 @@ function LaterList({
 }) {
   const [now] = useState(() => new Date());
   const sections = useMemo(() => (items ? buildTimeline(tasks, items, now) : []), [tasks, items, now]);
-  if (items === null) return <Centered>Loading…</Centered>;
+  // D115: skeleton rows while the list loads, in place of "Loading…".
+  if (items === null)
+    return (
+      <div aria-label="Loading To-do" className="space-y-2 pt-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="skeleton h-[4.5rem] rounded-2xl" />
+        ))}
+      </div>
+    );
   // D89: the calendar of what's due. D111: beside the timeline on PC, above it on phones.
   const calendar = <TodoCalendar tasks={tasks} later={items} inbox={inbox} onToggleTask={onToggleTask} onOpenTask={onOpenTask} onOpen={onOpen} />;
   if (items.length === 0 && tasks.length === 0)

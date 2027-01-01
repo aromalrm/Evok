@@ -74,7 +74,15 @@ export function TasteCard() {
     run("switch", () => api<Taste>("/api/taste", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: on }) }));
 
   if (!taste)
-    return <p className="text-sm text-zinc-500">{note ?? "Loading…"}</p>;
+    return note ? (
+      <p className="text-sm text-zinc-500">{note}</p>
+    ) : (
+      <div aria-label="Loading Taste" className="space-y-3">
+        <div className="skeleton h-4 w-2/3 rounded-full" />
+        <div className="skeleton h-3 w-full rounded-full" />
+        <div className="skeleton h-3 w-4/5 rounded-full" />
+      </div>
+    );
 
   const learned = taste.lines.length > 0;
   const dirty = lines.join("\n") !== taste.lines.join("\n");

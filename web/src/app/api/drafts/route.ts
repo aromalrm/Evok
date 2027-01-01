@@ -7,7 +7,8 @@ export const maxDuration = 60;
 
 /**
  * Body: { threadId, points } for an AI draft, or { threadId, text } for the user's own words,
- * kept exactly (D67). Nothing is sent. Returns { id, text }.
+ * kept exactly (D67). Nothing is sent. Returns { id, text }, plus `taste` (true when the
+ * learned style was used, D115) for an AI draft.
  */
 export const POST = handle(async (request: Request) => {
   const session = await requireSession(request);

@@ -359,7 +359,7 @@ export function MailView({
           {[0, 1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-[4.5rem] animate-pulse rounded-2xl bg-white dark:bg-zinc-950"
+              className="skeleton h-[4.5rem] rounded-2xl"
             />
           ))}
         </div>
@@ -548,13 +548,21 @@ export function FullEmail({
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
   // D100: once the subject has scrolled out of sight, it shows small in the top bar.
   const [past, setPast] = useState(false);
+  // D115: the email grows out of the card on open and shrinks back on Back, like Netflix's title view.
+  const [closing, setClosing] = useState(false);
+  const back = () => {
+    if (closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onClose();
+    setClosing(true);
+    setTimeout(onClose, 170);
+  };
   return (
     // D71: the whole email turns like a page when swiped, showing the inbox underneath.
     <div
       role="dialog"
       aria-modal
       aria-label="Email"
-      className="fixed inset-0 z-30 flex animate-enter flex-col overflow-hidden bg-zinc-50 dark:bg-black"
+      className={`fixed inset-0 z-30 flex flex-col overflow-hidden bg-zinc-50 dark:bg-black ${closing ? "animate-email-close" : "animate-email-open"}`}
       style={swipes ? swipe.style : undefined}
     >
       {swipes && (
@@ -567,7 +575,7 @@ export function FullEmail({
       <header className="pt-safe border-b border-zinc-200/80 bg-white/90 px-2 backdrop-blur-xl sm:border-0 sm:bg-transparent sm:px-6 dark:border-zinc-800 dark:bg-zinc-950/90 sm:dark:bg-transparent">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:p-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
           <button
-            onClick={onClose}
+            onClick={back}
             className="flex items-center gap-1.5 px-3 py-2 text-[0.9375rem] font-semibold"
             aria-label="Back"
           >
@@ -600,7 +608,11 @@ export function FullEmail({
           </h1>
           {meta && <div className="mb-5">{meta}</div>}
           {messages === null && !failed && (
-            <div className="-mx-4 h-64 animate-pulse bg-white sm:mx-0 sm:rounded-[1.75rem] dark:bg-zinc-950" />
+            <div aria-label="Loading email" className="-mx-4 space-y-3 bg-white p-6 sm:mx-0 sm:rounded-[1.75rem] dark:bg-zinc-950">
+              {[92, 100, 84, 100, 68, 40].map((w, i) => (
+                <div key={i} className="skeleton h-3 rounded-full" style={{ width: `${w}%` }} />
+              ))}
+            </div>
           )}
           {messages === null && failed && (
             <p className="p-8 text-center text-zinc-500">

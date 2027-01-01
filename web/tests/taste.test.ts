@@ -212,11 +212,16 @@ describe("drafts follow the taste", () => {
     drafter.current = { model: "t", promptVersion: "t", draft };
     const call = async () => postDraft(await req("/api/drafts", user.id, { method: "POST", body: JSON.stringify({ threadId: inboxThread, points: "yes" }) }));
 
-    expect((await call()).status).toBe(200);
+    const on = await call();
+    expect(on.status).toBe(200);
     expect(draft.mock.calls[0]![0].taste).toEqual(LINES);
+    // D115: the reply tells the app the draft used Taste, for the "Sounds like you" tag.
+    expect((await on.json()).taste).toBe(true);
     await patch(user.id, { enabled: false });
-    expect((await call()).status).toBe(200);
+    const off = await call();
+    expect(off.status).toBe(200);
     expect(draft.mock.calls[1]![0].taste).toEqual([]);
+    expect((await off.json()).taste).toBe(false);
   });
 
   it("puts the taste in the prompt, fenced, only when there is one", () => {
