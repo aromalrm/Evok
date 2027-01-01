@@ -168,6 +168,7 @@ describe("GET /api/threads/[id]", () => {
     expect(m.attachments[0].url).toMatch(/^\/api\/attachment\?/);
     expect(m.attachments[1].url).toBeNull();
     expect(m.attachments[1].gmailUrl).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?authuser=/);
+    expect(t.saved).toBeUndefined();
   });
 
   it("returns decrypted messages with sanitised HTML", async () => {
@@ -179,6 +180,8 @@ describe("GET /api/threads/[id]", () => {
     expect(t.messages[0].text).toBe("Please sign by Friday.\n> quoted");
     expect(t.messages[0].html).toContain("<b>sign</b>");
     expect(t.messages[0].html).not.toMatch(/script|onclick/);
+    // D116: Gmail didn't answer (the fake is offline), so this is the saved copy, and says so.
+    expect(t.saved).toBe(true);
   });
 
   it("404 for another user's thread, unknown ids and junk ids; 401 signed out", async () => {

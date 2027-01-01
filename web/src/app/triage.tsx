@@ -440,10 +440,8 @@ export function Triage({
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape") {
-        setOpenThread(null);
-        return;
-      }
+      // Escape on an open email is handled by the email itself (D116), so it plays the close animation.
+      if (e.key === "Escape") return;
       if (e.key === "z" || e.key === "u") return void undo();
       if (replyTo || composing || tab !== "inbox") return;
       const current = openThread ?? top;
@@ -931,7 +929,8 @@ function InboxClear({ cleared }: { cleared: number }) {
  * bar, so a message at the bottom covered the card's last line; it shows over the header instead,
  * like a phone notification. On PC it stays at the bottom.
  */
-const TOAST_SPOT = "fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 flex justify-center px-4 sm:top-auto sm:bottom-6 sm:pl-[5.5rem] lg:pl-64";
+/** D116: on phones, just under the top bar (menu, logo, avatar stay visible); on PC, at the bottom. */
+const TOAST_SPOT = "fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4rem)] z-50 flex justify-center px-4 sm:top-auto sm:bottom-6 sm:pl-[5.5rem] lg:pl-64";
 /** An open email has no tab bar and its Back button sits at the top, so there it stays at the bottom. */
 const TOAST_OVER_EMAIL = "fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6.25rem)] z-50 flex justify-center px-4 sm:bottom-24";
 
@@ -1708,10 +1707,23 @@ function ThreadView({
 
   useEffect(() => {
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     loadThread(item.id)
       .then((t) => {
         cache.set(item.id, t);
         if (!cancelled) setThread(t);
+        // D116: Gmail was slow, so this is the saved copy. Ask once more for the complete email
+        // (invite card, every file); keep the saved copy if that fails too.
+        if (t.saved)
+          retry = setTimeout(() => {
+            loadThread(item.id)
+              .then((again) => {
+                if (again.saved) return;
+                cache.set(item.id, again);
+                if (!cancelled) setThread(again);
+              })
+              .catch(() => {});
+          }, 3000);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -1720,6 +1732,7 @@ function ThreadView({
       });
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
   }, [item.id, cache, onError]);
 

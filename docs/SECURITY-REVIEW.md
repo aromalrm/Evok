@@ -272,6 +272,10 @@ Four review passes before merging; every bug they found is fixed. No server, dat
 - No new dependencies, no new data stored, nothing logged. The sample cards and replies are fixed text and never go to the AI.
 - Result: no findings.
 
+## Review, D115 follow-ups (D116), 1 January 2027
+
+Scope: `app/mail.tsx` (history step and close), `app/triage.tsx` (notice position, one retry of a saved copy), `app/settings-dialog.tsx`, `server/threads.ts` (`saved` flag). The history step carries no data (only `#email` in the address, nothing from the email). The retry is one extra request of the same authenticated, owner-checked route, after 3 seconds, at most once per opening. No new input, storage or route. No findings.
+
 ## Review, polish pass (D115), 1 January 2027
 
 Scope: Settings list, theme control, onboarding, skeletons, email open motion, the Taste flag on drafts, and the calendar invite card (`server/invite.ts`, `server/mailbox.ts`, `app/email-view.tsx`).

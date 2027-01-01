@@ -38,6 +38,8 @@ export type ThreadDetail = {
   state: "inbox" | "done" | "later";
   snoozeUntil: string | null;
   messages: ThreadMessage[];
+  /** D116: true when Gmail didn't answer in time and this is Evok's saved copy (no invite card, fewer files); the app asks again once. */
+  saved?: boolean;
 };
 
 /** D70: how long to wait for the complete email from Gmail before showing Evok's saved copy. */
@@ -75,6 +77,7 @@ export async function getThreadDetail(
   const rows = await db.select().from(messages).where(eq(messages.threadId, thread.id)).orderBy(asc(messages.sentAt));
   return {
     ...base,
+    ...(live ? { saved: true } : {}),
     messages: fitThread(rows.map((m) => ({
       id: m.id,
       from: parseAddress(m.from),

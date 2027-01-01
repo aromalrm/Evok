@@ -489,12 +489,9 @@ function MailThreadView({
           handlers.current.onAuthError(err);
         else setFailed(true);
       });
-    const onKey = (e: KeyboardEvent) =>
-      e.key === "Escape" && handlers.current.onClose();
-    window.addEventListener("keydown", onKey);
+    // Escape is handled by FullEmail (D116), so it plays the close animation.
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
     };
   }, [item.id, box, accountId]);
 
@@ -548,14 +545,9 @@ export function FullEmail({
   const swipes = Boolean(onSwipeRight || onSwipeLeft);
   // D100: once the subject has scrolled out of sight, it shows small in the top bar.
   const [past, setPast] = useState(false);
-  // D115: the email grows out of the card on open and shrinks back on Back, like Netflix's title view.
+  // D115: the email grows out of the card on open and shrinks back however it is closed.
   const [closing, setClosing] = useState(false);
-  const back = () => {
-    if (closing) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onClose();
-    setClosing(true);
-    setTimeout(onClose, 170);
-  };
+  const back = useCloseEmail(onClose, closing, setClosing);
   return (
     // D71: the whole email turns like a page when swiped, showing the inbox underneath.
     <div
@@ -934,4 +926,69 @@ function TalkButton({
       />
     </button>
   );
+}
+
+const EMAIL_HASH = "#email";
+/** Set while Evok itself steps back past an email's history entry, so that step doesn't close anything. */
+let ownBack = false;
+
+/**
+ * D116: one way to close an open email, whichever way the person closes it: the Back button,
+ * Escape, or the phone's back gesture (the email adds a history step, so Back no longer leaves
+ * Evok). Each plays the shrink animation unless reduced motion is on.
+ */
+function useCloseEmail(onClose: () => void, closing: boolean, setClosing: (v: boolean) => void): () => void {
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  const closingRef = useRef(closing);
+  useEffect(() => {
+    closingRef.current = closing;
+  }, [closing]);
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return closeRef.current();
+    setClosing(true);
+    setTimeout(() => closeRef.current(), 170);
+  }, [setClosing]);
+
+  useEffect(() => {
+    // The step is marked in the address (#email): Next.js keeps its own data in each history
+    // entry and folds a same-address step into the current one, so a plain step would be lost.
+    let mine = window.location.hash !== EMAIL_HASH;
+    if (mine) window.history.pushState(null, "", EMAIL_HASH);
+    const onPop = () => {
+      if (ownBack) {
+        ownBack = false;
+        // The email before this one took its step back after this one opened: add this one's own.
+        if (window.location.hash !== EMAIL_HASH) {
+          window.history.pushState(null, "", EMAIL_HASH);
+          mine = true;
+        }
+        return;
+      }
+      if (window.location.hash !== EMAIL_HASH) close();
+    };
+    // Escape closes the email, but not while typing (a field handles its own Escape).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      close();
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+      // Closed some other way (a button, a swipe): take back the step this email added.
+      if (mine && window.location.hash === EMAIL_HASH) {
+        ownBack = true;
+        window.history.back();
+      }
+    };
+  }, [close]);
+  return close;
 }
