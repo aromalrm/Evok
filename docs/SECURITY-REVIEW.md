@@ -348,3 +348,7 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 - UI only, no new endpoint or data. The To-do list (`GET /api/later`) is now also requested once at start: same session and ownership checks, one extra request per visit.
 - Removed the floating alien's saved position (`evok:alien-pos` in localStorage); nothing new is stored. Reply buttons stop the pointer event so a tap never starts a swipe.
 
+## D119: five design gaps
+
+- UI only: no new endpoint, data or dependency. The two new logos are static SVG paths checked to contain only path characters. The "In short" summary is Evok's stored summary, rendered as text by React (escaped). The short-email check reads the already-sanitised HTML only to count characters; it renders nothing from it.
+

@@ -294,7 +294,6 @@ const ICON = {
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4v-9Z",
   car: "M5 16h14M6 16l1.5-5h9L18 16M6 16v3M18 16v3M8 13.5h.01M16 13.5h.01",
   bowl: "M4 11h16a8 8 0 0 1-16 0ZM8 7c0-1.5 1-1.5 1-3M12 7c0-1.5 1-1.5 1-3M16 7c0-1.5 1-1.5 1-3",
-  box: "M4 8l8-4 8 4v8l-8 4-8-4V8Zm0 0 8 4 8-4M12 12v8",
   case: "M4 8h16v11H4V8Zm5 0V5h6v3M4 13h16",
 };
 export const STACK: DemoCard[] = [
@@ -382,22 +381,24 @@ export const STACK: DemoCard[] = [
     logo: BRAND_LOGOS.swiggy,
   },
   {
-    from: "Amazon",
-    subject: "Your package arrives today",
+    from: "Zoom",
+    subject: "Design review starts in 15 minutes",
     tag: "FYI",
-    summary: "Out for delivery. Someone needs to sign for it.",
+    summary: "Your 11:00 with Sam. The link is in the invite.",
     time: "7:31 AM",
-    cover: "linear-gradient(160deg,#37475a 0%,#232f3e 50%,#ff9900 140%)",
-    mark: ICON.box,
+    cover: "linear-gradient(160deg,#5b8cff 0%,#0b5cff 50%,#04205e 100%)",
+    mark: ICON.case,
+    logo: BRAND_LOGOS.zoom,
   },
   {
-    from: "LinkedIn",
-    subject: "5 people viewed your profile",
+    from: "GitHub",
+    subject: "Your weekly digest",
     tag: "Low priority",
     summary: "A weekly round-up. One tap clears these with the other low ones.",
     time: "7:05 AM",
-    cover: "linear-gradient(160deg,#3d8fe6 0%,#0a66c2 50%,#04213f 100%)",
+    cover: "linear-gradient(160deg,#3a3f47 0%,#181717 55%,#000 100%)",
     mark: ICON.case,
+    logo: BRAND_LOGOS.github,
   },
 ];
 
