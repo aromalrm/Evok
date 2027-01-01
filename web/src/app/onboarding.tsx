@@ -1,5 +1,6 @@
 "use client";
 
+import { Alien } from "./alien";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
 import { WORDMARK_PATH } from "@/lib/wordmark";
@@ -229,6 +230,8 @@ export function Importing({ count, name }: { count: number; name?: string | null
   ] as const;
   return (
     <Shell>
+      {/* D114: the alien waves hello while the inbox loads. */}
+      <Alien pose="full" mood="waving" className="-ml-2 mb-4 h-24 w-24 animate-rise text-cherry" />
       <Headline>{name ? `Setting up, ${name.split(" ")[0]}.` : "Setting up your inbox."}</Headline>
       <Lead>Most inboxes take under a minute. You can close this tab; it carries on where it left off.</Lead>
       <div className="mt-10 h-1 w-full overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Importing your inbox">
@@ -328,6 +331,8 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
       <div key={step} className="flex flex-1 flex-col">
         {step === "tone" ? (
           <>
+            {/* D114: the last step, so the alien celebrates. */}
+            <Alien pose="full" mood="celebrating" className="-ml-2 mb-3 h-24 w-24 animate-rise text-cherry" />
             <Headline>How should your replies sound?</Headline>
             <Lead>Evok can draft replies for you. Pick a style or describe your own. You can change it any time in Settings.</Lead>
             <div className="mt-7 animate-rise">

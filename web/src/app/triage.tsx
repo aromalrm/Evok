@@ -21,7 +21,7 @@ import { disablePush } from "@/lib/push";
 import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
 import { clearContacts } from "./recipients";
-import { FloatingAlien } from "./alien";
+import { Alien, FloatingAlien } from "./alien";
 import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
@@ -723,6 +723,8 @@ export function Triage({
         <FloatingAlien
           place="bottom-[calc(env(safe-area-inset-bottom)+6.6rem)] right-4 sm:bottom-8 sm:right-8"
           label={fullCard ? "Reply" : "New email by voice"}
+          // D114: surprised when the top card is very urgent.
+          mood={fullCard && (shown?.[0]?.rank?.score ?? 0) >= 85 ? "surprised" : "idle"}
           onClick={() => {
             if (fullCard && shown) return setReplyTo(shown[0]);
             setComposeListen(true);
@@ -910,11 +912,8 @@ function CardSkeleton() {
 function InboxClear({ cleared }: { cleared: number }) {
   return (
     <div className="flex flex-1 animate-rise flex-col items-center justify-center py-20 text-center">
-      <div aria-hidden className="mb-8 grid h-24 w-24 place-items-center rounded-full bg-cherry text-white shadow-[0_20px_40px_-12px_rgb(210_4_45/0.6)]">
-        <svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m5 12.5 4.5 4.5L19 7.5" />
-        </svg>
-      </div>
+      {/* D114: the alien dances when you've just cleared the stack, and sleeps when there was nothing to do. */}
+      <Alien pose="full" mood={cleared > 0 ? "dancing" : "sleeping"} className="mb-6 h-40 w-40 text-cherry" />
       <p className="text-5xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl">
         Inbox <Highlight>zero</Highlight>
       </p>
@@ -2138,7 +2137,7 @@ function GmailLimitNotice({ accounts }: { accounts: AccountInfo[] }) {
       role="status"
       className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-40 flex w-[min(92vw,30rem)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/95 px-4 py-3 text-[13px] leading-snug text-amber-900 shadow-lg backdrop-blur-md sm:top-5 dark:border-amber-400/25 dark:bg-zinc-900/95 dark:text-amber-200"
     >
-      <span aria-hidden className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+      <Alien mood="oops" className="-my-0.5 h-6 w-6 shrink-0 text-cherry" />
       <p className="min-w-0 flex-1">
         Gmail is limiting <span className="font-semibold">{limited.join(", ")}</span> for now. New mail will catch up on its own.
       </p>

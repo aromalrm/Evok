@@ -283,6 +283,112 @@ label {
     transform: rotate(9deg);
   }
 }
+/* D114: the alien's actions. Every one stays still with reduced motion (below). */
+.alien .alien-z,
+.alien .alien-note,
+.alien .alien-confetti,
+.alien .alien-tear,
+.alien .alien-wave,
+.alien .alien-bang,
+.alien .alien-figure,
+.alien .alien-frame-a,
+.alien .alien-frame-b {
+  transform-box: fill-box;
+}
+.alien-sleeping .alien-z {
+  animation: alien-drift 2.6s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.35s);
+}
+.alien-sleeping .alien-eyes {
+  animation: none;
+}
+@keyframes alien-drift {
+  0% { transform: translate(0, 1px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(1.5px, -3px); opacity: 0; }
+}
+/* Frame A shows for the first half of each beat, frame B for the second. */
+.alien-dancing .alien-frame-a {
+  animation: alien-frame-a 760ms steps(1, end) infinite;
+}
+.alien-dancing .alien-frame-b {
+  opacity: 0;
+  animation: alien-frame-b 760ms steps(1, end) infinite;
+}
+@keyframes alien-frame-a {
+  0% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes alien-frame-b {
+  0% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+.alien-dancing .alien-note {
+  animation: alien-bob 760ms ease-in-out infinite alternate;
+}
+@keyframes alien-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-1.5px); }
+}
+.alien-waving .alien-figure {
+  transform-origin: 50% 100%;
+  animation: alien-rock 900ms ease-in-out infinite alternate;
+}
+.alien-waving .alien-wave {
+  animation: alien-blinkon 900ms steps(1, end) infinite;
+}
+@keyframes alien-rock {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+@keyframes alien-blinkon {
+  50% { opacity: 0.2; }
+}
+.alien-celebrating .alien-figure {
+  animation: alien-bob 420ms ease-in-out infinite alternate;
+}
+.alien-celebrating .alien-confetti {
+  animation: alien-fall 1.8s linear infinite;
+  animation-delay: calc(var(--i, 0) * -0.45s);
+}
+@keyframes alien-fall {
+  0% { transform: translateY(-2px) rotate(0deg); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(9px) rotate(90deg); opacity: 0; }
+}
+.alien-surprised .alien-figure {
+  animation: alien-hop 2.4s ease-out infinite;
+}
+.alien-surprised .alien-bang {
+  animation: alien-blinkon 600ms steps(1, end) infinite;
+}
+@keyframes alien-hop {
+  0%, 12%, 100% { transform: translateY(0); }
+  6% { transform: translateY(-2px); }
+}
+.alien-oops .alien-tear {
+  animation: alien-drip 2.2s ease-in infinite;
+}
+.alien-oops .alien-eyes {
+  animation: none;
+}
+@keyframes alien-drip {
+  0%, 40% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(5px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alien *,
+  .alien {
+    animation: none !important;
+  }
+  .alien-dancing .alien-frame-b {
+    opacity: 0;
+  }
+  .alien .alien-z,
+  .alien .alien-confetti {
+    opacity: 1;
+  }
+}
 /* The reply bubble grows out of the alien's corner. */
 @keyframes bubble-in {
   from {
