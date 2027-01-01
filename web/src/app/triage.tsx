@@ -11,9 +11,8 @@ import {
   UNDO_WINDOW_MS,
   type QueuedAction,
 } from "@/lib/action-queue";
-import { formatSnooze } from "@/lib/snooze";
 import { mergeFeed } from "@/lib/merge-feed";
-import { groupLater } from "@/lib/later-groups";
+import { buildTimeline, firstWeekSection, summarize } from "@/lib/todo-timeline";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { DeleteAccountDialog } from "./account-dialog";
 import { SearchView, type SearchSourceItem } from "./search-view";
@@ -29,7 +28,7 @@ import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { Drawer, FIRST_FOLDERS, LABELS, type Category } from "./drawer";
 import { TodoCalendar } from "./calendar";
-import { TaskList } from "./tasks";
+import { TodoTimeline } from "./tasks";
 import { FOLDERS, FolderMenu, FullEmail, MailView, NewEmail, type FolderId } from "./mail";
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
@@ -649,7 +648,7 @@ export function Triage({
         </div>
       </header>
 
-      <div className={`mx-auto flex w-full max-w-3xl flex-1 flex-col sm:px-8 sm:pb-10 sm:pt-8 lg:px-10 ${fullCard ? "" : "px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1"}`}>
+      <div className={`mx-auto flex w-full max-w-3xl flex-1 flex-col sm:px-8 ${tab === "later" ? "lg:max-w-5xl" : ""} sm:pb-10 sm:pt-8 lg:px-10 ${fullCard ? "" : "px-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-1"}`}>
         <main className="flex min-w-0 flex-1 flex-col">
           {tab === "inbox" ? (
             items === null ? (
@@ -923,17 +922,6 @@ function InboxClear({ cleared }: { cleared: number }) {
         {cleared > 0 ? `${cleared} cleared this session. ` : ""}Nothing left to triage from the last 30 days. New mail lands here as it arrives.
       </p>
     </div>
-  );
-}
-
-function Avatar({ name, email }: { name: string; email?: string | null }) {
-  return (
-    <SenderAvatar
-      name={name}
-      email={email}
-      className="h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
-      logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700"
-    />
   );
 }
 
@@ -1625,9 +1613,9 @@ function LaterList({
   onMoveToInbox: (i: FeedItem) => void;
 }) {
   const [now] = useState(() => new Date());
-  const groups = useMemo(() => (items ? groupLater(items, now) : []), [items, now]);
+  const sections = useMemo(() => (items ? buildTimeline(tasks, items, now) : []), [tasks, items, now]);
   if (items === null) return <Centered>Loading…</Centered>;
-  // D89: the calendar of what's due, above the list.
+  // D89: the calendar of what's due. D111: beside the timeline on PC, above it on phones.
   const calendar = <TodoCalendar tasks={tasks} later={items} inbox={inbox} onToggleTask={onToggleTask} onOpenTask={onOpenTask} onOpen={onOpen} />;
   if (items.length === 0 && tasks.length === 0)
     return (
@@ -1642,86 +1630,38 @@ function LaterList({
       </Centered>
       </div>
     );
+  const sum = summarize(sections, now);
+  const week = firstWeekSection(sections, now);
+  // D111: one count line; each part jumps to its day.
+  const parts: { label: string; n: number; to: string | null; hot?: boolean }[] = [
+    ...(sum.overdue ? [{ label: "Overdue", n: sum.overdue, to: "overdue", hot: true }] : []),
+    { label: "Today", n: sum.today, to: sum.today ? "today" : null, hot: sum.today > 0 },
+    { label: "Tomorrow", n: sum.tomorrow, to: sum.tomorrow ? "tomorrow" : null },
+    { label: "This week", n: sum.week, to: week },
+  ];
+  const jump = (id: string) => document.getElementById(`todo-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <div className="mb-8 animate-rise">
-      {/* D81: a calmer, more even type scale. */}
-      <header className="mb-7 flex items-baseline justify-between gap-4 pt-1">
+      <header className="mb-6 pt-1 lg:mb-8">
         <h1 className="text-[1.9rem] font-bold leading-tight tracking-[-0.025em] sm:text-[2.25rem]">To-do</h1>
-        <p className="text-[13px] font-medium text-zinc-500 tabular-nums dark:text-zinc-400">
-          {tasks.length > 0 && `${tasks.filter((t) => !t.doneAt).length} ${tasks.filter((t) => !t.doneAt).length === 1 ? "task" : "tasks"} · `}
-          {items.length} {items.length === 1 ? "email" : "emails"}
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[14px] text-zinc-500 tabular-nums dark:text-zinc-400">
+          {parts.map((p, i) => (
+            <span key={p.label} className="flex items-center gap-x-1">
+              {i > 0 && <span aria-hidden className="px-0.5 text-zinc-300 dark:text-zinc-600">·</span>}
+              <button
+                disabled={!p.to}
+                onClick={() => p.to && jump(p.to)}
+                className={`rounded-md px-1 py-0.5 transition enabled:hover:bg-zinc-100 enabled:hover:text-ink disabled:cursor-default dark:enabled:hover:bg-zinc-900 dark:enabled:hover:text-white ${p.hot ? "font-semibold text-cherry-deep dark:text-[#ff4d6d]" : ""}`}
+              >
+                {p.label} <span className="font-semibold">{p.n}</span>
+              </button>
+            </span>
+          ))}
         </p>
       </header>
-      {calendar}
-      <div className="space-y-7">
-        {tasks.length > 0 && <TaskList tasks={tasks} onToggle={onToggleTask} onOpen={onOpenTask} />}
-        {groups.map((g) => (
-          <section key={g.id} aria-labelledby={`later-${g.id}`}>
-            <div className="mb-2.5 flex items-center gap-2 px-1">
-              <span
-                aria-hidden
-                className={`h-1.5 w-1.5 rounded-full ${g.id === "overdue" || g.id === "today" ? "bg-cherry" : g.id === "follow_up" ? "bg-ink dark:bg-white" : "bg-zinc-400 dark:bg-zinc-500"}`}
-              />
-              <h2 id={`later-${g.id}`} className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-200">
-                {g.title}
-              </h2>
-              <span className="text-[13px] text-zinc-400 tabular-nums">{g.items.length}</span>
-              <span className="ml-auto hidden text-xs text-zinc-400 sm:inline">{g.hint}</span>
-            </div>
-            <ul
-              className={`overflow-hidden rounded-[1.4rem] border border-zinc-200/80 bg-white/90 backdrop-blur-sm dark:border-zinc-800/80 dark:bg-zinc-950/70 ${g.id === "overdue" ? "ring-2 ring-cherry/25" : ""}`}
-            >
-              {g.items.map((item) => (
-                <li key={item.id} className="group flex items-center gap-3.5 border-b border-zinc-100 px-4 py-3.5 transition-colors last:border-0 hover:bg-zinc-50 sm:px-5 dark:border-zinc-900 dark:hover:bg-zinc-900/70">
-                  <Avatar name={senderName(item)} email={item.from?.email} />
-                  <button onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left">
-                    <span className="flex items-baseline gap-3">
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">{senderName(item)}</span>
-                      <span className="shrink-0 text-xs text-zinc-400 tabular-nums">{formatDate(item.lastMessageAt)}</span>
-                    </span>
-                    <span className="mt-0.5 block truncate text-[14px] text-zinc-500 dark:text-zinc-400">{item.subject ?? "(no subject)"}</span>
-                    {(item.rank?.dueDate || g.id === "follow_up" || item.snoozeUntil) && (
-                      <span className="mt-2 flex flex-wrap gap-1.5">
-                        {item.rank?.dueDate && (
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                              g.id === "overdue" || g.id === "today" ? "bg-cherry/10 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                            }`}
-                          >
-                            {g.id === "overdue" ? "Was due" : "Due"} {formatDue(item.rank.dueDate)}
-                          </span>
-                        )}
-                        {g.id === "follow_up" && (
-                          <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                            Replied {formatDate(item.lastMessageAt)} · no answer
-                          </span>
-                        )}
-                        {item.snoozeUntil && (
-                          <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                            Back {formatSnooze(new Date(item.snoozeUntil))}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => onMoveToInbox(item)}
-                    aria-label="Move to inbox"
-                    title="Move to inbox"
-                    className="grid h-9 shrink-0 place-items-center rounded-full border border-zinc-200 px-3 text-[13px] font-medium text-zinc-600 transition hover:border-ink hover:text-ink sm:px-3.5 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-white"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="M4 13h4l1.5 3h5L16 13h4M4 13l2.5-7h11L20 13v6H4z" />
-                      </svg>
-                      <span className="hidden sm:inline">Move to inbox</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+      <div className="lg:grid lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] lg:items-start lg:gap-10">
+        <div className="lg:sticky lg:top-8">{calendar}</div>
+        <TodoTimeline sections={sections} onToggle={onToggleTask} onOpenTask={onOpenTask} onOpen={onOpen} onMoveToInbox={onMoveToInbox} />
       </div>
     </div>
   );
