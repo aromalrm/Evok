@@ -74,7 +74,7 @@ function MessageBlock({ m, still, swipe, tint = false }: { m: ThreadMessage; sti
       }
     >
       <header className="flex items-start gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
-        <SenderAvatar name={name} email={m.isSentByUser ? null : m.from.email} className="h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
+        <SenderAvatar name={name} email={m.isSentByUser ? null : m.from.email} className="h-10 w-10 bg-zinc-100 text-[0.9375rem] font-extrabold text-ink dark:bg-zinc-800 dark:text-white" logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
             <p className="truncate font-semibold">{name}</p>
@@ -90,7 +90,7 @@ function MessageBlock({ m, still, swipe, tint = false }: { m: ThreadMessage; sti
       {m.html ? (
         <EmailHtml html={m.html} still={still} swipe={swipe} />
       ) : (
-        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[15px] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{linkify(m.text ?? "(empty message)")}</p>
+        <p className="whitespace-pre-wrap break-words px-4 pb-5 pt-1 text-[0.9375rem] leading-relaxed text-ink sm:px-6 dark:text-zinc-100">{linkify(m.text ?? "(empty message)")}</p>
       )}
       {m.shortened && (
         <p className="px-4 pb-4 text-xs font-medium text-zinc-500 sm:px-6">This long thread is shortened here to load quickly. Open it in Gmail to see this message in full.</p>
@@ -179,7 +179,7 @@ function Attachments({ files }: { files: NonNullable<ThreadMessage["attachments"
               // eslint-disable-next-line @next/next/no-img-element -- the user's own attachment, behind the session
               <img src={f.url} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
             ) : (
-              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[10px] font-extrabold uppercase text-cherry dark:bg-zinc-900">
+              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[0.625rem] font-extrabold uppercase text-cherry dark:bg-zinc-900">
                 {(f.name.split(".").pop() ?? "file").slice(0, 4)}
               </span>
             )}

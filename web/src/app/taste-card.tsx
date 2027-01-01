@@ -91,7 +91,7 @@ export function TasteCard() {
           checked={taste.enabled}
           disabled={busy !== null}
           onChange={(e) => void flip(e.target.checked)}
-          className="h-5 w-5 accent-cherry"
+          className="switch"
         />
       </label>
 

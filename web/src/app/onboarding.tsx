@@ -206,7 +206,7 @@ function Headline({ children }: { children: React.ReactNode }) {
 }
 
 function Lead({ children }: { children: React.ReactNode }) {
-  return <p className="mt-3 animate-rise text-[15px] leading-relaxed text-zinc-400 sm:text-base">{children}</p>;
+  return <p className="mt-3 animate-rise text-[0.9375rem] leading-relaxed text-zinc-400 sm:text-base">{children}</p>;
 }
 
 function Note({ role, children }: { role: "status" | "alert"; children: React.ReactNode }) {
@@ -224,16 +224,16 @@ const BIG = "flex h-14 w-full items-center justify-center gap-2 rounded-full tex
 
 export function Importing({ count, name }: { count: number; name?: string | null }) {
   const steps = [
-    { label: "Gmail connected", sub: "Read access only. Nothing is sent without your tap.", state: "done" },
-    { label: "Reading the last 7 days", sub: count > 0 ? `${count.toLocaleString()} conversations so far` : "Fetching your conversations", state: "active" },
-    { label: "Ranking what needs you", sub: "A score and a one-line summary for each one", state: "next" },
+    { label: "Gmail connected", sub: "Nothing is sent without your tap", state: "done" },
+    { label: "Reading the last 7 days", sub: count > 0 ? `${count.toLocaleString()} so far` : "Starting", state: "active" },
+    { label: "Ranking what needs you", sub: null, state: "next" },
   ] as const;
   return (
     <Shell>
       {/* D114: the alien waves hello while the inbox loads. */}
       <Alien pose="full" mood="waving" className="-ml-2 mb-4 h-24 w-24 animate-rise text-cherry" />
       <Headline>{name ? `Setting up, ${name.split(" ")[0]}.` : "Setting up your inbox."}</Headline>
-      <Lead>Most inboxes take under a minute. You can close this tab; it carries on where it left off.</Lead>
+      <Lead>Usually under a minute. It keeps going if you close this.</Lead>
       <div className="mt-10 h-1 w-full overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Importing your inbox">
         <div className="h-full w-full animate-shimmer rounded-full bg-[linear-gradient(90deg,transparent,var(--color-cherry),transparent)] bg-[length:50%_100%] bg-no-repeat" />
       </div>
@@ -255,7 +255,7 @@ export function Importing({ count, name }: { count: number; name?: string | null
             </span>
             <span>
               <span className={`block font-semibold ${s.state === "next" ? "text-zinc-500" : ""}`}>{s.label}</span>
-              <span className="mt-0.5 block text-sm text-zinc-500">{s.sub}</span>
+              {s.sub && <span className="mt-0.5 block text-sm text-zinc-500">{s.sub}</span>}
             </span>
           </li>
         ))}
@@ -272,6 +272,8 @@ type Step = "done" | "later" | "tone";
 export function Tutorial({ initialTone, onFinish }: { initialTone: string | null; onFinish: (tone: string | null) => void }) {
   const [step, setStep] = useState<Step>("done");
   const [tone, setTone] = useState(initialTone ?? "");
+  const [own, setOwn] = useState(!!initialTone && !(TONE_PRESETS as readonly string[]).includes(initialTone));
+  const [learn, setLearn] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const card = useRef<{ fly: () => void } | null>(null);
@@ -294,6 +296,8 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
         return;
       }
     }
+    // D115: learn Taste in the background; it needs a few sent replies, so a refusal here is fine.
+    if (save && learn) void api("/api/taste/learn", { method: "POST" }).catch(() => {});
     try {
       localStorage.setItem(ONBOARDED_KEY, "1");
     } catch {
@@ -332,41 +336,68 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
         {step === "tone" ? (
           <>
             {/* D114: the last step, so the alien celebrates. */}
-            <Alien pose="full" mood="celebrating" className="-ml-2 mb-3 h-24 w-24 animate-rise text-cherry" />
-            <Headline>How should your replies sound?</Headline>
-            <Lead>Evok can draft replies for you. Pick a style or describe your own. You can change it any time in Settings.</Lead>
-            <div className="mt-7 animate-rise">
+            <Alien pose="full" mood="celebrating" className="-ml-1 mb-2 h-16 w-16 animate-rise text-cherry" />
+            <Headline>How should replies sound?</Headline>
+            <Lead>Change it any time in Settings.</Lead>
+            {/* D115: one list of choices, Spotify-style; "My own" opens the text box. */}
+            <div role="radiogroup" aria-label="Reply style" className="mt-6 animate-rise overflow-hidden rounded-2xl bg-white/[0.06] ring-1 ring-white/10">
+              {[...TONE_PRESETS, OWN].map((t) => {
+                const on = t === OWN ? own : !own && tone === t;
+                return (
+                  <button
+                    key={t}
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      if (t === OWN) {
+                        setOwn(true);
+                        if ((TONE_PRESETS as readonly string[]).includes(tone)) setTone("");
+                      } else {
+                        setOwn(false);
+                        setTone(t);
+                      }
+                    }}
+                    className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3.5 text-left last:border-b-0 hover:bg-white/[0.04]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.9375rem] font-semibold">{t}</span>
+                      {on && t !== OWN && <span className="mt-1 block animate-rise text-sm leading-snug text-zinc-400">“{TONE_SAMPLES[t]}”</span>}
+                    </span>
+                    <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? "border-cherry bg-cherry" : "border-zinc-600"}`}>
+                      {on && <span className="h-2 w-2 rounded-full bg-white" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {own && (
               <textarea
                 value={tone}
                 onChange={(e) => setTone(e.target.value.slice(0, 300))}
-                rows={3}
+                rows={2}
+                autoFocus
                 aria-label="Your writing tone"
                 placeholder="Warm but brief. No exclamation marks."
-                className="w-full resize-none rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-[15px] text-white outline-none placeholder:text-zinc-500 focus:border-white/40 focus:bg-white/[0.09]"
+                className="mt-3 w-full animate-rise resize-none rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-[0.9375rem] text-white outline-none placeholder:text-zinc-500 focus:border-white/40"
               />
-              <div className="mt-3 flex flex-wrap gap-2">
-                {TONE_PRESETS.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTone(t)}
-                    aria-pressed={tone === t}
-                    className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${tone === t ? "bg-white text-black" : "bg-white/10 text-zinc-300 hover:bg-white/15 hover:text-white"}`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <ToneSample tone={tone} />
-              {error && <Note role="alert">{error}</Note>}
-            </div>
+            )}
+            {/* D115: Taste starts on day one (Spotify asks for your taste up front). */}
+            <label className="mt-5 flex animate-rise items-center justify-between gap-4 rounded-2xl bg-white/[0.06] px-4 py-3.5 ring-1 ring-white/10">
+              <span>
+                <span className="block text-[0.9375rem] font-semibold">Learn my style</span>
+                <span className="block text-xs text-zinc-400">From your sent replies, so drafts sound like you.</span>
+              </span>
+              <input type="checkbox" role="switch" aria-label="Learn my style" checked={learn} onChange={(e) => setLearn(e.target.checked)} className="switch" />
+            </label>
+            {error && <Note role="alert">{error}</Note>}
           </>
         ) : (
           <>
             <Headline>{step === "done" ? "Swipe right when it’s done." : "Swipe left to do it later."}</Headline>
             <Lead>
               {step === "done"
-                ? "Done archives it in Gmail. Changed your mind? Undo is there for a few seconds."
-                : "It moves to your To-do list and waits there until you’re ready."}
+                ? "It’s archived in Gmail. Undo lasts a few seconds."
+                : "It waits in To-do until you’re ready."}
             </Lead>
             <PracticeCard ref={card} key={step} direction={step === "done" ? "right" : "left"} onComplete={() => setStep(step === "done" ? "later" : "tone")} />
           </>
@@ -378,6 +409,7 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
 
 /** D103: the three tone presets, shared with Settings. */
 export const TONE_PRESETS = ["Short and direct", "Friendly, casual", "Formal and precise"] as const;
+const OWN = "My own";
 
 /** Fixed example replies, one per preset: they only show the idea and are never sent to the AI. */
 const TONE_SAMPLES: Record<string, string> = {
@@ -386,38 +418,22 @@ const TONE_SAMPLES: Record<string, string> = {
   "Formal and precise": "Dear Priya, thank you for the update. I will review clause 4.2 and sign by 5 pm on Thursday. Kind regards.",
 };
 
-/** D103: a sample reply under the tone box, so the choice is easy to picture. */
-export function ToneSample({ tone }: { tone: string }) {
-  const sample = TONE_SAMPLES[tone.trim()];
-  return (
-    <div className="mt-6 text-left">
-      <p className="text-xs font-semibold text-zinc-500">Example reply</p>
-      <p
-        key={sample ?? "own"}
-        className="mt-2 animate-rise rounded-2xl rounded-tl-md bg-zinc-100 px-4 py-3 text-[14px] leading-relaxed text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200"
-      >
-        {sample ?? (tone.trim() ? "Your drafts will follow what you wrote above." : "Pick a style above to see how a draft could sound.")}
-      </p>
-    </div>
-  );
-}
-
 /** A sample card in the inbox's own style: black glass with a cherry glow for the urgent one. */
 function DemoCardBody({ card }: { card: (typeof DEMO_CARDS)[number] }) {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
         <span className="flex flex-wrap gap-1.5">
-          {card.tone === "cherry" && <span className="rounded-full bg-cherry px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">High priority</span>}
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-zinc-200">{card.tag}</span>
-          {card.due && <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-black">{card.due}</span>}
+          {card.tone === "cherry" && <span className="rounded-full bg-cherry px-2.5 py-1 text-[0.6875rem] font-bold uppercase tracking-wide text-white">High priority</span>}
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[0.6875rem] font-bold uppercase tracking-wide text-zinc-200">{card.tag}</span>
+          {card.due && <span className="rounded-full bg-white px-2.5 py-1 text-[0.6875rem] font-bold uppercase tracking-wide text-black">{card.due}</span>}
         </span>
         <span className="shrink-0 text-sm text-zinc-400">9:41</span>
       </div>
       <div className="mt-auto">
-        <p className="text-[15px] font-semibold text-zinc-400">{card.from}</p>
+        <p className="text-[0.9375rem] font-semibold text-zinc-400">{card.from}</p>
         <p className="mt-1 text-[1.35rem] font-bold leading-[1.15] tracking-[-0.03em] text-white">{card.subject}</p>
-        <p className="mt-2.5 text-[14px] leading-snug text-zinc-400">{card.summary}</p>
+        <p className="mt-2.5 text-[0.875rem] leading-snug text-zinc-400">{card.summary}</p>
       </div>
     </>
   );

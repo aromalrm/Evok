@@ -150,7 +150,7 @@ export function ReplySheet({
         <div className="mb-2 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow truncate">Reply to {to}</p>
-            <h2 className="truncate text-[15px] font-semibold leading-tight">
+            <h2 className="truncate text-[0.9375rem] font-semibold leading-tight">
               {subject ?? "(no subject)"}
             </h2>
           </div>
@@ -174,7 +174,7 @@ export function ReplySheet({
           disabled={sending}
           aria-label="Your reply"
           placeholder="Type your reply, or tap the alien and talk"
-          className="block w-full resize-none rounded-[1.25rem] border border-zinc-200 bg-card px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400 focus:border-ink focus:ring-4 focus:ring-cherry/25 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-400"
+          className="block w-full resize-none rounded-[1.25rem] border border-zinc-200 bg-card px-4 py-3 text-[0.9375rem] leading-relaxed outline-none placeholder:text-zinc-400 focus:border-ink focus:ring-4 focus:ring-cherry/25 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-400"
         />
 
         <div className="mt-3 flex items-center justify-between gap-2">
@@ -255,7 +255,7 @@ export function ReplySheet({
             Draft with AI instead
           </button>
         </div>
-        <p className="mt-2 text-[11px] text-zinc-400">
+        <p className="mt-2 text-[0.6875rem] text-zinc-400">
           Voice is turned into text, then the audio is discarded.
         </p>
 

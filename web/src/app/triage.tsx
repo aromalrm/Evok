@@ -881,7 +881,7 @@ export function Triage({
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cherry" />
             <span className="max-w-[16rem] truncate">{toast.text}</span>
             <button onClick={undo} className="rounded-full bg-cherry px-3.5 py-1.5 font-medium text-white hover:brightness-95">
-              Undo <span className="ml-1 hidden font-mono text-[11px] opacity-60 sm:inline">Z</span>
+              Undo <span className="ml-1 hidden font-mono text-[0.6875rem] opacity-60 sm:inline">Z</span>
             </button>
           </div>
         </div>
@@ -1412,7 +1412,7 @@ function SwipeCard({
           </div>
           <div className={`relative flex items-center justify-between px-5 pt-3 text-sm font-semibold ${light ? "text-zinc-900/80" : "text-white/85"}`}>
             <span className="flex items-center gap-2">
-              {item.unread && <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${light ? "bg-cherry text-white" : "bg-white text-cherry"}`}>New</span>}
+              {item.unread && <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold uppercase tracking-wide ${light ? "bg-cherry text-white" : "bg-white text-cherry"}`}>New</span>}
                           </span>
             <span className="flex items-center gap-2">
               <UnsubscribePill item={item} state={unsub} onRun={onUnsubscribe} onOpened={onUnsubscribed} light={light} />
@@ -1456,7 +1456,7 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className={`mt-2 pr-16 text-[15px] leading-snug text-white/75 sm:pr-20 line-clamp-2`}>{item.rank?.summary || item.preview || "No preview available."}</p>
+            <p className={`mt-2 pr-16 text-[0.9375rem] leading-snug text-white/75 sm:pr-20 line-clamp-2`}>{item.rank?.summary || item.preview || "No preview available."}</p>
             {!behind && (
               <>
                 {hint && (
@@ -1536,7 +1536,7 @@ function WhyHere({ item, thread, light }: { item: FeedItem; thread: ThreadDetail
   if (chips.length === 0) return null;
   return (
     <span className="mt-5 flex max-w-[88%] flex-col items-center gap-2">
-      <span className={`text-[10px] font-extrabold uppercase tracking-[0.14em] ${light ? "text-black/50" : "text-white/60"}`}>Why it&apos;s here</span>
+      <span className={`text-[0.625rem] font-extrabold uppercase tracking-[0.14em] ${light ? "text-black/50" : "text-white/60"}`}>Why it&apos;s here</span>
       <span className="flex flex-wrap justify-center gap-1.5">
         {chips.map((c) => (
           <span key={c.text} className={`flex max-w-[14rem] items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 backdrop-blur-md ${light ? "bg-black/[0.06] text-zinc-900 ring-black/10" : "bg-white/15 text-white ring-white/25"}`}>
@@ -1566,7 +1566,7 @@ function formatDue(date: string): string {
   return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 }
 
-const chip = "rounded-full border px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide";
+const chip = "rounded-full border px-2.5 py-1 text-[0.6875rem] font-extrabold uppercase tracking-wide";
 
 function RankBadges({ item, onDark = false, hideDue = false }: { item: FeedItem; onDark?: boolean; hideDue?: boolean }) {
   const r = item.rank;
@@ -1625,7 +1625,7 @@ function LaterList({
           {TAB_ICONS.later}
         </span>
         <p className="mt-5 text-[1.6rem] font-semibold tracking-[-0.025em]">Your To-do is clear</p>
-        <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">Swipe a card left to keep it here. Things your email asks you to do show up here too.</p>
+        <p className="mt-2 max-w-xs text-[0.9375rem] leading-relaxed text-zinc-500 dark:text-zinc-400">Swipe a card left to keep it here. Things your email asks you to do show up here too.</p>
       </Centered>
       </div>
     );
@@ -1643,7 +1643,7 @@ function LaterList({
     <div className="mb-8 animate-rise">
       <header className="mb-6 pt-1 lg:mb-8">
         <h1 className="text-[1.9rem] font-bold leading-tight tracking-[-0.025em] sm:text-[2.25rem]">To-do</h1>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[14px] text-zinc-500 tabular-nums dark:text-zinc-400">
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[0.875rem] text-zinc-500 tabular-nums dark:text-zinc-400">
           {parts.map((p, i) => (
             <span key={p.label} className="flex items-center gap-x-1">
               {i > 0 && <span aria-hidden className="px-0.5 text-zinc-300 dark:text-zinc-600">·</span>}
@@ -1748,17 +1748,17 @@ function ThreadView({
       floating={<FloatingAlien place="bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 sm:right-8" onClick={onReply} />}
       actions={
         <>
-        <button onClick={onReply} title="Reply (R)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 sm:inline-flex dark:text-zinc-200 dark:hover:bg-zinc-900">
+        <button onClick={onReply} title="Reply (R)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-zinc-700 hover:bg-zinc-100 sm:inline-flex dark:text-zinc-200 dark:hover:bg-zinc-900">
           Reply <span className="kbd">R</span>
         </button>
         {/* Only where a mouse or trackpad is present (not on phones or plain tablets): a mouse can't
             swipe, so Later and Done sit here with their keys. Touch swipes (D66). */}
         {inInbox && (
           <>
-            <button onClick={onLater} title="To-do (←)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 [@media(any-pointer:fine)]:inline-flex">
+            <button onClick={onLater} title="To-do (←)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 [@media(any-pointer:fine)]:inline-flex">
               To-do <span className="kbd">←</span>
             </button>
-            <button onClick={onDone} title="Done (→)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold text-cherry hover:bg-cherry/10 [@media(any-pointer:fine)]:inline-flex">
+            <button onClick={onDone} title="Done (→)" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-cherry hover:bg-cherry/10 [@media(any-pointer:fine)]:inline-flex">
               Done <span className="kbd">→</span>
             </button>
           </>
@@ -1822,7 +1822,7 @@ function EmailMenu({ item, onRank, onUnsubscribed }: { item: FeedItem; onRank: (
         <>
           <button aria-label="Close menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
           <div role="menu" className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-zinc-200/80 bg-white p-1.5 shadow-[0_20px_50px_-20px_rgb(10_10_11/0.45)] dark:border-zinc-800 dark:bg-zinc-950">
-            <p className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-zinc-500">Change priority</p>
+            <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-bold uppercase tracking-wide text-zinc-500">Change priority</p>
             {PRIORITY_CHOICES.map((c) => {
               const active = item.rank?.corrected && priorityOf(item.rank.score).label === c.label;
               return (
@@ -1948,7 +1948,7 @@ function Sidebar({
   // D102: the phone menu's folders and labels on PC too, and Settings in reach.
   const [moreFolders, setMoreFolders] = useState(false);
   const row = (active: boolean) =>
-    `relative flex items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
+    `relative flex items-center justify-center gap-3 rounded-2xl px-3 text-[0.9375rem] transition-colors lg:justify-start ${
       active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
     }`;
   const views = items.filter((t) => t.id !== "mail");
@@ -1975,7 +1975,7 @@ function Sidebar({
               onClick={() => (t.id === "inbox" ? onInbox() : onTab(t.id))}
               aria-current={active ? "page" : undefined}
               title={t.label}
-              className={`relative flex h-11 items-center justify-center gap-3 rounded-2xl px-3 text-[15px] transition-colors lg:justify-start ${
+              className={`relative flex h-11 items-center justify-center gap-3 rounded-2xl px-3 text-[0.9375rem] transition-colors lg:justify-start ${
                 active ? "bg-zinc-900/[0.06] font-semibold text-ink dark:bg-white/[0.1] dark:text-white" : "font-medium text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-ink dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
               }`}
             >
@@ -1985,20 +1985,20 @@ function Sidebar({
                   {TAB_ICONS[t.id]}
                 </svg>
                 {t.badge && (
-                  <span className="absolute -right-2.5 -top-1.5 min-w-[1.1rem] rounded-full bg-cherry px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white tabular-nums lg:hidden">
+                  <span className="absolute -right-2.5 -top-1.5 min-w-[1.1rem] rounded-full bg-cherry px-1 text-center text-[0.625rem] font-bold leading-[1.1rem] text-white tabular-nums lg:hidden">
                     {t.badge}
                   </span>
                 )}
               </span>
               <span className="hidden flex-1 text-left lg:block">{t.label}</span>
               {t.badge && (
-                <span className={`hidden text-[13px] font-semibold tabular-nums lg:block ${t.id === "inbox" ? "rounded-full bg-cherry/10 px-2 py-0.5 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "text-zinc-400"}`}>{t.badge}</span>
+                <span className={`hidden text-[0.8125rem] font-semibold tabular-nums lg:block ${t.id === "inbox" ? "rounded-full bg-cherry/10 px-2 py-0.5 text-cherry-deep dark:bg-cherry/20 dark:text-[#ff4d6d]" : "text-zinc-400"}`}>{t.badge}</span>
               )}
             </button>
           );
         })}
                   <>
-            <p className="mt-4 hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Mail</p>
+            <p className="mt-4 hidden px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Mail</p>
             <div aria-hidden className="mx-3 my-2 h-px bg-zinc-200/80 lg:hidden dark:bg-zinc-800" />
             {[...FOLDERS].sort((a, b) => rank(a.id) - rank(b.id)).filter((f) => moreFolders || FIRST_FOLDERS.includes(f.id)).map((f) => {
               const active = tab === "mail" && where.folder === f.id && !where.accountId;
@@ -2007,7 +2007,7 @@ function Sidebar({
                   <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     {f.icon}
                   </svg>
-                  <span className="hidden flex-1 text-left text-[14px] lg:block">{f.label}</span>
+                  <span className="hidden flex-1 text-left text-[0.875rem] lg:block">{f.label}</span>
                 </button>
               );
             })}
@@ -2015,10 +2015,10 @@ function Sidebar({
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
                 <path d="M6 12h.01M12 12h.01M18 12h.01" />
               </svg>
-              <span className="hidden flex-1 text-left text-[14px] lg:block">{moreFolders ? "Show less" : "Show more"}</span>
+              <span className="hidden flex-1 text-left text-[0.875rem] lg:block">{moreFolders ? "Show less" : "Show more"}</span>
             </button>
 
-            <p className="mt-4 hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Labels</p>
+            <p className="mt-4 hidden px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-zinc-400 lg:block">Labels</p>
             <div aria-hidden className="mx-3 my-2 h-px bg-zinc-200/80 lg:hidden dark:bg-zinc-800" />
             {LABELS.map((l) => {
               const active = tab === "inbox" && where.label === l.id;
@@ -2027,8 +2027,8 @@ function Sidebar({
                   <span className="grid h-5 w-5 shrink-0 place-items-center">
                     <span className={`h-2.5 w-2.5 rounded-full ${l.dot}`} />
                   </span>
-                  <span className="hidden flex-1 text-left text-[14px] lg:block">{l.label}</span>
-                  {labelCounts[l.id] > 0 && <span className="hidden text-[13px] tabular-nums text-zinc-400 lg:block">{labelCounts[l.id]}</span>}
+                  <span className="hidden flex-1 text-left text-[0.875rem] lg:block">{l.label}</span>
+                  {labelCounts[l.id] > 0 && <span className="hidden text-[0.8125rem] tabular-nums text-zinc-400 lg:block">{labelCounts[l.id]}</span>}
                 </button>
               );
             })}
@@ -2047,7 +2047,7 @@ function Sidebar({
               <circle cx="12" cy="12" r="3" />
               <path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z" />
             </svg>
-            <span className="hidden flex-1 text-left text-[14px] lg:block">Settings</span>
+            <span className="hidden flex-1 text-left text-[0.875rem] lg:block">Settings</span>
           </button>
         {account}
       </div>
@@ -2093,7 +2093,7 @@ function TabBar({
           {icon}
         </svg>
         {badge && (
-          <span className="absolute -right-3.5 -top-2 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center text-[10px] font-bold leading-[1.15rem] text-white tabular-nums shadow-[0_2px_8px_rgb(210_4_45/0.45)] ring-2 ring-white dark:ring-zinc-900">
+          <span className="absolute -right-3.5 -top-2 min-w-[1.15rem] rounded-full bg-cherry px-1 text-center text-[0.625rem] font-bold leading-[1.15rem] text-white tabular-nums shadow-[0_2px_8px_rgb(210_4_45/0.45)] ring-2 ring-white dark:ring-zinc-900">
             {badge}
           </span>
         )}
@@ -2135,7 +2135,7 @@ function GmailLimitNotice({ accounts }: { accounts: AccountInfo[] }) {
   return (
     <div
       role="status"
-      className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-40 flex w-[min(92vw,30rem)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/95 px-4 py-3 text-[13px] leading-snug text-amber-900 shadow-lg backdrop-blur-md sm:top-5 dark:border-amber-400/25 dark:bg-zinc-900/95 dark:text-amber-200"
+      className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-40 flex w-[min(92vw,30rem)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/95 px-4 py-3 text-[0.8125rem] leading-snug text-amber-900 shadow-lg backdrop-blur-md sm:top-5 dark:border-amber-400/25 dark:bg-zinc-900/95 dark:text-amber-200"
     >
       <Alien mood="oops" className="-my-0.5 h-6 w-6 shrink-0 text-cherry" />
       <p className="min-w-0 flex-1">

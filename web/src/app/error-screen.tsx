@@ -119,7 +119,7 @@ export function ErrorScreen({
             // eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load after an error, so the app starts fresh
             <a
               href="/"
-              className={`rounded-full px-6 py-3 text-[15px] font-semibold transition hover:-translate-y-0.5 active:translate-y-0 ${
+              className={`rounded-full px-6 py-3 text-[0.9375rem] font-semibold transition hover:-translate-y-0.5 active:translate-y-0 ${
                 action
                   ? "bg-white/10 text-white ring-1 ring-white/40 hover:bg-white/20"
                   : "bg-white text-cherry-deep shadow-lg shadow-black/15 hover:bg-white"
@@ -130,7 +130,7 @@ export function ErrorScreen({
           )}
         </div>
         {reference && (
-          <p className="mt-8 font-mono text-[12px] text-white/55">
+          <p className="mt-8 font-mono text-[0.75rem] text-white/55">
             Reference: {reference}
           </p>
         )}
@@ -141,4 +141,4 @@ export function ErrorScreen({
 
 /** The white pill, for a client action like "Try again". */
 export const PILL =
-  "rounded-full bg-white px-6 py-3 text-[15px] font-semibold text-cherry-deep shadow-lg shadow-black/15 transition hover:-translate-y-0.5 active:translate-y-0";
+  "rounded-full bg-white px-6 py-3 text-[0.9375rem] font-semibold text-cherry-deep shadow-lg shadow-black/15 transition hover:-translate-y-0.5 active:translate-y-0";

@@ -167,7 +167,7 @@ export function FolderMenu({
                   role="menuitemradio"
                   aria-checked={active}
                   onClick={() => onPick(f.id)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] font-semibold transition-colors ${
+                  className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[0.9375rem] font-semibold transition-colors ${
                     active
                       ? "bg-cherry text-white"
                       : "text-ink hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
@@ -380,13 +380,13 @@ export function MailView({
                   <SenderAvatar
                     name={who}
                     email={m.from.email}
-                    className="mt-0.5 h-10 w-10 bg-zinc-100 text-[15px] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
+                    className="mt-0.5 h-10 w-10 bg-zinc-100 text-[0.9375rem] font-extrabold text-ink dark:bg-zinc-800 dark:text-white"
                     logoClassName="bg-white ring-1 ring-zinc-200 dark:ring-zinc-700"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span
-                        className={`truncate text-[15px] ${m.unread ? "font-extrabold" : "font-semibold"}`}
+                        className={`truncate text-[0.9375rem] ${m.unread ? "font-extrabold" : "font-semibold"}`}
                       >
                         {showTo && (
                           <span className="font-normal text-zinc-500">
@@ -568,7 +568,7 @@ export function FullEmail({
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 sm:mt-3 sm:h-auto sm:rounded-full sm:border sm:border-zinc-200/80 sm:bg-white/80 sm:p-2 sm:shadow-[0_8px_30px_-12px_rgb(10_10_11/0.18)] sm:backdrop-blur-xl sm:dark:border-zinc-800/80 sm:dark:bg-zinc-950/75">
           <button
             onClick={onClose}
-            className="flex items-center gap-1.5 px-3 py-2 text-[15px] font-semibold"
+            className="flex items-center gap-1.5 px-3 py-2 text-[0.9375rem] font-semibold"
             aria-label="Back"
           >
             ← <span className="hidden sm:inline">Back</span>{" "}
@@ -705,7 +705,7 @@ export function NewEmail({
   };
 
   const field =
-    "w-full bg-transparent py-3 text-[15px] outline-none placeholder:text-zinc-400";
+    "w-full bg-transparent py-3 text-[0.9375rem] outline-none placeholder:text-zinc-400";
   return (
     <div
       role="dialog"
@@ -751,7 +751,7 @@ export function NewEmail({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6">
           <div className="divide-y divide-zinc-200 border-b border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
             {accounts.length > 1 && (
-              <label className="flex items-center gap-3 text-[15px]">
+              <label className="flex items-center gap-3 text-[0.9375rem]">
                 <span className="w-12 shrink-0 text-zinc-500">From</span>
                 <select
                   value={from}
@@ -809,7 +809,7 @@ export function NewEmail({
             aria-label="Message"
             placeholder="Write your email"
             maxLength={50000}
-            className="min-h-[12rem] flex-1 resize-none bg-transparent py-3 text-[15px] leading-relaxed outline-none placeholder:text-zinc-400"
+            className="min-h-[12rem] flex-1 resize-none bg-transparent py-3 text-[0.9375rem] leading-relaxed outline-none placeholder:text-zinc-400"
           />
           <AttachmentList
             files={attach.files}

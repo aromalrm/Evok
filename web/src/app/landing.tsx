@@ -238,7 +238,7 @@ export function Phone({
       <div className="absolute inset-0 rounded-[3.2rem] bg-gradient-to-b from-zinc-200 to-zinc-300 p-[3px] shadow-[0_50px_100px_-30px_rgb(10_10_11/0.45)] dark:from-zinc-700 dark:to-zinc-800 dark:shadow-[0_50px_100px_-30px_rgb(0_0_0/0.9)]">
         <div className="h-full rounded-[3.05rem] bg-ink p-[9px]">
           <div className="relative flex h-full flex-col overflow-hidden rounded-[2.5rem] bg-zinc-50 text-ink dark:bg-black dark:text-white">
-            <div className="relative flex shrink-0 items-center justify-between px-7 pb-1 pt-3.5 text-[13px] font-semibold">
+            <div className="relative flex shrink-0 items-center justify-between px-7 pb-1 pt-3.5 text-[0.8125rem] font-semibold">
               <span>9:41</span>
               <span className="absolute left-1/2 top-2.5 h-[26px] w-[92px] -translate-x-1/2 rounded-full bg-ink" />
               <span className="flex items-center gap-1">
@@ -454,10 +454,10 @@ export function PhoneStack({
       <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-2">
         <Wordmark className="text-xl" />
         <span className="flex items-center gap-1.5">
-          <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold tabular-nums ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
+          <span className="rounded-full bg-white px-2.5 py-1 text-[0.625rem] font-semibold tabular-nums ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
             {left} to go
           </span>
-          <span className="grid h-7 w-7 place-items-center rounded-full bg-cherry text-[11px] font-bold text-white">
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-cherry text-[0.6875rem] font-bold text-white">
             A
           </span>
         </span>
@@ -506,7 +506,7 @@ export function PhoneStack({
                 <span
                   className={`relative h-[3px] rounded-full ${c.ink ? "bg-ink/70" : "bg-white/80"}`}
                 />
-                <div className="relative mt-2.5 flex items-center justify-between text-[10px] font-semibold">
+                <div className="relative mt-2.5 flex items-center justify-between text-[0.625rem] font-semibold">
                   <span className="rounded-full bg-white px-2 py-0.5 font-extrabold text-cherry">
                     NEW
                   </span>
@@ -529,7 +529,7 @@ export function PhoneStack({
                 </span>
                 <div className="relative mt-auto">
                   <span
-                    className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
+                    className={`inline-block rounded-full px-2 py-0.5 text-[0.5625rem] font-extrabold uppercase tracking-wide ${
                       c.hot
                         ? "bg-white text-cherry"
                         : c.ink
@@ -539,15 +539,15 @@ export function PhoneStack({
                   >
                     {c.tag}
                   </span>
-                  <p className="mt-1.5 text-[22px] font-bold leading-tight tracking-tight">
+                  <p className="mt-1.5 text-[1.375rem] font-bold leading-tight tracking-tight">
                     {c.from}
                   </p>
-                  <p className="mt-0.5 text-[13px] font-semibold leading-snug">
+                  <p className="mt-0.5 text-[0.8125rem] font-semibold leading-snug">
                     {c.subject}
                   </p>
                   <div className="mt-1 flex items-end justify-between gap-2">
                     <p
-                      className={`text-[11px] leading-snug ${c.ink ? "text-ink/75" : "text-white/80"}`}
+                      className={`text-[0.6875rem] leading-snug ${c.ink ? "text-ink/75" : "text-white/80"}`}
                     >
                       {c.summary}
                     </p>
@@ -586,7 +586,7 @@ export function PhoneStack({
         {TABS.map((t) => (
           <span
             key={t.label}
-            className={`flex flex-1 flex-col items-center gap-0.5 rounded-[1.1rem] py-1.5 text-[9px] font-semibold ${t.on ? "bg-zinc-100 text-ink dark:bg-zinc-800 dark:text-white" : "text-zinc-500"}`}
+            className={`flex flex-1 flex-col items-center gap-0.5 rounded-[1.1rem] py-1.5 text-[0.5625rem] font-semibold ${t.on ? "bg-zinc-100 text-ink dark:bg-zinc-800 dark:text-white" : "text-zinc-500"}`}
           >
             <svg
               viewBox="0 0 24 24"
@@ -666,7 +666,7 @@ export function Sorted() {
                 <p className="text-sm font-semibold leading-tight tracking-tight sm:text-lg">
                   {col.title}
                 </p>
-                <p className="mt-0.5 text-[10px] leading-tight text-zinc-500 sm:text-[11px]">
+                <p className="mt-0.5 text-[0.625rem] leading-tight text-zinc-500 sm:text-[0.6875rem]">
                   {col.sub}
                 </p>
                 <div className="mt-3 space-y-2">
@@ -677,17 +677,17 @@ export function Sorted() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <span
-                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${c.tag === "Action" ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}
+                          className={`rounded-full px-1.5 py-0.5 text-[0.5625rem] font-extrabold uppercase ${c.tag === "Action" ? "bg-cherry text-white" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}
                         >
                           {c.tag}
                         </span>
                         {c.time && (
-                          <span className="text-[10px] text-zinc-400">
+                          <span className="text-[0.625rem] text-zinc-400">
                             {c.time}
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 break-words text-[11px] font-medium leading-snug sm:text-[12px]">
+                      <p className="mt-1.5 break-words text-[0.6875rem] font-medium leading-snug sm:text-[0.75rem]">
                         {c.text}
                       </p>
                     </div>
@@ -697,10 +697,10 @@ export function Sorted() {
             ))}
           </div>
           <div className="absolute -bottom-5 left-0 flex max-w-[260px] items-start gap-2.5 rounded-2xl bg-white p-3 text-left shadow-float ring-1 ring-zinc-200/70 sm:-left-10 dark:bg-zinc-900 dark:ring-zinc-800">
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-bold text-white dark:bg-white dark:text-ink">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-[0.6875rem] font-bold text-white dark:bg-white dark:text-ink">
               e
             </span>
-            <p className="text-[12px] leading-snug">
+            <p className="text-[0.75rem] leading-snug">
               <span className="font-bold">Evok</span>
               <br />
               moved &ldquo;Approve the contract&rdquo; to the top. It&apos;s due
@@ -752,11 +752,11 @@ export function PairPanels() {
                   e
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex justify-between text-[12px] font-bold">
+                  <p className="flex justify-between text-[0.75rem] font-bold">
                     Evok{" "}
                     <span className="font-normal text-zinc-400">{p.time}</span>
                   </p>
-                  <p className="text-[13px] leading-snug text-zinc-600 dark:text-zinc-300">
+                  <p className="text-[0.8125rem] leading-snug text-zinc-600 dark:text-zinc-300">
                     {p.text}
                   </p>
                 </div>
@@ -785,18 +785,18 @@ export function PairPanels() {
             tone. You edit, then you send. Nothing goes out without your tap.
           </p>
           <div aria-hidden className="mt-8 space-y-3">
-            <div className="ml-auto max-w-[300px] rounded-2xl rounded-br-md bg-ink px-4 py-3 text-[13px] text-white dark:bg-white dark:text-ink">
-              <span className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-cherry">
+            <div className="ml-auto max-w-[300px] rounded-2xl rounded-br-md bg-ink px-4 py-3 text-[0.8125rem] text-white dark:bg-white dark:text-ink">
+              <span className="mb-1 flex items-center gap-1.5 text-[0.6875rem] font-bold text-cherry">
                 <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cherry" />{" "}
                 0:06
               </span>
               yes to thursday, ask them to send the final pdf, thanks
             </div>
             <div className="max-w-[360px] rounded-2xl bg-white p-4 shadow-card ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">
+              <p className="text-[0.6875rem] font-bold uppercase tracking-wide text-zinc-400">
                 Draft · Re: Contract redlines
               </p>
-              <p className="mt-2 text-[13px] leading-relaxed">
+              <p className="mt-2 text-[0.8125rem] leading-relaxed">
                 Hi Priya,
                 <br />
                 Thursday works for me. Could you send over the final PDF once
@@ -805,10 +805,10 @@ export function PairPanels() {
                 Thanks!
               </p>
               <div className="mt-3 flex justify-end gap-2">
-                <span className="rounded-full border border-zinc-200 px-3 py-1.5 text-[12px] font-semibold dark:border-zinc-700">
+                <span className="rounded-full border border-zinc-200 px-3 py-1.5 text-[0.75rem] font-semibold dark:border-zinc-700">
                   Edit
                 </span>
-                <span className="rounded-full bg-cherry px-3 py-1.5 text-[12px] font-bold text-white">
+                <span className="rounded-full bg-cherry px-3 py-1.5 text-[0.75rem] font-bold text-white">
                   Send
                 </span>
               </div>

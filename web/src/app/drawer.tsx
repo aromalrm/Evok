@@ -105,7 +105,7 @@ export function Drawer({
           ))}
           <button
             onClick={() => setMore((m) => !m)}
-            className="flex w-full items-center gap-3.5 rounded-2xl px-3.5 py-3 text-left text-[15px] text-zinc-500 active:bg-zinc-100 dark:text-zinc-400 dark:active:bg-white/5"
+            className="flex w-full items-center gap-3.5 rounded-2xl px-3.5 py-3 text-left text-[0.9375rem] text-zinc-500 active:bg-zinc-100 dark:text-zinc-400 dark:active:bg-white/5"
           >
             <span className="grid w-6 place-items-center">
               <svg {...SVG}>
@@ -139,8 +139,8 @@ export function Drawer({
                   aria-expanded={isOpen}
                   className="flex w-full items-center gap-3.5 rounded-2xl px-3.5 py-3 text-left active:bg-zinc-100 dark:active:bg-white/5"
                 >
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cherry text-[11px] font-bold uppercase text-white">{a.email.charAt(0)}</span>
-                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{a.email}</span>
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cherry text-[0.6875rem] font-bold uppercase text-white">{a.email.charAt(0)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">{a.email}</span>
                   <svg {...SVG} className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform ${isOpen ? "rotate-180" : ""}`}>
                     <path d="m6 9 6 6 6-6" />
                   </svg>
@@ -186,13 +186,13 @@ function Row({
       data-first={first ? "" : undefined}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`flex w-full items-center gap-3.5 rounded-2xl px-3.5 text-left transition-colors ${small ? "py-2.5 text-[14px]" : "py-3 text-[15px]"} ${
+      className={`flex w-full items-center gap-3.5 rounded-2xl px-3.5 text-left transition-colors ${small ? "py-2.5 text-[0.875rem]" : "py-3 text-[0.9375rem]"} ${
         active ? "bg-cherry/10 font-semibold text-cherry-deep dark:bg-cherry/15 dark:text-[#ff4d6d]" : "text-ink active:bg-zinc-100 dark:text-zinc-100 dark:active:bg-white/5"
       }`}
     >
       <span className="grid w-6 shrink-0 place-items-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count != null && <span className="text-[13px] tabular-nums text-zinc-400">{count}</span>}
+      {count != null && <span className="text-[0.8125rem] tabular-nums text-zinc-400">{count}</span>}
     </button>
   );
 }
@@ -200,7 +200,7 @@ function Row({
 function Heading({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="mt-5 flex items-center justify-between px-3.5 pb-1">
-      <h2 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-zinc-400">{children}</h2>
+      <h2 className="text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-zinc-400">{children}</h2>
       {action}
     </div>
   );

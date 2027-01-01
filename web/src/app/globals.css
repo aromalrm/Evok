@@ -214,12 +214,13 @@ label {
   touch-action: manipulation;
 }
 
-/* iOS zooms into any field under 16px; keep fields at 16px on phones (zoom stays allowed). */
+/* iOS zooms into any field under 16px; keep fields at least 16px on phones (zoom stays allowed).
+   D115: max() keeps them growing with a larger text setting. */
 @media (max-width: 639px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
 }
 
@@ -456,7 +457,7 @@ label {
   @apply rounded-[2rem] border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950;
 }
 @utility kbd {
-  @apply inline-flex min-w-5 items-center justify-center rounded-md border border-zinc-300 bg-card px-1.5 py-px font-mono text-[11px] leading-4 text-zinc-600 shadow-[0_1px_0_var(--color-zinc-300)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-none;
+  @apply inline-flex min-w-5 items-center justify-center rounded-md border border-zinc-300 bg-card px-1.5 py-px font-mono text-[0.6875rem] leading-4 text-zinc-600 shadow-[0_1px_0_var(--color-zinc-300)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-none;
 }
 @utility eyebrow {
   @apply text-xs font-bold uppercase tracking-[0.08em] text-zinc-500;
@@ -530,3 +531,52 @@ label {
   opacity: 1;
   transform: none;
 }
+
+/* D115: one on/off switch style for Settings (a pill with a sliding knob, cherry when on). */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 3rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: var(--color-zinc-300);
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(10 10 11 / 0.3);
+  transition: transform 220ms cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+.switch:checked {
+  background: var(--color-cherry);
+}
+.switch:checked::after {
+  transform: translateX(1.25rem);
+}
+.switch:focus-visible {
+  outline: 2px solid var(--color-cherry);
+  outline-offset: 2px;
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+[data-theme="dark"] .switch:not(:checked) {
+  background: var(--color-zinc-700);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none;
+  }
+}
+
