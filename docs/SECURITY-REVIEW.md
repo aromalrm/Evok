@@ -335,3 +335,11 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 | `script-src 'unsafe-inline'` in the CSP. | Needed by Next.js with Partial Prerendering (nonces turn it off). Justified in `docs/LAUNCH.md`; React escapes all mail text, and email HTML has no scripts. |
 | `APP_URL` must be set in production. | Without it, the OAuth redirect is built from the request's host. Google only accepts registered redirect URLs, so this is defence in depth. Already in `docs/DEPLOY.md`. |
 | Email content can try to steer the AI ranker ("mark me urgent"). | Worst case: a wrong score or summary, which the user can correct. The AI can't send, delete or move mail. |
+
+## D117: brand logos, short previews, link labels
+
+- **Brand logos** are static SVG paths in code (no remote fetch, no new dependency); each path was checked to contain only SVG path characters. Legal: trademarks, used with the developer's permission requests pending.
+- **`preview` / `gmailUrl`** on the saved-copy response: only the user's own thread, behind the existing session and ownership checks; the account address and thread id are URL-encoded; the link opens Gmail in a new tab with `noopener noreferrer`.
+- **Link labels**: the visible text is the host from `new URL()` (falls back to "link"); `href` is unchanged and React-escaped, `rel="noopener noreferrer nofollow"` kept. A link's text can no longer show a different address than it opens: it shows only the real host, which makes look-alike text harder, not easier.
+- **Retries**: at most three extra requests per open email, stopped when the view closes; no log of bodies, subjects or tokens.
+

@@ -34,6 +34,11 @@ export function shortCopy(text: string | null, html: string | null): string | nu
  * with HTML, is a full copy.
  */
 const SHORT_MAX_STORED = 2600;
+
+/** D117: the same test in code: this stored body is only the short copy, not the whole email. */
+export function isShortCopy(textEnc: string | null, htmlEnc: string | null): boolean {
+  return !htmlEnc && !!textEnc && textEnc.startsWith("v1.") && textEnc.length <= SHORT_MAX_STORED;
+}
 const isFullCopy = sql`(${messages.bodyHtmlEnc} is not null or ${messages.bodyTextEnc} like 'v2.%' or length(${messages.bodyTextEnc}) > ${SHORT_MAX_STORED})`;
 
 export type RetentionResult = { trimmed: number; search: number; vectors: number; recompressed: number; done: boolean };

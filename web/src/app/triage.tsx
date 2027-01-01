@@ -982,6 +982,28 @@ function BrandLayer({ brand }: { brand: Brand | null }) {
  * waiting underneath asks for its own as it appears; each load reads Gmail (D70), so they share.
  */
 const loading = new Map<string, Promise<ThreadDetail>>();
+/** D117: when to ask Gmail again for an email that came back as Evok's saved copy. */
+const RETRY_SAVED_MS = [5_000, 30_000, 120_000];
+
+/** Asks again on that schedule until Gmail sends the whole email; returns a stop function. */
+function retrySaved(id: string, onFresh: (t: ThreadDetail) => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const attempt = (n: number) => {
+    if (stopped || n >= RETRY_SAVED_MS.length) return;
+    timer = setTimeout(() => {
+      loadThread(id)
+        .then((t) => (t.saved ? attempt(n + 1) : !stopped && onFresh(t)))
+        .catch(() => attempt(n + 1));
+    }, RETRY_SAVED_MS[n]);
+  };
+  attempt(0);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 function loadThread(id: string): Promise<ThreadDetail> {
   let p = loading.get(id);
   if (!p) {
@@ -1258,6 +1280,7 @@ function SwipeCard({
   useEffect(() => {
     if (loaded.current === epoch) return;
     let cancelled = false;
+    let stopRetry = () => {};
     loadThread(item.id)
       .then((t) => {
         cache.set(item.id, t);
@@ -1265,6 +1288,12 @@ function SwipeCard({
         loaded.current = epoch;
         setFailed(false);
         setThread(t);
+        // D117: the saved copy (Gmail busy): keep asking for the whole email while the card is up.
+        if (t.saved)
+          stopRetry = retrySaved(item.id, (fresh) => {
+            cache.set(item.id, fresh);
+            if (!cancelled) setThread(fresh);
+          });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -1273,6 +1302,7 @@ function SwipeCard({
       });
     return () => {
       cancelled = true;
+      stopRetry();
     };
   }, [item.id, cache, epoch, onError]);
 
@@ -1707,23 +1737,17 @@ function ThreadView({
 
   useEffect(() => {
     let cancelled = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
+    let stopRetry = () => {};
     loadThread(item.id)
       .then((t) => {
         cache.set(item.id, t);
         if (!cancelled) setThread(t);
-        // D116: Gmail was slow, so this is the saved copy. Ask once more for the complete email
-        // (invite card, every file); keep the saved copy if that fails too.
+        // D116, D117: this is the saved copy (Gmail was slow or busy): keep asking for the whole email.
         if (t.saved)
-          retry = setTimeout(() => {
-            loadThread(item.id)
-              .then((again) => {
-                if (again.saved) return;
-                cache.set(item.id, again);
-                if (!cancelled) setThread(again);
-              })
-              .catch(() => {});
-          }, 3000);
+          stopRetry = retrySaved(item.id, (fresh) => {
+            cache.set(item.id, fresh);
+            if (!cancelled) setThread(fresh);
+          });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -1732,7 +1756,7 @@ function ThreadView({
       });
     return () => {
       cancelled = true;
-      clearTimeout(retry);
+      stopRetry();
     };
   }, [item.id, cache, onError]);
 
