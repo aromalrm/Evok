@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { messages, threads } from "@/db/schema";
 import { encryptCompressedOptional, encryptOptional } from "../crypto";
@@ -70,6 +70,19 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread, o
           searchTsv: sql`case when ${hasBody} then excluded.search_tsv else ${messages.searchTsv} end`,
         },
       });
+
+    // D122: a message deleted in Gmail leaves the stored copy too. A fetch returns every message
+    // the thread still has, so any other row is gone; left behind, its labels would keep a thread
+    // in the inbox after it was archived. Its ranking and tasks go with it (cascade).
+    await tx.delete(messages).where(
+      and(
+        eq(messages.threadId, row.id),
+        notInArray(
+          messages.gmailMessageId,
+          t.messages.map((m) => m.gmailMessageId),
+        ),
+      ),
+    );
 
     return row.id;
   });

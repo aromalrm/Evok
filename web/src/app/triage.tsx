@@ -1418,7 +1418,6 @@ function SwipeCard({
   const readEmail = () => emailTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const name = senderName(item);
-  const segments = Math.min(Math.max(item.messageCount, 1), 8);
   const turn = cardTilt(dx, { width, dragging, leaving });
   // D77: the next card swings in from the fan and brightens as this one is dragged away (read
   // through --turn on the deck, no re-render).
@@ -1469,13 +1468,7 @@ function SwipeCard({
             {initials(name)}
           </div>
 
-          {/* One bar per message in the thread, newest lit */}
-          <div aria-hidden className="relative flex gap-1 px-3 pt-[calc(env(safe-area-inset-top)+4rem)] sm:pt-3">
-            {Array.from({ length: segments }, (_, i) => (
-              <span key={i} className={`h-1 flex-1 rounded-full ${i === segments - 1 ? (light ? "bg-zinc-900" : "bg-white") : light ? "bg-zinc-900/25" : "bg-white/35"}`} />
-            ))}
-          </div>
-          <div className={`relative flex items-center justify-between px-5 pt-3 text-sm font-semibold ${light ? "text-zinc-900/80" : "text-white/85"}`}>
+          <div className={`relative flex items-center justify-between px-5 pt-[calc(env(safe-area-inset-top)+4.25rem)] sm:pt-4 text-sm font-semibold ${light ? "text-zinc-900/80" : "text-white/85"}`}>
             <span className="flex items-center gap-2">
               {item.unread && <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold uppercase tracking-wide ${light ? "bg-cherry text-white" : "bg-white text-cherry"}`}>New</span>}
                           </span>
