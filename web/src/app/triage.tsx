@@ -24,8 +24,7 @@ import { ReplySheet } from "./reply-sheet";
 import { clearContacts } from "./recipients";
 import { Alien, AlienButton } from "./alien";
 import { ANSWER_LABEL, sendAnswer, takePendingAnswer } from "./invite-answer";
-import { brandCover, type Brand } from "@/lib/brand-color";
-import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
+import { initialsOf, prefetchSenders, SenderAvatar } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { Drawer, FIRST_FOLDERS, LABELS, type Category } from "./drawer";
@@ -35,6 +34,7 @@ import { FOLDERS, FolderMenu, FullEmail, MailView, NewEmail, type FolderId } fro
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 import { useOnce } from "@/lib/once";
+import { useDarkTheme } from "./theme-switch";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -853,7 +853,7 @@ export function Triage({
           fullCard && !overCard
             ? "pt-safe absolute inset-x-0 top-0 z-30 border-b border-zinc-200/70 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:border-zinc-800/70 dark:bg-black/85"
             : fullCard
-            ? "pt-safe pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/35 to-transparent px-4 sm:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+            ? "pt-safe pointer-events-none absolute inset-x-0 top-0 z-30 px-4 sm:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
             : "pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:bg-black/90"
         }
       >
@@ -863,18 +863,18 @@ export function Triage({
               onClick={() => setDrawer(true)}
               aria-label="Open menu"
               aria-expanded={drawer}
-              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${overCard ? "bg-black/[0.06] text-ink backdrop-blur-md dark:bg-white/15 dark:text-white" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 <path d="M4 7h16M4 12h16M4 17h16" />
               </svg>
             </button>
-            <Wordmark className={`text-[1.45rem] ${overCard ? "!text-white drop-shadow-[0_1px_6px_rgb(0_0_0/0.35)]" : ""}`} />
+            <Wordmark className="text-[1.45rem]" />
             {deckOpen && (
               <button
                 onClick={closeDeck}
                 aria-label="Back to the To-do list"
-                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/[0.06] text-zinc-800 backdrop-blur-md dark:bg-white/15 dark:text-white" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
               >
                 <span className="truncate">To-do</span>
                 <span aria-hidden>✕</span>
@@ -884,7 +884,7 @@ export function Triage({
               <button
                 onClick={() => setLabel(null)}
                 aria-label={`Show all mail, not only ${LABELS.find((l) => l.id === label)?.label}`}
-                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/[0.06] text-zinc-800 backdrop-blur-md dark:bg-white/15 dark:text-white" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
               >
                 <span className="truncate">{LABELS.find((l) => l.id === label)?.label}</span>
                 <span aria-hidden>×</span>
@@ -1228,36 +1228,6 @@ const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset
 const initials = (name: string) => initialsOf(name);
 
 /**
- * The card's "photo": a deep gradient picked from the sender's address, so each sender keeps the
- * same colour. High-priority mail always gets Evok cherry.
- */
-function coverOf(item: FeedItem): string {
-  if ((item.rank?.score ?? 0) >= 70) return "linear-gradient(160deg, #e3173f 0%, #a10022 45%, #3d000d 100%)";
-  const key = (item.from?.email ?? item.from?.name ?? "").toLowerCase();
-  let h = 0;
-  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const hue = h % 360;
-  return `linear-gradient(160deg, hsl(${hue} 34% 34%) 0%, hsl(${(hue + 28) % 360} 38% 20%) 50%, hsl(${(hue + 40) % 360} 30% 9%) 100%)`;
-}
-
-/**
- * D70: the brand colour over the card's own cover. Known at once for most senders (kept on the
- * device, loaded ahead); when it arrives late it fades in instead of snapping.
- */
-function BrandLayer({ brand }: { brand: Brand | null }) {
-  const [last, setLast] = useState(brand);
-  if (brand && brand !== last) setLast(brand);
-  const shown = brand ?? last;
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-      style={{ backgroundImage: shown ? brandCover(shown) : undefined, opacity: brand ? 1 : 0 }}
-    />
-  );
-}
-
-/**
  * D71: one load per email at a time. The stack loads the next cards' emails ahead, and the card
  * waiting underneath asks for its own as it appears; each load reads Gmail (D70), so they share.
  */
@@ -1293,19 +1263,9 @@ function loadThread(id: string): Promise<ThreadDetail> {
   return p;
 }
 
-/** A card further back in the fan (D71: the next one is a whole SwipeCard), in its brand colour. */
-function PeekCard({ item }: { item: FeedItem }) {
-  const brand = useBrandColor(item.from?.email, item.from?.name);
-  return (
-    <div
-      aria-hidden
-      className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card"
-      style={{ backgroundImage: coverOf(item) }}
-    >
-      <BrandLayer brand={brand} />
-      <div className="absolute inset-0 bg-black/30" />
-    </div>
-  );
+/** A card further back in the fan (D71: the next one is a whole SwipeCard), plain like the top one (D129). */
+function PeekCard() {
+  return <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[1.75rem] bg-white shadow-card ring-1 ring-black/5 dark:bg-zinc-950 dark:ring-white/10" />;
 }
 
 function CardStack({
@@ -1360,7 +1320,7 @@ function CardStack({
               {depth <= 1 ? (
                 <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} onReply={onReply} leftLabel={leftLabel} />
               ) : (
-                <PeekCard item={item} />
+                <PeekCard />
               )}
             </div>
           ))}
@@ -1521,9 +1481,9 @@ function SwipeCard({
   // D77: the card's width, taken when a drag starts (how far it leans depends on it).
   const [width, setWidth] = useState(360);
   const cardRef = useRef<HTMLElement>(null);
-  // D69: a company's card takes its brand colour (dark text on light ones like Snapchat yellow).
-  const brand = useBrandColor(item.from?.email, item.from?.name);
-  const light = brand?.light ?? false;
+  // D129: every card is plain, white in light mode and black in dark mode, with only the round
+  // sender profile (brand colours were dropped: the developer wanted the card quiet).
+  const light = !useDarkTheme();
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   // Pointers that are down (id → last event time), to spot a second finger; stale ones expire.
   const down = useRef(new Map<number, number>());
@@ -1698,7 +1658,7 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden bg-white text-white outline-none focus-visible:ring-4 sm:rounded-[1.75rem] sm:shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] sm:ring-1 sm:ring-black/5 focus-visible:ring-cherry/50 dark:bg-zinc-950 sm:dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] sm:dark:ring-white/10`}
+      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden bg-white text-ink outline-none focus-visible:ring-4 sm:rounded-[1.75rem] sm:shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] sm:ring-1 sm:ring-black/5 focus-visible:ring-cherry/50 dark:bg-black dark:text-white sm:dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] sm:dark:ring-white/10`}
       // Behind: its place in the stack is on the wrapper (stackStyle); it brightens as the top card goes.
       style={behind ? undefined : turn.card}
     >
@@ -1715,9 +1675,7 @@ function SwipeCard({
           report(el.scrollTop > el.clientHeight * 0.55);
         }} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-none [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
-        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
-          <BrandLayer brand={brand} />
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
+        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden bg-white dark:bg-black">
           <div aria-hidden className={`pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] ${light ? "text-black/[0.05]" : "text-white/[0.06]"}`}>
             {initials(name)}
           </div>
@@ -1737,7 +1695,7 @@ function SwipeCard({
               name={name}
               email={item.from?.email}
               max={2}
-              className={`h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_24px_60px_-18px_rgb(0_0_0/0.6)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
+              className={`h-28 w-28 text-[2.6rem] font-black tracking-[-0.04em] ring-[6px] sm:h-32 sm:w-32 sm:text-5xl ${light ? "bg-zinc-100 text-ink shadow-[0_20px_50px_-20px_rgb(10_10_11/0.35)] ring-black/[0.05]" : "bg-zinc-900 text-white shadow-[0_24px_60px_-18px_rgb(0_0_0/0.9)] ring-white/10"}`}
               logoClassName="bg-white"
             />
             <WhyHere item={item} thread={thread} light={light} />
@@ -1745,12 +1703,14 @@ function SwipeCard({
 
           {/* Name, subject and summary on a dark fade; room below for the tab bar. D118: in the
               card's own layout, so the logo above centres in exactly the space that is left. */}
-          <div className="relative -mt-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-16 sm:pb-6">
-            <RankBadges item={item} onDark hideDue />
+          <div className="relative px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-6 sm:pb-6">
+            <div className="mt-4">
+              <RankBadges item={item} hideDue />
+            </div>
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
-                <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
+                <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-zinc-800 dark:text-white/90">{item.subject ?? "(no subject)"}</h2>
               </div>
               <span className="mb-1 flex shrink-0 items-center gap-2">
               <button
@@ -1761,7 +1721,7 @@ function SwipeCard({
                 }}
                 aria-label="Open email"
                 title="Open (↵)"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink shadow-lg transition-transform hover:scale-105 active:scale-95"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-white shadow-lg transition-transform hover:scale-105 active:scale-95 dark:bg-white dark:text-ink"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M4 20 20 4M9 4h11v11" />
@@ -1769,11 +1729,11 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className="mt-2 line-clamp-2 text-[0.9375rem] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
+            <p className="mt-2 line-clamp-2 text-[0.9375rem] leading-snug text-zinc-600 dark:text-white/70">{item.rank?.summary || item.preview || "No preview available."}</p>
             {!behind && (
               <>
                 {hint && (
-                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-white/80 sm:hidden">
+                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-zinc-500 sm:hidden dark:text-white/70">
                     <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for {leftLabel} or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
                   </p>
                 )}
@@ -1785,7 +1745,7 @@ function SwipeCard({
                       fly(-1);
                     }}
                     title={`${leftLabel} (←)`}
-                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/15 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25 active:scale-[0.97]"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-zinc-100 text-sm font-bold text-ink ring-1 ring-black/[0.06] transition hover:bg-zinc-200 active:scale-[0.97] dark:bg-white/10 dark:text-white dark:ring-white/15 dark:hover:bg-white/20"
                   >
                     <span aria-hidden>←</span> {leftLabel}
                   </button>
@@ -1796,7 +1756,7 @@ function SwipeCard({
                       fly(1);
                     }}
                     title="Done (→)"
-                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-ink shadow-lg transition hover:bg-zinc-100 active:scale-[0.97]"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-bold text-white shadow-lg transition hover:bg-zinc-800 active:scale-[0.97] dark:bg-white dark:text-ink dark:hover:bg-zinc-100"
                   >
                     Done <span aria-hidden>→</span>
                   </button>
