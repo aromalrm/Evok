@@ -45,7 +45,8 @@ const justAdded = (item: FeedItem, now: Date) => {
 };
 
 /**
- * Sections in order: Just added (emails moved to To-do in the last day, newest first), Overdue, Today, Tomorrow, then each later day, then Follow up (you replied
+ * Sections in order: Overdue, then Just added (emails moved to To-do in the last day, newest
+ * first; D125), Today, Tomorrow, then each later day, then Follow up (you replied
  * and are waiting), then No date. Within a day, open tasks come first, then emails, then ticked
  * tasks. A ticked task is never overdue: it stays on its own day, faded.
  */
@@ -78,7 +79,7 @@ export function buildTimeline(tasks: TaskItem[], later: FeedItem[], now: Date): 
     (dayOf.get(a.key) ?? "").localeCompare(dayOf.get(b.key) ?? "") || rank(a) - rank(b);
 
   const later_days = [...byId.keys()].filter((k): k is `day:${string}` => k.startsWith("day:")).sort();
-  const ids: TimelineSectionId[] = ["just_added", "overdue", "today", "tomorrow", ...later_days, "follow_up", "no_date"];
+  const ids: TimelineSectionId[] = ["overdue", "just_added", "today", "tomorrow", ...later_days, "follow_up", "no_date"];
   const title = (id: TimelineSectionId) =>
     id === "just_added" ? "Just added" : id === "overdue" ? "Overdue" : id === "today" ? "Today" : id === "tomorrow" ? "Tomorrow" : id === "follow_up" ? "Follow up" : id === "no_date" ? "No date" : dayTitle(id.slice(4));
   return ids.flatMap((id) => {
