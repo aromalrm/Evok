@@ -149,6 +149,20 @@ export function Triage({
   }, [later]);
   // D86: the AI's tasks, shown at the top of To-do.
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  /** D128: the tasks a Done ticked, per email, so its Undo unticks exactly those. */
+  const tickedWith = useRef(new Map<string, string[]>());
+  /** Done finishes an email's tasks with it (the server does the same when the Done lands). */
+  const tickTasksOf = useCallback((threadIds: string[]) => {
+    const at = new Date().toISOString();
+    const ids = new Set(threadIds);
+    setTasks((prev) => {
+      const ticked = prev.filter((t) => ids.has(t.threadId) && !t.doneAt);
+      // (An updater can run twice in development: a Set keeps each task once.)
+      for (const t of ticked) tickedWith.current.set(t.threadId, [...new Set([...(tickedWith.current.get(t.threadId) ?? []), t.id])]);
+      const tickedIds = new Set(ticked.map((t) => t.id));
+      return ticked.length ? prev.map((t) => (tickedIds.has(t.id) ? { ...t, doneAt: at } : t)) : prev;
+    });
+  }, []);
   const [openThread, setOpenThread] = useState<FeedItem | null>(null);
   const [replyTo, setReplyTo] = useState<FeedItem | null>(null);
   const [threadVersion, setThreadVersion] = useState(0);
@@ -251,6 +265,21 @@ export function Triage({
     };
   }, [queue]);
 
+  /**
+   * D128: what the person just did on each email, and when. A list asked of the server just
+   * before an action reached it can still show the email in its old place; for a short while Evok
+   * trusts the person's own action over such an answer (new mail in the thread still shows).
+   */
+  const recent = useRef(new Map<string, { to: "done" | "later" | "inbox"; at: number }>());
+  const SETTLE_MS = 120_000;
+  const settled = useCallback((id: string, to: "done" | "later" | "inbox") => recent.current.set(id, { to, at: Date.now() }), []);
+  /** The emails a fresh answer for `view` must not bring back. */
+  const stale = useCallback((i: FeedItem, view: "inbox" | "later"): boolean => {
+    const r = recent.current.get(i.id);
+    if (!r || Date.now() - r.at > SETTLE_MS || r.to === view) return false;
+    return view === "later" || new Date(i.lastMessageAt).getTime() <= r.at;
+  }, []);
+
   /** Threads with an unsent done/later action stay hidden even if the server still lists them. */
   const hiddenIds = useCallback(() => {
     const hidden = new Set<string>();
@@ -259,8 +288,8 @@ export function Triage({
       else if (a.type === "undo") hidden.delete(a.threadId);
       else hidden.add(a.threadId);
     }
-    return hidden;
-  }, [queue]);
+    return (i: FeedItem) => hidden.has(i.id) || stale(i, "inbox");
+  }, [queue, stale]);
 
   // --- loading ----------------------------------------------------------------
   const prefetch = useCallback((list: FeedItem[]) => {
@@ -277,10 +306,9 @@ export function Triage({
       try {
         const page = await api<FeedPage>(`/api/feed${after ? `?cursor=${encodeURIComponent(after)}` : ""}`);
         const hidden = hiddenIds();
-        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        const fresh = page.items.filter((i) => !hidden(i));
         setItems((prev) => {
           const next = after && prev ? [...prev, ...fresh.filter((f) => !prev.some((p) => p.id === f.id))] : fresh;
-          if (!after) localStorage.setItem(FEED_CACHE, JSON.stringify(next.slice(0, 50)));
           return next;
         });
         setCursor(page.nextCursor);
@@ -302,12 +330,23 @@ export function Triage({
       const cached = JSON.parse(localStorage.getItem(FEED_CACHE) ?? "null") as FeedItem[] | null;
       const hidden = hiddenIds();
       // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from the local cache once
-      if (cached) setItems(cached.filter((i) => !hidden.has(i.id)));
+      if (cached) setItems(cached.filter((i) => !hidden(i)));
     } catch {
       /* ignore a corrupt cache */
     }
     void loadFeed(null);
   }, [loadFeed, hiddenIds]);
+
+  // D128: the saved copy follows every swipe, not only each load: saved at load time, a reload
+  // showed a Done email again until the server answered.
+  useEffect(() => {
+    if (!items) return;
+    try {
+      localStorage.setItem(FEED_CACHE, JSON.stringify(items.slice(0, 50)));
+    } catch {
+      /* storage full or blocked: the cache is only a head start */
+    }
+  }, [items]);
 
   // Live updates: re-check the first page every 15 s and when the tab regains focus.
   useEffect(() => {
@@ -316,7 +355,7 @@ export function Triage({
       try {
         const page = await api<FeedPage>("/api/feed");
         const hidden = hiddenIds();
-        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        const fresh = page.items.filter((i) => !hidden(i));
         setItems((prev) => (prev ? mergeFeed(prev, fresh, page.nextCursor === null) : fresh));
         if (page.counts) {
           setServerCounts(page.counts);
@@ -351,7 +390,7 @@ export function Triage({
         // Another label was picked meanwhile: this answer is for a list no longer shown.
         if (currentLabel.current !== l) return;
         const hidden = hiddenIds();
-        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        const fresh = page.items.filter((i) => !hidden(i));
         setLabelFeed((prev) =>
           prev && prev.label === l && after
             ? { label: l, items: [...prev.items, ...fresh.filter((f) => !prev.items.some((p) => p.id === f.id))], cursor: page.nextCursor }
@@ -393,14 +432,14 @@ export function Triage({
     api<{ items: FeedItem[] }>("/api/later")
       .then((r) => {
         const pending = queue?.pending() ?? [];
-        const fromServer = r.items.filter((i) => !pending.some((a) => a.threadId === i.id && a.type !== "later"));
+        const fromServer = r.items.filter((i) => !pending.some((a) => a.threadId === i.id && a.type !== "later") && !stale(i, "later"));
         const local = [...localLater.values()].filter((i) => !fromServer.some((s) => s.id === i.id));
         setLater([...local, ...fromServer]);
       })
       // At startup the list only fills the To-do count; a failure there must not take over the
       // inbox. On the To-do tab itself the person is looking at it, so they hear about it.
       .catch((err) => (navigator.onLine && tab === "later" ? onError(err) : undefined));
-  }, [tab, queue, onError, localLater]);
+  }, [tab, queue, onError, localLater, stale]);
 
   // D86: tasks load with the app (for the To-do count) and again each time To-do opens.
   useEffect(() => {
@@ -449,6 +488,8 @@ export function Triage({
       if (!queue || !firstAction(item.id)) return false;
       const fromLater = !item.autoTodo && (localLater.has(item.id) || !!laterRef.current?.some((i) => i.id === item.id));
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
+      settled(item.id, "done");
+      tickTasksOf([item.id]);
       removeFromInbox(item);
       // Done leaves To-do too (an AI-picked Needs action email is in both, D126).
       localLater.delete(item.id);
@@ -458,7 +499,7 @@ export function Triage({
       showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId, fromLater });
       return true;
     },
-    [queue, showToast, localLater],
+    [queue, showToast, localLater, settled, tickTasksOf],
   );
 
   /** Moves a thread to Later straight away, with no date: it stays there until moved back (D59). */
@@ -466,6 +507,7 @@ export function Triage({
     (item: FeedItem): boolean => {
       if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
+      settled(item.id, "later");
       removeFromInbox(item);
       setCleared((c) => c + 1);
       const snoozed = { ...item, snoozeUntil: null, addedAt: new Date().toISOString() };
@@ -475,7 +517,7 @@ export function Triage({
       showToast({ text: `Moved to To-do · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
       return true;
     },
-    [queue, showToast, localLater],
+    [queue, showToast, localLater, settled],
   );
 
   const moveToInbox = useCallback(
@@ -483,6 +525,7 @@ export function Triage({
       if (!queue) return;
       acted.current.delete(item.id);
       queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
+      settled(item.id, "inbox");
       localLater.delete(item.id);
       setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
       setItems((prev) => (prev ? [{ ...item, snoozeUntil: null }, ...prev] : prev));
@@ -492,7 +535,7 @@ export function Triage({
         return n;
       });
     },
-    [queue, localLater],
+    [queue, localLater, settled],
   );
 
   const unsubscribed = useCallback((item: FeedItem) => markDone(item, "Unsubscribed"), [markDone]);
@@ -504,6 +547,8 @@ export function Triage({
     const batchId = newClientActionId();
     queue.enqueue({ clientActionId: batchId, threadId: `bulk:${batchId}`, type: "bulk_done", threadIds: low.map((i) => i.id) });
     const ids = new Set(low.map((i) => i.id));
+    for (const id of ids) settled(id, "done");
+    tickTasksOf([...ids]);
     setItems((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
     setGone((g) => {
       const n = new Map(g);
@@ -512,7 +557,7 @@ export function Triage({
     });
     setCleared((c) => c + low.length);
     showToast({ text: `Cleared ${low.length} low priority`, items: low, clientActionId: batchId });
-  }, [queue, items, showToast]);
+  }, [queue, items, showToast, settled, tickTasksOf]);
 
   const undo = useCallback(() => {
     if (!toast || !queue) return;
@@ -524,6 +569,10 @@ export function Triage({
       for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: back }, 0);
     }
     const ids = new Set(toast.items.map((i) => i.id));
+    for (const id of ids) settled(id, toast.fromLater ? "later" : "inbox");
+    const unticked = new Set([...ids].flatMap((id) => tickedWith.current.get(id) ?? []));
+    for (const id of ids) tickedWith.current.delete(id);
+    if (unticked.size) setTasks((prev) => prev.map((t) => (unticked.has(t.id) ? { ...t, doneAt: null } : t)));
     if (toast.fromLater) {
       for (const item of toast.items) localLater.set(item.id, item);
       setGone((g) => new Map([...g].filter(([id]) => !ids.has(id))));
@@ -543,7 +592,7 @@ export function Triage({
       return toast.items.length === 1 ? [...toast.items, ...rest] : [...rest, ...toast.items].sort(byRank);
     });
     setToast(null);
-  }, [toast, queue, localLater]);
+  }, [toast, queue, localLater, settled]);
 
   const correctRank = useCallback(
     async (item: FeedItem, score: number | null) => {
@@ -614,7 +663,7 @@ export function Triage({
     setReplyTo(null);
     setAiReply(null);
     threadCache.delete(item.id);
-    if (done && tab === "inbox") markDone(item, "Sent and done");
+    if (done) markDone(item, "Sent and done");
     else {
       setThreadVersion((v) => v + 1);
       setToastMessage(`Reply sent to ${senderName(item)}`);
@@ -1044,7 +1093,7 @@ export function Triage({
           threadId={replyTo.id}
           to={senderName(replyTo)}
           subject={replyTo.subject}
-          canMarkDone={tab === "inbox" && !!items?.some((i) => i.id === replyTo.id)}
+          canMarkDone={!!items?.some((i) => i.id === replyTo.id) || !!later?.some((i) => i.id === replyTo.id)}
           onClose={() => setReplyTo(null)}
           onAuthError={onError}
           onDraftWithAi={(points, files) => setAiReply({ points, files })}

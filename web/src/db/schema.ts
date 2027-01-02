@@ -1,6 +1,7 @@
 // Tables follow docs/PRD.md "Data model and API" (plus the decisions in its log).
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   customType,
   date,
@@ -72,6 +73,11 @@ export const threads = pgTable(
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull(),
     state: threadState("state").notNull().default("inbox"),
     snoozeUntil: timestamp("snooze_until", { withTimezone: true }),
+    /**
+     * D128: Gmail's version of this thread (its historyId): the last Gmail change Evok holds. A
+     * copy from Gmail older than this is stale and never overwrites a newer change (a Done).
+     */
+    gmailHistoryId: bigint("gmail_history_id", { mode: "number" }),
   },
   (t) => [
     uniqueIndex("threads_account_gmail_id").on(t.accountId, t.gmailThreadId),

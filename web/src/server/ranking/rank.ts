@@ -10,7 +10,7 @@ import { overTokenCap, recordUsage } from "../limits";
 import { buildNotice, NOTIFY_MAX_AGE_MS, notifyThreshold, type Notifier } from "../notify";
 import { toPreview } from "../sanitize";
 import { parseAddress, parseThread, type ParsedThread } from "../sync/parse";
-import { upsertThread } from "../sync/store";
+import { storeThread } from "../sync/store";
 import type { Ranker, RankTask } from "./ai";
 import { applyRules, clampScore, senderAdjustment } from "./rules";
 
@@ -204,7 +204,9 @@ export async function rankPending(
       if (gmail) {
         try {
           parsed = parseThread(await gmail.getThread(gmailThreadId));
-          if (parsed) await upsertThread(db, account.id, parsed);
+          // A stale copy (a Done landed while it was read): not ranked now, nor notified about. If
+          // it is still in the inbox and unranked, the next run ranks it (D128).
+          if (parsed && !(await storeThread(db, account.id, parsed)).stored) continue;
         } catch (err) {
           // D88: Gmail is busy. Rank from the stored copy instead of leaving the card unranked.
           if (!(err instanceof GmailBudgetError || isGmailRateLimit(err))) throw err;
@@ -252,6 +254,7 @@ export async function storedThread(db: Db, threadId: string): Promise<ParsedThre
     subject: t.subject,
     lastMessageAt: t.lastMessageAt,
     state: "inbox",
+    historyId: null, // only used for ranking, never stored
     messages: rows.map((m) => ({
       gmailMessageId: m.gmailMessageId,
       from: m.from,

@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts, actions, threads, type Account } from "@/db/schema";
+import { accounts, actions, messages, tasks, threads, type Account } from "@/db/schema";
 import { GoogleApiError, isGmailRateLimit } from "./google/fetch";
-import type { GmailClient } from "./google/gmail";
+import type { GmailClient, GmailThread } from "./google/gmail";
+import { historyNumber } from "./sync/parse";
 import { HttpError } from "./http";
 
 export const LATER_LABEL = "Later";
@@ -60,6 +61,8 @@ export async function applyAction(
   input: ActionInput,
   gmailFor: (account: Account) => GmailClient,
   now = new Date(),
+  /** D128: the server's own retry: do nothing if a newer action on the thread exists. */
+  opts: { onlyIfLatest?: boolean } = {},
 ): Promise<ActionResult> {
   const [row] = await db
     .select({ thread: threads, account: accounts })
@@ -98,17 +101,30 @@ export async function applyAction(
       .onConflictDoNothing({ target: actions.clientActionId });
   }
 
+  if (opts.onlyIfLatest && existing) {
+    const [newer] = await db
+      .select({ id: actions.id })
+      .from(actions)
+      .where(and(eq(actions.threadId, thread.id), sql`${actions.createdAt} > ${existing.createdAt}`))
+      .limit(1);
+    if (newer) return result(thread.state, thread.snoozeUntil);
+  }
+
   const gmail = gmailFor(account);
   let state: typeof thread.state;
   let snoozeUntil: Date | null = null;
+  // D128: Gmail answers a label change with the thread as it now is: its version and each
+  // message's labels. Both are stored, so no older copy (a sync that was mid-read) can undo it.
+  let after: GmailThread | null = null;
+  let gone = false;
   try {
     if (input.type === "done") {
       const remove = ["INBOX"];
       if (thread.state === "later") remove.push(await laterLabelId(gmail, account.id));
-      await gmail.modifyThread(thread.gmailThreadId, { removeLabelIds: remove });
+      after = await gmail.modifyThread(thread.gmailThreadId, { removeLabelIds: remove });
       state = "done";
     } else if (input.type === "later") {
-      await gmail.modifyThread(thread.gmailThreadId, {
+      after = await gmail.modifyThread(thread.gmailThreadId, {
         addLabelIds: [await laterLabelId(gmail, account.id)],
         removeLabelIds: ["INBOX"],
       });
@@ -116,12 +132,13 @@ export async function applyAction(
       snoozeUntil = input.snoozeUntil ?? null;
     } else {
       const remove = thread.state === "later" ? [await laterLabelId(gmail, account.id)] : [];
-      await gmail.modifyThread(thread.gmailThreadId, { addLabelIds: ["INBOX"], removeLabelIds: remove });
+      after = await gmail.modifyThread(thread.gmailThreadId, { addLabelIds: ["INBOX"], removeLabelIds: remove });
       state = "inbox";
     }
   } catch (err) {
     if (err instanceof GoogleApiError && err.status === 404) {
       state = "done"; // deleted in Gmail: nothing left to triage
+      gone = true;
     } else {
       await db.update(actions).set({ status: "failed" }).where(eq(actions.clientActionId, input.clientActionId));
       // D87: "too many requests" goes back as 429 with a wait, so the phone slows down.
@@ -130,8 +147,43 @@ export async function applyAction(
     }
   }
 
+  const version = historyNumber(after?.historyId);
+  const labelled = (after?.messages ?? []).filter((m) => m.labelIds);
   await db.transaction(async (tx) => {
-    await tx.update(threads).set({ state, snoozeUntil }).where(eq(threads.id, thread.id));
+    await tx
+      .update(threads)
+      .set({ state, snoozeUntil, ...(version ? { gmailHistoryId: sql`greatest(${threads.gmailHistoryId}, ${version})` } : {}) })
+      .where(eq(threads.id, thread.id));
+    // Stored labels follow Gmail's: left with INBOX, one later label change on a message would
+    // recompute the thread as back in the inbox.
+    if (labelled.length) {
+      const byId = new Map(labelled.map((m) => [m.id, m.labelIds!]));
+      const rows = await tx
+        .select({ id: messages.id, gmailId: messages.gmailMessageId })
+        .from(messages)
+        .where(and(eq(messages.threadId, thread.id), inArray(messages.gmailMessageId, [...byId.keys()])));
+      for (const r of rows) await tx.update(messages).set({ labels: byId.get(r.gmailId)! }).where(eq(messages.id, r.id));
+    }
+    // D128: Done finishes the email, tasks found in it included (the developer picked "Tick them
+    // too"). They are ticked at the action's own time, so leaving done (Undo, back to the inbox,
+    // To-do) unticks exactly those, never one ticked by hand.
+    const [self] = await tx.select({ createdAt: actions.createdAt }).from(actions).where(eq(actions.clientActionId, input.clientActionId));
+    const inThread = tx.select({ id: messages.id }).from(messages).where(eq(messages.threadId, thread.id));
+    if (input.type === "done" && self) {
+      await tx.update(tasks).set({ doneAt: self.createdAt }).where(and(inArray(tasks.messageId, inThread), isNull(tasks.doneAt)));
+    } else if (thread.state === "done" && self && !gone) {
+      const [lastDone] = await tx
+        .select({ createdAt: actions.createdAt })
+        .from(actions)
+        .where(and(eq(actions.threadId, thread.id), eq(actions.type, "done"), eq(actions.status, "applied"), lt(actions.createdAt, self.createdAt), ne(actions.clientActionId, input.clientActionId)))
+        .orderBy(desc(actions.createdAt))
+        .limit(1);
+      // Only while that Done is still why the thread is done: no new mail came in since (which
+      // brought it back, then it was archived some other way).
+      if (lastDone && thread.lastMessageAt <= lastDone.createdAt) {
+        await tx.update(tasks).set({ doneAt: null }).where(and(inArray(tasks.messageId, inThread), eq(tasks.doneAt, lastDone.createdAt)));
+      }
+    }
     await tx.update(actions).set({ status: "applied" }).where(eq(actions.clientActionId, input.clientActionId));
   });
   return result(state, snoozeUntil);

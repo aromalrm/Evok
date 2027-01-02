@@ -388,3 +388,9 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 
 - History entries hold only a fixed hash (`#compose`, `#email`, `#reply`, `#todo`) and a depth number (`evokDepth`), never email data. Next.js copies its own router state into each entry, so a back press never triggers a full reload.
 - Only a fixed set of screens writes history, one step each. The Discard sheet only changes local state. Nothing new is sent to the server: an Undo of a To-do Done sends the existing `later` action through the usual queue, which stays user-scoped.
+
+## D128: a Done stays done
+
+- The new column holds only Gmail's numeric history id. The advisory lock key is a hash of the account id and the Gmail thread id, and lives only for one transaction.
+- The server retry replays only actions the signed-in user made, with their own clientActionId and the same user-scoped `applyAction`. It is limited to 24 h, one action per inbox per minute and 8 s per run, so it adds no unbounded Gmail load.
+- The task ticks change only tasks on the same thread. The retry logs only error names, never email data.

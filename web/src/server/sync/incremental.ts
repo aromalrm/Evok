@@ -4,8 +4,8 @@ import type { Db } from "@/db";
 import { accounts, messages, threads, type Account } from "@/db/schema";
 import { GoogleApiError } from "../google/fetch";
 import type { GmailClient, GmailHistoryRecord } from "../google/gmail";
-import { parseThread, type ParsedThread } from "./parse";
-import { upsertThread } from "./store";
+import { historyNumber, parseThread, type ParsedThread } from "./parse";
+import { storeThread } from "./store";
 
 export type SyncResult = {
   threadsUpdated: number;
@@ -53,7 +53,12 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<v
  * coming back to the inbox, or a change the record doesn't spell out.
  */
 /** `after`: the message's labels once changed, when Gmail sent them; else the changes alone. */
-type LabelChange = { threadId: string; add: Set<string>; remove: Set<string>; after: string[] | null };
+/**
+ * A message's label edits, one per history record, in order. D128: each is applied or skipped on
+ * its own, by its record's id against the thread's version (a newer Done or fetch wins).
+ */
+type LabelEdit = { record: number; add: string[]; remove: string[]; after: string[] | null };
+type LabelChange = { threadId: string; edits: LabelEdit[] };
 type HistoryRef = { message?: { id: string; threadId: string; labelIds?: string[] }; labelIds?: string[] };
 type Known = { messages: Map<string, { id: string; threadId: string; labels: string[] }>; threads: Set<string> };
 
@@ -129,12 +134,9 @@ function readRecord(record: GmailHistoryRecord, known: Known, changes: Map<strin
     if (!spelled) return void fetch.add(m.threadId);
     edits.push(() => {
       let c = changes.get(m.id);
-      if (!c) changes.set(m.id, (c = { threadId: m.threadId, add: new Set(), remove: new Set(), after: null }));
-      if (m.labelIds) c.after = [...m.labelIds];
-      for (const l of ref.labelIds ?? []) {
-        (added ? c.add : c.remove).add(l);
-        (added ? c.remove : c.add).delete(l);
-      }
+      if (!c) changes.set(m.id, (c = { threadId: m.threadId, edits: [] }));
+      const list = ref.labelIds ?? [];
+      c.edits.push({ record: historyNumber(record.id) ?? 0, add: added ? list : [], remove: added ? [] : list, after: m.labelIds ? [...m.labelIds] : null });
     });
   };
   for (const ref of labelsAdded ?? []) relabel(ref, true);
@@ -158,13 +160,45 @@ async function advanceHistoryId(db: Db, accountId: string, historyId: string) {
 /**
  * Applies label changes to stored messages and updates their threads' state by the same rule as a
  * full fetch (parse.ts: in the inbox when any message has INBOX; a snoozed thread stays "later").
+ * D128: an edit from a record Evok already holds a newer version of (a Done made in Evok, or a
+ * later fetch) is skipped, each on its own, and each thread's version moves up to the newest
+ * record applied. Rows are locked in id order, so two syncs at once can't deadlock.
  */
-async function applyLabels(db: Db, changes: { id: string; threadId: string; labels: string[] }[]): Promise<number> {
+async function applyLabels(db: Db, changes: { id: string; threadId: string; labels: string[]; edits: LabelEdit[] }[]): Promise<number> {
   if (changes.length === 0) return 0;
-  const touched = [...new Set(changes.map((c) => c.threadId))];
+  const touched = [...new Set(changes.map((c) => c.threadId))].sort();
+  let changed = 0;
   await db.transaction(async (tx) => {
-    for (const c of changes) await tx.update(messages).set({ labels: c.labels }).where(eq(messages.id, c.id));
+    const held = new Map<string, number | null>();
     for (let i = 0; i < touched.length; i += 500) {
+      const rows = await tx
+        .select({ id: threads.id, version: threads.gmailHistoryId })
+        .from(threads)
+        .where(inArray(threads.id, touched.slice(i, i + 500)))
+        .orderBy(threads.id)
+        .for("update");
+      for (const r of rows) held.set(r.id, r.version);
+    }
+    const newest = new Map<string, number>();
+    const relabelled = new Set<string>();
+    for (const c of changes) {
+      const v = held.get(c.threadId) ?? null;
+      let labels = c.labels;
+      for (const e of c.edits) {
+        if (v !== null && e.record > 0 && e.record <= v) continue;
+        labels = e.after ?? [...new Set([...labels.filter((l) => !e.remove.includes(l)), ...e.add])];
+        if (e.record > (newest.get(c.threadId) ?? 0)) newest.set(c.threadId, e.record);
+      }
+      if (labels.length === c.labels.length && labels.every((l) => c.labels.includes(l))) continue;
+      await tx.update(messages).set({ labels }).where(eq(messages.id, c.id));
+      relabelled.add(c.threadId);
+    }
+    for (const [id, record] of newest) {
+      await tx.update(threads).set({ gmailHistoryId: sql`greatest(${threads.gmailHistoryId}, ${record})` }).where(eq(threads.id, id));
+    }
+    const moved = [...relabelled].sort();
+    changed = moved.length;
+    for (let i = 0; i < moved.length; i += 500) {
       await tx
         .update(threads)
         .set({
@@ -173,10 +207,10 @@ async function applyLabels(db: Db, changes: { id: string; threadId: string; labe
             when ${threads.state} = 'later' then 'later'::thread_state
             else 'done'::thread_state end`,
         })
-        .where(inArray(threads.id, touched.slice(i, i + 500)));
+        .where(inArray(threads.id, moved.slice(i, i + 500)));
     }
   });
-  return touched.length;
+  return changed;
 }
 
 /**
@@ -234,13 +268,12 @@ export async function syncAccount(
     throw err;
   }
 
-  const relabel: { id: string; threadId: string; labels: string[] }[] = [];
+  const relabel: { id: string; threadId: string; labels: string[]; edits: LabelEdit[] }[] = [];
   for (const [id, c] of changes) {
     if (fetch.has(c.threadId)) continue; // the fetch brings every label of that thread
     const m = known.messages.get(id);
     if (!m) continue;
-    const labels = c.after ?? [...new Set([...m.labels.filter((l) => !c.remove.has(l)), ...c.add])];
-    if (labels.length !== m.labels.length || labels.some((l) => !m.labels.includes(l))) relabel.push({ id: m.id, threadId: m.threadId, labels });
+    relabel.push({ id: m.id, threadId: m.threadId, labels: m.labels, edits: c.edits }); // stored labels; edits applied in order
   }
   let updated = await applyLabels(db, relabel);
   let deleted = 0;
@@ -248,8 +281,8 @@ export async function syncAccount(
     try {
       const parsed = parseThread(await gmail.getThread(gmailThreadId));
       if (parsed) {
-        await upsertThread(db, account.id, parsed);
-        await opts.onThread?.(parsed);
+        // A stale copy (a Done landed while it was read) is neither stored nor ranked (D128).
+        if ((await storeThread(db, account.id, parsed)).stored) await opts.onThread?.(parsed);
         updated++;
         return;
       }
