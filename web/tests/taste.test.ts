@@ -232,3 +232,30 @@ describe("drafts follow the taste", () => {
     expect(msg.match(/<\/taste>/g)).toHaveLength(1);
   });
 });
+
+describe("Taste learns only the person's own words", async () => {
+  const { ownWords } = await import("@/server/taste");
+  it("drops the quoted email in every shape it comes in", () => {
+    expect(ownWords("Sounds good, see you then.\n\nOn Mon, Jan 4, 2027 at 9:00 AM Ada Lovelace <\nada@example.com> wrote:\n> Lunch?", "")).toBe("Sounds good, see you then.");
+    // A short copy: one flattened line.
+    expect(ownWords("Sounds good. On Mon, Jan 4, 2027 at 9:00 AM Ada <ada@example.com> wrote: Lunch on Friday?", "")).toBe("Sounds good.");
+    expect(ownWords("Will do.\n\n-----Original Message-----\nFrom: Sam\nPlease send it", "")).toBe("Will do.");
+    expect(ownWords("Thanks!\n________________________________\nFrom: Sam <s@x.com>\nSent: Monday", "")).toBe("Thanks!");
+    const gmail = '<div dir="ltr">Yes, Friday works.</div><br><div class="gmail_quote"><div class="gmail_attr">On Mon, Ada wrote:</div><blockquote>Lunch Friday? Long text from Ada.</blockquote></div>';
+    expect(ownWords("", gmail)).toBe("Yes, Friday works.");
+    const outlook = '<p>Approved.</p><div id="divRplyFwdMsg"><b>From:</b> Sam<br><b>Sent:</b> Monday</div><p>Can you approve?</p>';
+    expect(ownWords("", outlook)).toBe("Approved.");
+    expect(ownWords("On Monday I'll send the deck to the team.", "")).toBe("On Monday I'll send the deck to the team.");
+  });
+});
+
+describe("Taste's quote search stays fast on crafted mail", async () => {
+  const { ownWords } = await import("@/server/taste");
+  it("reads a megabyte of worst-case text and HTML quickly", () => {
+    const t0 = performance.now();
+    ownWords("On ".repeat(400_000) + "x".repeat(300), "");
+    ownWords("From: " + "a ".repeat(500_000), "");
+    ownWords("", `<div class="${"a ".repeat(500_000)}">hi</div>`);
+    expect(performance.now() - t0).toBeLessThan(1500);
+  });
+});

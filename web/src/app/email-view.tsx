@@ -5,6 +5,8 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { swipePoint, usePageZoomed, type SwipeInput } from "@/lib/swipe";
 import type { ThreadMessage } from "@/server/threads";
 import type { Invite } from "@/server/invite";
+import { ApiError } from "@/lib/api";
+import { ANSWER_LABEL, calendarAccessUrl, readStatus, rememberAnswer, sendAnswer, type Answer, type InviteRef, type InviteStatus } from "./invite-answer";
 
 /**
  * The email exactly as it was sent (D61): every message of a thread, full width on phones, with
@@ -148,24 +150,131 @@ function InviteCard({ invite }: { invite: Invite }) {
   const when = invite.allDay ? `${weekday}, all day` : `${weekday}, ${time(start)}${invite.end ? ` – ${time(new Date(invite.end))}` : ""}`;
   const cancelled = invite.method === "CANCEL";
   return (
-    <section aria-label="Calendar invite" className="mx-4 mb-3 mt-1 flex gap-4 rounded-2xl border border-zinc-200/80 bg-zinc-50 p-4 sm:mx-6 dark:border-zinc-800 dark:bg-zinc-900">
-      <div aria-hidden className={`flex h-16 w-14 shrink-0 flex-col overflow-hidden rounded-xl bg-white text-center shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-700 ${cancelled ? "opacity-50" : ""}`}>
-        <span className="bg-cherry py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-white">{month}</span>
-        <span className="flex flex-1 items-center justify-center text-2xl font-bold tracking-tight">{day}</span>
+    <section aria-label="Calendar invite" className="mx-4 mb-3 mt-1 rounded-2xl border border-zinc-200/80 bg-zinc-50 p-4 sm:mx-6 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex gap-4">
+        <div aria-hidden className={`flex h-16 w-14 shrink-0 flex-col overflow-hidden rounded-xl bg-white text-center shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-700 ${cancelled ? "opacity-50" : ""}`}>
+          <span className="bg-cherry py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-white">{month}</span>
+          <span className="flex flex-1 items-center justify-center text-2xl font-bold tracking-tight">{day}</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          {cancelled && <p className="text-xs font-bold uppercase tracking-wide text-cherry">Cancelled</p>}
+          <p className={`font-semibold leading-snug ${cancelled ? "line-through decoration-zinc-400" : ""}`}>{invite.title}</p>
+          <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{when}</p>
+          {invite.location && <p className="truncate text-sm text-zinc-500">{invite.location}</p>}
+          {invite.organizer && <p className="truncate text-xs text-zinc-500">From {invite.organizer}</p>}
+        </div>
       </div>
-      <div className="min-w-0 flex-1">
-        {cancelled && <p className="text-xs font-bold uppercase tracking-wide text-cherry">Cancelled</p>}
-        <p className={`font-semibold leading-snug ${cancelled ? "line-through decoration-zinc-400" : ""}`}>{invite.title}</p>
-        <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{when}</p>
-        {invite.location && <p className="truncate text-sm text-zinc-500">{invite.location}</p>}
-        {invite.organizer && <p className="truncate text-xs text-zinc-500">From {invite.organizer}</p>}
-        {!cancelled && (
-          <a href={googleCalendarLink(invite)} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-white hover:bg-zinc-800 dark:bg-white dark:text-ink dark:hover:bg-zinc-200">
-            Add to Google Calendar
-          </a>
-        )}
-      </div>
+      {!cancelled && (invite.uid && invite.accountId ? (
+        <InviteAnswer invite={invite} accountId={invite.accountId} uid={invite.uid} recurrenceId={invite.recurrenceId ?? null} />
+      ) : (
+        <AddToCalendar invite={invite} />
+      ))}
     </section>
+  );
+}
+
+function AddToCalendar({ invite }: { invite: Invite }) {
+  return (
+    <a href={googleCalendarLink(invite)} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-white hover:bg-zinc-800 dark:bg-white dark:text-ink dark:hover:bg-zinc-200">
+      Add to Google Calendar
+    </a>
+  );
+}
+
+const ANSWER_ORDER: Answer[] = ["accepted", "tentative", "declined"];
+
+/**
+ * D120: Yes / Maybe / No, as in Gmail, answered in the person's Google Calendar (the organizer is
+ * told). The first time, Google asks once for calendar access; the tap is kept and sent on return.
+ */
+function InviteAnswer({ invite, accountId, uid, recurrenceId }: { invite: Invite } & InviteRef) {
+  const [status, setStatus] = useState<InviteStatus | null>(null);
+  const [busy, setBusy] = useState<Answer | null>(null);
+  const [ask, setAsk] = useState<Answer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    readStatus({ accountId, uid, recurrenceId })
+      .then((s) => live && setStatus(s))
+      .catch(() => live && setStatus({ state: "open" }));
+    return () => {
+      live = false;
+    };
+  }, [accountId, uid, recurrenceId]);
+
+  if (status?.state === "not_invited") return null;
+  if (status?.state === "not_in_calendar") return <AddToCalendar invite={invite} />;
+
+  const chosen = busy ?? (status?.state === "answered" ? status.answer : null);
+  const answer = async (a: Answer) => {
+    if (busy) return;
+    setError(null);
+    if (status?.state === "needs_permission") return setAsk(a);
+    setBusy(a);
+    try {
+      const s = await sendAnswer({ accountId, uid, recurrenceId, answer: a });
+      if (s.state === "needs_permission") setAsk(a);
+      else setStatus(s);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : "";
+      if (code === "not_in_calendar") setStatus({ state: "not_in_calendar" });
+      else setError(code === "calendar_not_enabled" ? "Answering invites isn't switched on yet." : "Couldn't send your answer. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="mt-3.5">
+      <p className="mb-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+        {status?.state === "answered" ? `You said ${ANSWER_LABEL[status.answer]}. The organizer knows.` : "Going?"}
+      </p>
+      <div role="group" aria-label="Your answer" className="grid grid-cols-3 gap-1.5">
+        {ANSWER_ORDER.map((a) => {
+          const on = chosen === a;
+          return (
+            <button
+              key={a}
+              type="button"
+              aria-pressed={on}
+              disabled={!!busy || status === null}
+              onClick={() => void answer(a)}
+              className={`h-10 rounded-full text-sm font-bold transition active:scale-[0.97] disabled:opacity-60 ${
+                on
+                  ? a === "declined"
+                    ? "bg-ink text-white dark:bg-white dark:text-ink"
+                    : "bg-cherry text-white shadow-[0_8px_18px_-10px_rgb(210_4_45/0.8)]"
+                  : "bg-white text-ink ring-1 ring-zinc-200 hover:ring-zinc-300 dark:bg-zinc-950 dark:text-white dark:ring-zinc-700"
+              }`}
+            >
+              {busy === a ? "…" : ANSWER_LABEL[a]}
+            </button>
+          );
+        })}
+      </div>
+      {error && <p role="alert" className="mt-2 text-xs font-semibold text-cherry">{error}</p>}
+      {ask && (
+        <div role="dialog" aria-label="Allow calendar access" className="mt-3 rounded-xl bg-white p-3.5 ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-700">
+          <p className="text-sm font-semibold text-ink dark:text-white">Let Evok answer invites?</p>
+          <p className="mt-0.5 text-[0.8125rem] leading-snug text-zinc-600 dark:text-zinc-400">
+            Google asks once for calendar access. Evok only sets your answer; your calendar stays in Google.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <a
+              href={calendarAccessUrl(accountId)}
+              onClick={() => rememberAnswer({ accountId, uid, recurrenceId, answer: ask, title: invite.title })}
+              className="rounded-full bg-cherry px-4 py-2 text-[0.8125rem] font-bold text-white hover:bg-cherry-deep"
+            >
+              Continue with Google
+            </a>
+            <button type="button" onClick={() => setAsk(null)} className="rounded-full px-3 py-2 text-[0.8125rem] font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900">
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

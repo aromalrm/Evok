@@ -23,6 +23,7 @@ ORGANIZER;CN="Priya N":mailto:priya@example.com`).replace("the\r\nfinance", "th\
       location: "Room 4, second floor",
       organizer: "Priya N",
       method: "REQUEST",
+      uid: null, recurrenceId: null,
     });
   });
 
@@ -61,12 +62,12 @@ ORGANIZER;CN="Priya N":mailto:priya@example.com`).replace("the\r\nfinance", "th\
   });
 
   it("builds a Google Calendar link with the details filled in", () => {
-    const url = new URL(googleCalendarLink({ title: "Lunch & plans", start: "2027-01-14T12:00:00.000Z", end: null, allDay: false, location: "Cafe", organizer: null, method: "REQUEST" }));
+    const url = new URL(googleCalendarLink({ title: "Lunch & plans", start: "2027-01-14T12:00:00.000Z", end: null, allDay: false, location: "Cafe", organizer: null, method: "REQUEST", uid: null, recurrenceId: null }));
     expect(url.hostname).toBe("calendar.google.com");
     expect(url.searchParams.get("text")).toBe("Lunch & plans");
     expect(url.searchParams.get("dates")).toBe("20270114T120000Z/20270114T130000Z");
     expect(url.searchParams.get("location")).toBe("Cafe");
-    const day = new URL(googleCalendarLink({ title: "Off", start: "2027-02-01T00:00:00.000Z", end: null, allDay: true, location: null, organizer: null, method: "REQUEST" }));
+    const day = new URL(googleCalendarLink({ title: "Off", start: "2027-02-01T00:00:00.000Z", end: null, allDay: true, location: null, organizer: null, method: "REQUEST", uid: null, recurrenceId: null }));
     expect(day.searchParams.get("dates")).toBe("20270201/20270202");
   });
 });

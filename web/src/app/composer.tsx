@@ -124,7 +124,10 @@ export function Composer({
   const learnStyle = async () => {
     setLearning("busy");
     try {
-      await api("/api/taste/learn", { method: "POST" });
+      const taste = await api<{ enabled: boolean }>("/api/taste/learn", { method: "POST" });
+      // Tapping Learn my style here asks for drafts in the person's style: if Taste was switched
+      // off in Settings, switch it back on, or the rewrite would ignore what was just learned.
+      if (!taste.enabled) await api("/api/taste", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: true }) });
       setLearning("done");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onAuthError(err);

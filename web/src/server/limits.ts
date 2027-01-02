@@ -29,6 +29,8 @@ export const RATE_LIMITS = {
   // D113 Taste: reading, editing and switching; learning calls the model, so only a few a day.
   taste: { limit: 30, windowSeconds: 60 },
   taste_learn: { limit: 5, windowSeconds: 86_400 },
+  // D120: reading and answering calendar invites (one Calendar call or two each).
+  invite: { limit: 60, windowSeconds: 60 },
 } as const;
 
 export type RateBucket = keyof typeof RATE_LIMITS;

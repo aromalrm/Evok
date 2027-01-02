@@ -94,12 +94,25 @@ export async function getUserEmail(db: Db, userId: string): Promise<string> {
   return row.email;
 }
 
-/** Drops a cached access token (account deletion). */
+/** Drops a cached access token (account deletion; D120: after new permissions, so the next token has them). */
 export function forgetAccessToken(accountId: string) {
   tokenCache.delete(accountId);
 }
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+/** A Google access token for this account, from the cache unless `forceRefresh` (after a 401). */
+export async function accessTokenFor(
+  account: Pick<Account, "id" | "refreshTokenEnc">,
+  forceRefresh = false,
+  f: typeof fetch = fetch,
+): Promise<string> {
+  const cached = tokenCache.get(account.id);
+  if (!forceRefresh && cached && cached.expiresAt - 60_000 > Date.now()) return cached.token;
+  const { accessToken, expiresAt } = await refreshAccessToken(decrypt(account.refreshTokenEnc), f);
+  tokenCache.set(account.id, { token: accessToken, expiresAt });
+  return accessToken;
+}
 
 /**
  * `retries`: fewer for screens someone is waiting on, so a busy Gmail answers in a second, not ten.
@@ -115,13 +128,7 @@ export function gmailForAccount(
 ): GmailClient {
   const db = getDb();
   return new GmailClient(
-    async (forceRefresh) => {
-      const cached = tokenCache.get(account.id);
-      if (!forceRefresh && cached && cached.expiresAt - 60_000 > Date.now()) return cached.token;
-      const { accessToken, expiresAt } = await refreshAccessToken(decrypt(account.refreshTokenEnc), f);
-      tokenCache.set(account.id, { token: accessToken, expiresAt });
-      return accessToken;
-    },
+    (forceRefresh) => accessTokenFor(account, forceRefresh, f),
     {
       fetch: f,
       retries,

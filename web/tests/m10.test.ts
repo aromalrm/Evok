@@ -139,7 +139,7 @@ describe("linking Google accounts (M10)", () => {
     oauth.exchangeCode.mockResolvedValue({ access_token: "a", expires_in: 3600, refresh_token: "r", id_token: "id", scope: GMAIL_SCOPE });
     oauth.verifyIdToken.mockResolvedValue({ sub: "sub-other@example.com", email: "other@example.com", name: "o" });
     const res = await callback(await req("/api/auth/google/callback?code=c&state=s", user.id, { cookies: ["evok_oauth_state=s", "evok_oauth_mode=add"] }));
-    expect(res.headers.get("location")).toBe(`${BASE}/?auth_error=account_in_use`);
+    expect(res.headers.get("location")).toBe(`${BASE}/?account_error=account_in_use`);
   });
 });
 

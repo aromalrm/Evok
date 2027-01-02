@@ -98,14 +98,49 @@ export async function tasteForDrafts(db: Db, userId: string): Promise<string[]> 
   return t.enabled ? t.lines : [];
 }
 
+/**
+ * Where the quoted email starts in an HTML reply: Gmail's quote block, a blockquote, Outlook's
+ * reply header, Yahoo's quote. Everything from there on is the other person's words. Found with
+ * plain substring search (linear), then cut at the tag that holds the marker.
+ */
+const QUOTE_MARKERS = ["gmail_quote", "gmail_attr", "yahoo_quoted", "divrplyfwdmsg", "appendonsend", "<blockquote"];
+
+function beforeHtmlQuote(html: string): string {
+  const lower = html.toLowerCase();
+  let at = -1;
+  for (const m of QUOTE_MARKERS) {
+    const i = lower.indexOf(m);
+    if (i >= 0 && (at < 0 || i < at)) at = i;
+  }
+  if (at < 0) return html;
+  const tag = html.lastIndexOf("<", at);
+  return html.slice(0, tag >= 0 ? tag : at);
+}
+
+/**
+ * Where the quoted email starts in plain text, also when the text is one flattened line (HTML-only
+ * mail and short copies): "On Mon, Jan 5, 2027, Ada <ada@x.com> wrote:" (Gmail, Apple, wrapped or
+ * not), Outlook's "-----Original Message-----" and "From: … Sent:" headers, a line of underscores.
+ * Every repeat is bounded and the text searched is capped (TEXT_SCAN), so a crafted email can't
+ * make it slow.
+ */
+const QUOTE_TEXT = /(?:^|\s)On\s[^\n]{0,200}?(?:\n[^\n]{0,200}?)?\swrote:|-{2,10}\s{0,3}Original Message\s{0,3}-{2,10}|^_{10,80}\s{0,5}$|\bFrom:\s[^\n]{1,200}?\s(?:Sent|Date):\s/im;
+/** The person's own words come first; this is far more than the 1500 characters kept. */
+const TEXT_SCAN = 8000;
+const HTML_SCAN = 200_000;
+
+const beforeTextQuote = (body: string) => {
+  const head = body.slice(0, TEXT_SCAN);
+  const at = head.search(QUOTE_TEXT);
+  return at >= 0 ? head.slice(0, at) : head;
+};
+
 /** Body text for the learner: the user's own words only (quoted replies and signatures' links dropped). */
-function ownWords(text: string, html: string): string {
+export function ownWords(text: string, html: string): string {
   const body = text
     ? text.split(/\r?\n/).filter((l) => !l.trim().startsWith(">")).join("\n")
-    : toPreview(null, html || null, SAMPLE_CHARS * 2);
-  // Stop at the quoted thread ("On Mon, Ada wrote:"), then cap.
-  const cut = body.search(/^\s*On .{4,200}wrote:\s*$/im);
-  const own = (cut >= 0 ? body.slice(0, cut) : body).trim();
+    : toPreview(null, html ? beforeHtmlQuote(html.slice(0, HTML_SCAN)) : null, SAMPLE_CHARS * 2);
+  const own = beforeTextQuote(body).trim();
   return own.length > SAMPLE_CHARS ? `${own.slice(0, SAMPLE_CHARS)} […]` : own;
 }
 

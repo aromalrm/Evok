@@ -53,6 +53,12 @@ export default function PrivacyPage() {
           </ul>
           Evok never deletes your email, never sends anything you did not approve, and never changes mail you did not act on.
         </li>
+        <li>
+          <strong>Your calendar events, only if you answer an invite in Evok</strong> (scope <code>calendar.events</code>). Google asks
+          for it the first time you tap Yes, Maybe or No on an invite, never at sign-in. Evok uses it only to find that invite in your
+          Google Calendar and set your own answer; Google then tells the organizer. Evok does not read your other events, does not create or delete events,
+          changes nothing but your answer, and stores nothing from your calendar.
+        </li>
       </ul>
 
       <h2>What we store</h2>
