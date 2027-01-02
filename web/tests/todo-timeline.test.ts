@@ -5,7 +5,7 @@ import { buildTimeline, firstWeekSection, summarize } from "@/lib/todo-timeline"
 // Wednesday 16 Dec 2026, 10:00 local time.
 const NOW = new Date(2026, 11, 16, 10, 0);
 
-function email(id: string, opts: { due?: string | null; snooze?: string | null; lastFromYou?: boolean; last?: Date } = {}): FeedItem {
+function email(id: string, opts: { due?: string | null; snooze?: string | null; lastFromYou?: boolean; last?: Date; added?: Date } = {}): FeedItem {
   return {
     id,
     subject: id,
@@ -16,6 +16,7 @@ function email(id: string, opts: { due?: string | null; snooze?: string | null; 
     unread: false,
     snoozeUntil: opts.snooze === undefined ? null : opts.snooze,
     lastFromYou: opts.lastFromYou ?? false,
+    addedAt: opts.added?.toISOString() ?? null,
     rank: { category: "action", score: 60, summary: null, dueDate: opts.due ?? null, needsReply: false, corrected: false },
   };
 }
@@ -27,6 +28,20 @@ function task(id: string, due: string | null, done = false): TaskItem {
 const shape = (tasks: TaskItem[], later: FeedItem[]) => buildTimeline(tasks, later, NOW).map((s) => [s.id, s.rows.map((r) => r.key)]);
 
 describe("the To-do timeline (D111)", () => {
+  it("puts emails moved to To-do in the last day on top, newest first (D123)", () => {
+    const hour = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
+    expect(
+      shape(
+        [task("t-today", "2026-12-16")],
+        [email("old-add", { added: hour(30) }), email("earlier", { added: hour(5), due: "2026-12-20" }), email("newest", { added: hour(0.1) })],
+      ),
+    ).toEqual([
+      ["just_added", ["e:newest", "e:earlier"]],
+      ["today", ["t:t-today"]],
+      ["no_date", ["e:old-add"]],
+    ]);
+  });
+
   it("puts tasks and emails together, grouped by day in order", () => {
     expect(
       shape(

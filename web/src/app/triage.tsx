@@ -318,7 +318,7 @@ export function Triage({
         const pending = queue?.pending() ?? [];
         const fromServer = r.items.filter((i) => !pending.some((a) => a.threadId === i.id && a.type !== "later"));
         const local = [...localLater.values()].filter((i) => !fromServer.some((s) => s.id === i.id));
-        setLater([...fromServer, ...local]);
+        setLater([...local, ...fromServer]);
       })
       // At startup the list only fills the To-do count; a failure there must not take over the
       // inbox. On the To-do tab itself the person is looking at it, so they hear about it.
@@ -384,9 +384,9 @@ export function Triage({
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
       removeFromInbox(item.id);
       setCleared((c) => c + 1);
-      const snoozed = { ...item, snoozeUntil: null };
+      const snoozed = { ...item, snoozeUntil: null, addedAt: new Date().toISOString() };
       localLater.set(item.id, snoozed);
-      setLater((prev) => (prev ? [...prev.filter((i) => i.id !== item.id), snoozed] : prev));
+      setLater((prev) => (prev ? [snoozed, ...prev.filter((i) => i.id !== item.id)] : prev));
       setOpenThread(null);
       showToast({ text: `Moved to To-do · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
       return true;

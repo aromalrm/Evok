@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts, annotations, messages, threads } from "@/db/schema";
+import { accounts, actions, annotations, messages, threads } from "@/db/schema";
 import { decrypt } from "./crypto";
 import { newestMessageId } from "./ranking/rank";
 import { toPreview } from "./sanitize";
@@ -151,15 +151,18 @@ async function toFeedItems(db: Db, page: ThreadRow[]): Promise<FeedItem[]> {
   });
 }
 
-/** Snoozed threads for one user, soonest first. */
+/** To-do emails for one user, the ones moved there most recently first (D123). */
 export async function getLaterList(db: Db, userId: string, limit = 200): Promise<FeedItem[]> {
+  const addedAt = sql<Date | string | null>`(select max(${actions.createdAt}) from ${actions} where ${actions.threadId} = ${threads.id} and ${actions.type} = 'later' and ${actions.status} = 'applied')`;
   const rows = await db
-    .select(threadColumns)
+    .select({ ...threadColumns, addedAt })
     .from(threads)
     .innerJoin(accounts, eq(accounts.id, threads.accountId))
     .leftJoin(annotations, eq(annotations.messageId, newestMessageId(threads.id)))
     .where(and(eq(accounts.userId, userId), eq(threads.state, "later")))
-    .orderBy(asc(threads.snoozeUntil), desc(threads.lastMessageAt))
+    .orderBy(sql`${addedAt} desc nulls last`, asc(threads.snoozeUntil), desc(threads.lastMessageAt))
     .limit(limit);
-  return toFeedItems(db, rows);
+  const items = await toFeedItems(db, rows);
+  const at = new Map(rows.map((r) => [r.id, r.addedAt ? new Date(r.addedAt).toISOString() : null]));
+  return items.map((i) => ({ ...i, addedAt: at.get(i.id) ?? null }));
 }

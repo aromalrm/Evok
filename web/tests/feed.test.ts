@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import { eq } from "drizzle-orm";
-import { threads } from "@/db/schema";
+import { actions, threads } from "@/db/schema";
 import { getFeed, getLaterList } from "@/server/feed";
 import { parseThread } from "@/server/sync/parse";
 import { upsertThread } from "@/server/sync/store";
@@ -81,8 +81,16 @@ describe("feed", () => {
     await upsertThread(db, account.id, make("waiting", true));
     await upsertThread(db, account.id, make("theirs", false));
     await db.update(threads).set({ state: "later", snoozeUntil: new Date("2026-12-20T09:00:00Z") });
+    const [waiting, theirs] = await db.select({ id: threads.id, g: threads.gmailThreadId }).from(threads).orderBy(threads.gmailThreadId).then((r) => (r[0].g === "waiting" ? r : [r[1], r[0]]));
+    // D123: the one moved to To-do most recently comes first, with when it was moved.
+    await db.insert(actions).values([
+      { threadId: waiting.id, type: "later", clientActionId: "a1", status: "applied", createdAt: new Date("2026-12-10T09:00:00Z") },
+      { threadId: theirs.id, type: "later", clientActionId: "a2", status: "applied", createdAt: new Date("2026-12-11T09:00:00Z") },
+    ]);
     const items = await getLaterList(db, user.id);
     expect(items).toHaveLength(2);
+    expect(items.map((i) => i.id)).toEqual([theirs.id, waiting.id]);
+    expect(items[0].addedAt).toBe("2026-12-11T09:00:00.000Z");
     expect(items.filter((i) => i.lastFromYou)).toHaveLength(1);
     // The waiting thread still shows the other person as its sender.
     expect(items.every((i) => i.from.email === "ada@example.com")).toBe(true);

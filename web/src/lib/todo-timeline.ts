@@ -7,7 +7,7 @@ export type TimelineRow =
   | { kind: "task"; key: string; task: TaskItem; done: boolean }
   | { kind: "email"; key: string; item: FeedItem; done: false };
 
-export type TimelineSectionId = "overdue" | "today" | "tomorrow" | `day:${string}` | "follow_up" | "no_date";
+export type TimelineSectionId = "just_added" | "overdue" | "today" | "tomorrow" | `day:${string}` | "follow_up" | "no_date";
 
 export type TimelineSection = { id: TimelineSectionId; title: string; rows: TimelineRow[] };
 
@@ -37,8 +37,15 @@ export function shortDate(at: Date): string {
 const isFollowUp = (item: FeedItem, now: Date) =>
   !item.rank?.dueDate && !!item.lastFromYou && businessDaysBetween(new Date(item.lastMessageAt), now) >= FOLLOW_UP_BUSINESS_DAYS;
 
+/** D123: an email moved to To-do stays on top, in "Just added", for a day. */
+export const JUST_ADDED_MS = 24 * 3_600_000;
+const justAdded = (item: FeedItem, now: Date) => {
+  const at = item.addedAt ? new Date(item.addedAt).getTime() : NaN;
+  return at > now.getTime() - JUST_ADDED_MS;
+};
+
 /**
- * Sections in order: Overdue, Today, Tomorrow, then each later day, then Follow up (you replied
+ * Sections in order: Just added (emails moved to To-do in the last day, newest first), Overdue, Today, Tomorrow, then each later day, then Follow up (you replied
  * and are waiting), then No date. Within a day, open tasks come first, then emails, then ticked
  * tasks. A ticked task is never overdue: it stays on its own day, faded.
  */
@@ -64,19 +71,22 @@ export function buildTimeline(tasks: TaskItem[], later: FeedItem[], now: Date): 
     const row: TimelineRow = { kind: "email", key: `e:${i.id}`, item: i, done: false };
     const day = emailDay(i);
     dayOf.set(row.key, day);
-    put(isFollowUp(i, now) ? "follow_up" : place(day, false), row);
+    put(justAdded(i, now) ? "just_added" : isFollowUp(i, now) ? "follow_up" : place(day, false), row);
   }
   const rank = (r: TimelineRow) => (r.kind === "task" ? (r.done ? 2 : 0) : 1);
   const order = (a: TimelineRow, b: TimelineRow) =>
     (dayOf.get(a.key) ?? "").localeCompare(dayOf.get(b.key) ?? "") || rank(a) - rank(b);
 
   const later_days = [...byId.keys()].filter((k): k is `day:${string}` => k.startsWith("day:")).sort();
-  const ids: TimelineSectionId[] = ["overdue", "today", "tomorrow", ...later_days, "follow_up", "no_date"];
+  const ids: TimelineSectionId[] = ["just_added", "overdue", "today", "tomorrow", ...later_days, "follow_up", "no_date"];
   const title = (id: TimelineSectionId) =>
-    id === "overdue" ? "Overdue" : id === "today" ? "Today" : id === "tomorrow" ? "Tomorrow" : id === "follow_up" ? "Follow up" : id === "no_date" ? "No date" : dayTitle(id.slice(4));
+    id === "just_added" ? "Just added" : id === "overdue" ? "Overdue" : id === "today" ? "Today" : id === "tomorrow" ? "Tomorrow" : id === "follow_up" ? "Follow up" : id === "no_date" ? "No date" : dayTitle(id.slice(4));
   return ids.flatMap((id) => {
     const rows = byId.get(id);
-    return rows?.length ? [{ id, title: title(id), rows: [...rows].sort(order) }] : [];
+    if (!rows?.length) return [];
+    const newest = (a: TimelineRow, b: TimelineRow) =>
+      (b.kind === "email" ? (b.item.addedAt ?? "") : "").localeCompare(a.kind === "email" ? (a.item.addedAt ?? "") : "");
+    return [{ id, title: title(id), rows: [...rows].sort(id === "just_added" ? newest : order) }];
   });
 }
 

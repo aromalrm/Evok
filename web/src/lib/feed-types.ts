@@ -9,6 +9,8 @@ export type FeedItem = {
   messageCount: number;
   unread: boolean;
   snoozeUntil: string | null;
+  /** When the email was moved to To-do (To-do list only); the newest go on top (D123). */
+  addedAt?: string | null;
   /** True when the newest message in the thread was sent by the user (they are waiting on a reply). */
   lastFromYou?: boolean;
   /** The Gmail account the thread is in (M10); shown when more than one account is connected. */
