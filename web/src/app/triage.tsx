@@ -13,6 +13,7 @@ import {
 } from "@/lib/action-queue";
 import { mergeFeed } from "@/lib/merge-feed";
 import { buildTimeline, firstWeekSection, summarize } from "@/lib/todo-timeline";
+import { useBackStep } from "./use-back-step";
 import { api, ApiError, limitMessage } from "@/lib/api";
 import { DeleteAccountDialog } from "./account-dialog";
 import { SearchView, type SearchSourceItem } from "./search-view";
@@ -106,12 +107,29 @@ export function Triage({
   onDeleted: (googleRevoked: boolean) => void;
   onReauth: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("inbox");
+  /**
+   * D126: an email opened from To-do shows as the Inbox card. The deck is To-do's emails in list
+   * order, starting at the one tapped; `skipped` holds AI-picked ones swiped away this time.
+   */
+  const [todoDeck, setTodoDeck] = useState<string[] | null>(null);
+  const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
+  const [tab, setTabState] = useState<Tab>("inbox");
+  // Leaving To-do closes its card deck (D126).
+  const setTab = useCallback((t: Tab) => {
+    setTodoDeck(null);
+    setTabState(t);
+  }, []);
   const [folder, setFolder] = useState<FolderId>("all");
   const [folderMenu, setFolderMenu] = useState(false);
   // D85: the phone menu, the AI label filtering the cards, and the account a folder opens for.
   const [drawer, setDrawer] = useState(false);
   const [label, setLabel] = useState<Category | null>(null);
+  // D126: a sidebar label shows every inbox email with it, loaded from the server page by page.
+  const [labelFeed, setLabelFeed] = useState<{ label: Category; items: FeedItem[]; cursor: string | null } | null>(null);
+  const [serverCounts, setServerCounts] = useState<Record<Category, number> | null>(null);
+  /** Emails acted on here since they loaded (Done, To-do), so a label list drops them too. */
+  const [gone, setGone] = useState<Map<string, { category: Category; at: number }>>(() => new Map());
+  const [countsAt, setCountsAt] = useState(0);
   const [mailAccount, setMailAccount] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   /** M9: at the low-priority pile the stack becomes one list; this shows the cards instead. */
@@ -255,6 +273,10 @@ export function Triage({
           return next;
         });
         setCursor(page.nextCursor);
+        if (page.counts) {
+          setServerCounts(page.counts);
+          setCountsAt(Date.now());
+        }
       } catch (err) {
         if (!navigator.onLine) return; // keep showing the cache
         onError(err);
@@ -285,6 +307,10 @@ export function Triage({
         const hidden = hiddenIds();
         const fresh = page.items.filter((i) => !hidden.has(i.id));
         setItems((prev) => (prev ? mergeFeed(prev, fresh, page.nextCursor === null) : fresh));
+        if (page.counts) {
+          setServerCounts(page.counts);
+          setCountsAt(Date.now());
+        }
       } catch {
         /* try again on the next tick */
       }
@@ -298,6 +324,46 @@ export function Triage({
       window.removeEventListener("focus", refresh);
     };
   }, [hiddenIds]);
+
+  // D126: load the chosen label's emails from the server, and more as the list runs low.
+  const labelLoading = useRef(false);
+  const currentLabel = useRef<Category | null>(null);
+  useEffect(() => {
+    currentLabel.current = label;
+  }, [label]);
+  const loadLabel = useCallback(
+    async (l: Category, after: string | null) => {
+      labelLoading.current = true;
+      try {
+        const q = new URLSearchParams({ category: l, ...(after ? { cursor: after } : {}) });
+        const page = await api<FeedPage>(`/api/feed?${q}`);
+        // Another label was picked meanwhile: this answer is for a list no longer shown.
+        if (currentLabel.current !== l) return;
+        const hidden = hiddenIds();
+        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        setLabelFeed((prev) =>
+          prev && prev.label === l && after
+            ? { label: l, items: [...prev.items, ...fresh.filter((f) => !prev.items.some((p) => p.id === f.id))], cursor: page.nextCursor }
+            : { label: l, items: fresh, cursor: page.nextCursor },
+        );
+      } catch (err) {
+        if (navigator.onLine) onError(err);
+      } finally {
+        labelLoading.current = false;
+      }
+    },
+    [hiddenIds, onError],
+  );
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set once the request returns
+    if (label) void loadLabel(label, null);
+  }, [label, loadLabel]);
+  const labelLeft = labelFeed ? labelFeed.items.filter((i) => !gone.has(i.id)).length : 0;
+  useEffect(() => {
+    if (!label || !labelFeed || labelFeed.label !== label || !labelFeed.cursor || labelLoading.current) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set once the request returns
+    if (labelLeft < 5) void loadLabel(label, labelFeed.cursor);
+  }, [label, labelFeed, labelLeft, loadLabel]);
 
   useEffect(() => {
     if (items) prefetch(items);
@@ -352,7 +418,10 @@ export function Triage({
     setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), UNDO_WINDOW_MS);
   }, []);
 
-  const removeFromInbox = (id: string) => setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev);
+  const removeFromInbox = (item: FeedItem) => {
+    setItems((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
+    setGone((g) => new Map(g).set(item.id, { category: item.rank?.category ?? "fyi", at: Date.now() }));
+  };
 
   // A swipe lands after its fly-out (about 180ms); a key press or second swipe in that time must not
   // act on the same thread again. Undo and Move to inbox clear the mark.
@@ -368,13 +437,16 @@ export function Triage({
     (item: FeedItem, label = "Done"): boolean => {
       if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
-      removeFromInbox(item.id);
+      removeFromInbox(item);
+      // Done leaves To-do too (an AI-picked Needs action email is in both, D126).
+      localLater.delete(item.id);
+      setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
       setCleared((c) => c + 1);
       setOpenThread(null);
       showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
       return true;
     },
-    [queue, showToast],
+    [queue, showToast, localLater],
   );
 
   /** Moves a thread to Later straight away, with no date: it stays there until moved back (D59). */
@@ -382,7 +454,7 @@ export function Triage({
     (item: FeedItem): boolean => {
       if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
-      removeFromInbox(item.id);
+      removeFromInbox(item);
       setCleared((c) => c + 1);
       const snoozed = { ...item, snoozeUntil: null, addedAt: new Date().toISOString() };
       localLater.set(item.id, snoozed);
@@ -402,6 +474,11 @@ export function Triage({
       localLater.delete(item.id);
       setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
       setItems((prev) => (prev ? [{ ...item, snoozeUntil: null }, ...prev] : prev));
+      setGone((g) => {
+        const n = new Map(g);
+        n.delete(item.id);
+        return n;
+      });
     },
     [queue, localLater],
   );
@@ -416,6 +493,11 @@ export function Triage({
     queue.enqueue({ clientActionId: batchId, threadId: `bulk:${batchId}`, type: "bulk_done", threadIds: low.map((i) => i.id) });
     const ids = new Set(low.map((i) => i.id));
     setItems((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
+    setGone((g) => {
+      const n = new Map(g);
+      for (const i of low) n.set(i.id, { category: i.rank?.category ?? "fyi", at: Date.now() });
+      return n;
+    });
     setCleared((c) => c + low.length);
     showToast({ text: `Cleared ${low.length} low priority`, items: low, clientActionId: batchId });
   }, [queue, items, showToast]);
@@ -431,6 +513,7 @@ export function Triage({
     setCleared((c) => Math.max(0, c - ids.size));
     for (const id of ids) localLater.delete(id);
     setLater((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
+    setGone((g) => new Map([...g].filter(([id]) => !ids.has(id))));
     setItems((prev) => {
       if (!prev) return prev;
       const rest = prev.filter((i) => !ids.has(i.id));
@@ -592,12 +675,59 @@ export function Triage({
 
 
   const categoryOf = (i: FeedItem): Category => i.rank?.category ?? "fyi";
-  const shown = items && label ? items.filter((i) => categoryOf(i) === label) : items;
-  const labelCounts = { action: 0, reply: 0, fyi: 0, promo: 0 } as Record<Category, number>;
-  for (const i of items ?? []) labelCounts[categoryOf(i)]++;
+  const fromServer = label && labelFeed?.label === label ? labelFeed.items.filter((i) => !gone.has(i.id)) : null;
+  // Until the label's list arrives, the cards already loaded stand in.
+  const shown = items && label ? (fromServer ?? items.filter((i) => categoryOf(i) === label)) : items;
+  const localCounts = { action: 0, reply: 0, fyi: 0, promo: 0 } as Record<Category, number>;
+  for (const i of items ?? []) localCounts[categoryOf(i)]++;
+  // The server's counts, less what was swiped away since they came (shown at once, D126).
+  let labelCounts = localCounts;
+  if (serverCounts) {
+    labelCounts = { ...serverCounts };
+    for (const g of gone.values()) if (g.at >= countsAt) labelCounts[g.category] = Math.max(0, labelCounts[g.category] - 1);
+  }
+
+  // D126: the To-do card deck, in the order the To-do list shows its emails.
+  const byId = new Map((later ?? []).map((i) => [i.id, i]));
+  const deckItems =
+    tab === "later" && todoDeck
+      ? todoDeck.flatMap((id) => {
+          const i = byId.get(id);
+          return i && !gone.has(id) && !skipped.has(id) ? [i] : [];
+        })
+      : [];
+  const openFromTodo = (item: FeedItem) => {
+    const order = buildTimeline([], later ?? [], new Date()).flatMap((sec) => sec.rows.flatMap((r) => (r.kind === "email" ? [r.item.id] : [])));
+    const at = order.indexOf(item.id);
+    // An Inbox email shown in the To-do calendar is not in the deck: open it on its own.
+    if (at < 0) return setOpenThread(item);
+    setSkipped(new Set());
+    setTodoDeck([...order.slice(at), ...order.slice(0, at)]);
+  };
+  const closeDeck = () => setTodoDeck(null);
+  const deckOpen = deckItems.length > 0;
+  useBackStep(deckOpen, "#todo", closeDeck);
+  useEffect(() => {
+    if (!deckOpen || openThread) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setTodoDeck(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deckOpen, openThread]);
+  /** Left on a To-do card: back to the Inbox. An AI-picked one is in the Inbox already: skip it. */
+  const deckLeft = (item: FeedItem): boolean => {
+    if (!firstAction(item.id)) return false;
+    if (item.autoTodo) setSkipped((k) => new Set(k).add(item.id));
+    else {
+      moveToInbox(item);
+      setToastMessage(`Back in Inbox · ${senderName(item)}`);
+    }
+    return true;
+  };
 
   // D79: phones show the top card edge to edge, under the floating bar and the tab bar.
-  const fullCard = tab === "inbox" && !!shown && shown.length > 0;
+  const fullCard = (tab === "inbox" && !!shown && shown.length > 0) || deckItems.length > 0;
   // D99: on phones the floating bar turns solid once the email is scrolled up under it.
   const [cardScrolled, setCardScrolled] = useState(false);
   const overCard = fullCard && !cardScrolled;
@@ -657,6 +787,16 @@ export function Triage({
               </svg>
             </button>
             <Wordmark className={`text-[1.45rem] ${overCard ? "!text-white drop-shadow-[0_1px_6px_rgb(0_0_0/0.35)]" : ""}`} />
+            {deckOpen && (
+              <button
+                onClick={closeDeck}
+                aria-label="Back to the To-do list"
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+              >
+                <span className="truncate">To-do</span>
+                <span aria-hidden>✕</span>
+              </button>
+            )}
             {tab === "inbox" && label && (
               <button
                 onClick={() => setLabel(null)}
@@ -670,9 +810,9 @@ export function Triage({
           </div>
           <div className="flex items-center gap-2 text-sm text-zinc-500">
             {/* D119: reading the email under the card, Reply is up here (the card's row has scrolled away). */}
-            {fullCard && !overCard && shown && (
+            {fullCard && !overCard && (deckItems[0] ?? shown?.[0]) && (
               <button
-                onClick={() => setReplyTo(shown[0])}
+                onClick={() => setReplyTo(deckItems[0] ?? shown![0])}
                 className="flex items-center gap-1 whitespace-nowrap rounded-full bg-cherry py-1 pl-1.5 pr-3.5 text-xs font-bold text-white shadow-[0_8px_20px_-10px_rgb(210_4_45/0.8)] active:scale-[0.97]"
               >
                 <Alien mood="idle" className="alien-solo h-6 w-6 text-white" />
@@ -736,6 +876,21 @@ export function Triage({
                 <CardStack items={shown ?? items} cache={threadCache} epoch={cacheEpoch} onDone={markDone} onLater={snooze} onOpen={setOpenThread} onUnsubscribed={unsubscribed} onError={onError} onScrolled={setCardScrolled} onReply={setReplyTo} />
               </>
             )
+          ) : tab === "later" && deckItems.length > 0 ? (
+            <CardStack
+              key={todoDeck?.[0]}
+              items={deckItems}
+              cache={threadCache}
+              epoch={cacheEpoch}
+              onDone={markDone}
+              onLater={deckLeft}
+              leftLabel="Inbox"
+              onOpen={setOpenThread}
+              onUnsubscribed={unsubscribed}
+              onError={onError}
+              onScrolled={setCardScrolled}
+              onReply={setReplyTo}
+            />
           ) : tab === "later" ? (
             <LaterList
               items={later}
@@ -743,7 +898,7 @@ export function Triage({
               inbox={items ?? []}
               onToggleTask={toggleTask}
               onOpenTask={(t) => openById(t.threadId, { subject: t.subject, from: t.from, sentAt: t.sentAt })}
-              onOpen={setOpenThread}
+              onOpen={openFromTodo}
               onMoveToInbox={moveToInbox}
             />
           ) : tab === "mail" ? (
@@ -1070,7 +1225,10 @@ function CardStack({
   onError,
   onScrolled,
   onReply,
+  leftLabel = "To-do",
 }: {
+  /** D126: what a left swipe does here ("Inbox" on a card opened from To-do). */
+  leftLabel?: string;
   /** D118: reply to the top card (the alien button in its row). */
   onReply: (i: FeedItem) => void;
   items: FeedItem[];
@@ -1106,7 +1264,7 @@ function CardStack({
             // Each card keeps its wrapper as it moves up the deck, so it glides to its new place.
             <div key={item.id} aria-hidden={depth > 1 || undefined} className="absolute inset-0 sm:[transform:var(--fan)]" style={fanVars(stackStyle(depth))}>
               {depth <= 1 ? (
-                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} onReply={onReply} />
+                <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} onReply={onReply} leftLabel={leftLabel} />
               ) : (
                 <PeekCard item={item} />
               )}
@@ -1238,7 +1396,9 @@ function SwipeCard({
   behind = false,
   onScrolled,
   onReply,
+  leftLabel = "To-do",
 }: {
+  leftLabel?: string;
   onReply: (i: FeedItem) => void;
   /** D99: tells the phone bar when the email has scrolled up under it (top card only). */
   onScrolled?: (scrolled: boolean) => void;
@@ -1520,7 +1680,7 @@ function SwipeCard({
               <>
                 {hint && (
                   <p aria-hidden className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-white/80 sm:hidden">
-                    <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for To-do or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
+                    <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for {leftLabel} or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
                   </p>
                 )}
                 <div className="mt-3 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
@@ -1530,10 +1690,10 @@ function SwipeCard({
                       e.stopPropagation();
                       fly(-1);
                     }}
-                    title="To-do (←)"
+                    title={`${leftLabel} (←)`}
                     className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/15 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25 active:scale-[0.97]"
                   >
-                    <span aria-hidden>←</span> To-do
+                    <span aria-hidden>←</span> {leftLabel}
                   </button>
                   <button
                     onPointerDown={(e) => e.stopPropagation()}

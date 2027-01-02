@@ -96,6 +96,15 @@ describe("POST /api/actions", () => {
     expect(feed.items).toEqual([]);
   });
 
+  it("filters the feed by label and refuses an unknown one (D126)", async () => {
+    const { user } = await setup();
+    const fyi = await (await getFeed(await req("/api/feed?category=fyi", user.id))).json();
+    expect(fyi.items).toHaveLength(1);
+    const promo = await (await getFeed(await req("/api/feed?category=promo", user.id))).json();
+    expect(promo.items).toEqual([]);
+    expect((await getFeed(await req("/api/feed?category=spam", user.id))).status).toBe(400);
+  });
+
   it("later with no date → in /api/later with no return time (D59)", async () => {
     const { user, threadId } = await setup();
     const res = await postAction(await post(user.id, { clientActionId: "client-0020", threadId, type: "later" }));

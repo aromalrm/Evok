@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts, actions, annotations, messages, threads } from "@/db/schema";
+import { accounts, actions, annotations, messages, tasks, threads } from "@/db/schema";
 import { decrypt } from "./crypto";
 import { newestMessageId } from "./ranking/rank";
 import { toPreview } from "./sanitize";
@@ -41,7 +41,13 @@ const threadColumns = {
 };
 
 /** Inbox threads for one user, highest ranked first, then newest (PRD F4, D6). */
-export async function getFeed(db: Db, userId: string, cursor: string | null, limit = 30): Promise<FeedPage> {
+export async function getFeed(
+  db: Db,
+  userId: string,
+  cursor: string | null,
+  limit = 30,
+  category: FeedCategory | null = null,
+): Promise<FeedPage> {
   const after = cursor ? decodeCursor(cursor) : null;
   const rows = await db
     .select(threadColumns)
@@ -52,6 +58,8 @@ export async function getFeed(db: Db, userId: string, cursor: string | null, lim
       and(
         eq(accounts.userId, userId),
         eq(threads.state, "inbox"),
+        // D126: a sidebar label lists every inbox email with it (an unranked email counts as FYI).
+        category ? sql`coalesce(${annotations.category}::text, 'fyi') = ${category}` : undefined,
         after
           ? sql`(${effectiveScore}, ${threads.lastMessageAt}, ${threads.id}) < (${after.score}, ${after.at.toISOString()}::timestamptz, ${after.id}::uuid)`
           : undefined,
@@ -64,7 +72,28 @@ export async function getFeed(db: Db, userId: string, cursor: string | null, lim
   const items = await toFeedItems(db, page);
 
   const last = page[page.length - 1];
-  return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.score, last.lastMessageAt, last.id) : null };
+  const nextCursor = rows.length > limit && last ? encodeCursor(last.score, last.lastMessageAt, last.id) : null;
+  // The first page of the whole inbox also carries each label's count, for the sidebar.
+  if (cursor || category) return { items, nextCursor };
+  return { items, nextCursor, counts: await labelCounts(db, userId) };
+}
+
+export const FEED_CATEGORIES = ["action", "reply", "fyi", "promo"] as const;
+export type FeedCategory = (typeof FEED_CATEGORIES)[number];
+
+/** How many inbox emails carry each label (D126). */
+export async function labelCounts(db: Db, userId: string): Promise<Record<FeedCategory, number>> {
+  const cat = sql<string>`coalesce(${annotations.category}::text, 'fyi')`;
+  const rows = await db
+    .select({ cat, n: sql<number>`count(*)`.mapWith(Number) })
+    .from(threads)
+    .innerJoin(accounts, eq(accounts.id, threads.accountId))
+    .leftJoin(annotations, eq(annotations.messageId, newestMessageId(threads.id)))
+    .where(and(eq(accounts.userId, userId), eq(threads.state, "inbox")))
+    .groupBy(cat);
+  const out: Record<FeedCategory, number> = { action: 0, reply: 0, fyi: 0, promo: 0 };
+  for (const r of rows) if (r.cat in out) out[r.cat as FeedCategory] = r.n;
+  return out;
 }
 
 type ThreadRow = {
@@ -151,18 +180,35 @@ async function toFeedItems(db: Db, page: ThreadRow[]): Promise<FeedItem[]> {
   });
 }
 
-/** To-do emails for one user, the ones moved there most recently first (D123). */
+/**
+ * To-do emails for one user, the ones moved there most recently first (D123). D126: an inbox email
+ * the AI labels Needs action is in To-do too, unless a task the AI found in it stands for it.
+ */
 export async function getLaterList(db: Db, userId: string, limit = 200): Promise<FeedItem[]> {
   const addedAt = sql<Date | string | null>`(select max(${actions.createdAt}) from ${actions} where ${actions.threadId} = ${threads.id} and ${actions.type} = 'later' and ${actions.status} = 'applied')`;
   const rows = await db
-    .select({ ...threadColumns, addedAt })
+    .select({ ...threadColumns, addedAt, state: threads.state })
     .from(threads)
     .innerJoin(accounts, eq(accounts.id, threads.accountId))
     .leftJoin(annotations, eq(annotations.messageId, newestMessageId(threads.id)))
-    .where(and(eq(accounts.userId, userId), eq(threads.state, "later")))
+    .where(
+      and(
+        eq(accounts.userId, userId),
+        or(
+          eq(threads.state, "later"),
+          and(
+            eq(threads.state, "inbox"),
+            eq(annotations.category, "action"),
+            // A task the AI found stands for the email, open or ticked: ticking it is doing it.
+            sql`not exists (select 1 from ${tasks} k join ${messages} m on m.id = k.message_id where m.thread_id = ${threads.id})`,
+          ),
+        ),
+      ),
+    )
     .orderBy(sql`${addedAt} desc nulls last`, asc(threads.snoozeUntil), desc(threads.lastMessageAt))
     .limit(limit);
   const items = await toFeedItems(db, rows);
   const at = new Map(rows.map((r) => [r.id, r.addedAt ? new Date(r.addedAt).toISOString() : null]));
-  return items.map((i) => ({ ...i, addedAt: at.get(i.id) ?? null }));
+  const auto = new Set(rows.filter((r) => r.state === "inbox").map((r) => r.id));
+  return items.map((i) => ({ ...i, addedAt: auto.has(i.id) ? null : (at.get(i.id) ?? null), ...(auto.has(i.id) ? { autoTodo: true } : {}) }));
 }

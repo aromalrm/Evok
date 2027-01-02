@@ -377,3 +377,9 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 ## D123: To-do order
 
 - There are no new inputs. The "moved at" time is read from the user's own actions rows, through the same account-scoped query as before. Nothing else is exposed.
+
+## D126: labels and To-do card
+
+- `/api/feed?category=` accepts only the four known labels (anything else returns 400). The value goes into SQL as a bound parameter. Every query stays scoped to the signed-in user's accounts.
+- The label counts and the Needs action rows in To-do use the same user-scoped joins as the feed. The task check only looks at tasks on the same thread.
+- The back step writes only a fixed hash (`#todo`) and no user data.

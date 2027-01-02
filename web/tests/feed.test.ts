@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import { eq } from "drizzle-orm";
-import { actions, threads } from "@/db/schema";
+import { actions, annotations, messages, tasks, threads } from "@/db/schema";
 import { getFeed, getLaterList } from "@/server/feed";
 import { parseThread } from "@/server/sync/parse";
 import { upsertThread } from "@/server/sync/store";
@@ -98,5 +98,52 @@ describe("feed", () => {
     await db.update(threads).set({ state: "inbox" }).where(eq(threads.state, "later"));
     const page = await getFeed(db, user.id, null);
     expect(page.items.map((i) => i.lastFromYou).sort()).toEqual([false, true]);
+  });
+});
+
+describe("labels and Needs action in To-do (D126)", () => {
+  let db: Db;
+  beforeEach(async () => {
+    db = await createTestDb();
+  });
+
+  async function label(accountId: string, gmailId: string, category: "action" | "reply" | "fyi" | "promo", score = 50) {
+    const [m] = await db.select({ id: messages.id }).from(messages).where(eq(messages.gmailMessageId, `${accountId}-${gmailId}`));
+    await db.insert(annotations).values({ messageId: m.id, category, score, model: "test", promptVersion: "t" });
+    return m.id;
+  }
+
+  it("lists every inbox email with a label, counts each label, and treats unranked as FYI", async () => {
+    const { user, account } = await createUser(db, "me@example.com");
+    for (let h = 0; h < 5; h++) await seed(db, account.id, `p${h}`, h);
+    await seed(db, account.id, "act", 6);
+    await seed(db, account.id, "plain", 7);
+    for (let h = 0; h < 5; h++) await label(account.id, `p${h}`, "promo", 10);
+    await label(account.id, "act", "action", 90);
+    const promos = await getFeed(db, user.id, null, 2, "promo");
+    expect(promos.items).toHaveLength(2);
+    expect(promos.nextCursor).not.toBeNull();
+    const rest = await getFeed(db, user.id, promos.nextCursor, 10, "promo");
+    expect(rest.items).toHaveLength(3);
+    expect((await getFeed(db, user.id, null, 10, "fyi")).items.map((i) => i.subject)).toEqual(["S plain"]);
+    const first = await getFeed(db, user.id, null);
+    expect(first.counts).toEqual({ action: 1, reply: 0, fyi: 1, promo: 5 });
+    expect(promos.counts).toBeUndefined();
+  });
+
+  it("puts Needs action inbox emails in To-do, unless a task the AI found stands for one", async () => {
+    const { user, account } = await createUser(db, "me@example.com");
+    await seed(db, account.id, "act", 1);
+    await seed(db, account.id, "tasked", 2);
+    await seed(db, account.id, "news", 3);
+    await label(account.id, "act", "action", 80);
+    const tasked = await label(account.id, "tasked", "action", 80);
+    await label(account.id, "news", "fyi", 40);
+    await db.insert(tasks).values({ accountId: account.id, messageId: tasked, position: 0, titleEnc: "x" });
+    const items = await getLaterList(db, user.id);
+    expect(items.map((i) => [i.subject, i.autoTodo, i.addedAt])).toEqual([["S act", true, null]]);
+    // Ticking the task is doing it: the email doesn't come back as a new to-do.
+    await db.update(tasks).set({ doneAt: new Date() });
+    expect((await getLaterList(db, user.id)).map((i) => i.subject)).toEqual(["S act"]);
   });
 });
