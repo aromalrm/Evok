@@ -631,6 +631,10 @@ export function FullEmail({
 }
 
 /** A new email from scratch (D61). Nothing is sent until the user taps Send. */
+const COMPOSE_HASH = "#compose";
+/** Set while this screen takes back its own history step, so that step isn't read as "back". */
+let composeOwnBack = false;
+
 export function NewEmail({
   accounts,
   onClose,
@@ -665,12 +669,65 @@ export function NewEmail({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
 
+  // D124: leaving is easy, as on Netflix or Spotify: the back arrow, the phone's back gesture or
+  // Esc. With something typed, Evok asks first in its own sheet, and Esc there keeps editing.
+  const [askDiscard, setAskDiscard] = useState(false);
+  const live = useRef({ dirty, sending, onClose });
+  useEffect(() => {
+    live.current = { dirty, sending, onClose };
+  });
   const close = () => {
     if (sending) return;
-    if (dirty && !window.confirm("Discard this email?")) return;
+    if (askDiscard) return setAskDiscard(false);
+    if (dirty) return setAskDiscard(true);
     onClose();
   };
   useEscape(close);
+  useEffect(() => {
+    // One step in the browser's history (#compose), so the back gesture closes this screen and not
+    // the inbox under it.
+    let mine = window.location.hash !== COMPOSE_HASH;
+    if (mine) window.history.pushState(null, "", COMPOSE_HASH);
+    const onPop = () => {
+      if (composeOwnBack) {
+        // An earlier mount took back its step after this one opened: add this one's own.
+        composeOwnBack = false;
+        if (window.location.hash !== COMPOSE_HASH) {
+          window.history.pushState(null, "", COMPOSE_HASH);
+          mine = true;
+        }
+        return;
+      }
+      if (window.location.hash === COMPOSE_HASH) return;
+      const { dirty, sending, onClose } = live.current;
+      if (sending || dirty) {
+        // Stay: put the step back, and ask when there is a draft to lose.
+        window.history.pushState(null, "", COMPOSE_HASH);
+        mine = true;
+        if (!sending) setAskDiscard(true);
+        return;
+      }
+      mine = false;
+      onClose();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      // Closed with the arrow, after sending, or by Discard: take back the step this screen added.
+      if (mine && window.location.hash === COMPOSE_HASH) {
+        composeOwnBack = true;
+        // With nothing listening, clear the flag once the step lands (as the email view does).
+        const clear = () => {
+          window.removeEventListener("popstate", clear);
+          setTimeout(() => {
+            composeOwnBack = false;
+          }, 0);
+        };
+        window.addEventListener("popstate", clear);
+        window.history.back();
+      }
+    };
+  }, []);
 
   const send = async () => {
     setSending(true);
@@ -733,9 +790,13 @@ export function NewEmail({
           <button
             onClick={close}
             disabled={sending}
-            className="rounded-full px-3 py-1.5 text-sm text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800"
+            aria-label="Back"
+            title="Back"
+            className="-ml-1 grid size-11 place-items-center rounded-full text-zinc-700 transition-colors hover:bg-zinc-200/70 active:scale-95 disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
-            Cancel
+            <svg aria-hidden viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
           </button>
           <h2 className="text-base font-bold">New email</h2>
           <button
@@ -849,6 +910,29 @@ export function NewEmail({
           </p>
           <TalkButton voice={voice} disabled={sending} />
         </div>
+        {askDiscard && (
+          <div className="absolute inset-0 z-10 flex items-end justify-center bg-ink/40 p-3 backdrop-blur-[2px] sm:items-center sm:rounded-[2rem]">
+            <div role="alertdialog" aria-modal aria-labelledby="discard-title" className="pb-safe-3 w-full max-w-sm rounded-[1.75rem] bg-paper p-5 shadow-float dark:bg-zinc-900">
+              <h3 id="discard-title" className="text-lg font-bold">Discard this email?</h3>
+              <p className="mt-1 text-[0.9375rem] text-zinc-500">What you wrote won&apos;t be saved.</p>
+              <div className="mt-5 flex flex-col gap-2">
+                <button
+                  autoFocus
+                  onClick={() => {
+                    setAskDiscard(false);
+                    onClose();
+                  }}
+                  className="btn-cherry w-full py-3 text-[0.9375rem]"
+                >
+                  Discard
+                </button>
+                <button onClick={() => setAskDiscard(false)} className="w-full rounded-full py-3 text-[0.9375rem] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800">
+                  Keep editing
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
