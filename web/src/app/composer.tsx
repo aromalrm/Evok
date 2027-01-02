@@ -1,6 +1,9 @@
 "use client";
 
 import { useEscape } from "./use-escape";
+import { BackArrow, DiscardSheet } from "./discard-sheet";
+import { REPLY_HASH } from "./reply-sheet";
+import { useBackStep } from "./use-back-step";
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
 import { api, ApiError, limitMessage } from "@/lib/api";
@@ -182,19 +185,34 @@ export function Composer({
   };
 
   const busy = phase === "drafting" || phase === "sending";
-  useEscape(() => !busy && onClose());
+  // D127: the back arrow, back gesture or Esc; a written reply or draft is not lost without asking.
+  const [askDiscard, setAskDiscard] = useState(false);
+  const dirty = Boolean(points.trim() || text.trim() || attach.files.length);
+  const close = () => {
+    if (busy) return;
+    if (askDiscard) return setAskDiscard(false);
+    if (dirty) return setAskDiscard(true);
+    onClose();
+  };
+  useEscape(close);
+  useBackStep(true, REPLY_HASH, () => {
+    if (busy) return false;
+    if (dirty) {
+      setAskDiscard(true);
+      return false;
+    }
+    onClose();
+  });
   return (
     <div role="dialog" aria-modal aria-label="Reply" className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" style={keyboard ? { paddingBottom: keyboard } : undefined}>
-      <button aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
+      <button aria-label="Close" onClick={close} className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" />
       <div className="relative flex pb-safe-6 max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain animate-rise rounded-t-[2rem] bg-paper p-5 shadow-float sm:pb-5 sm:rounded-[2rem] dark:bg-zinc-900" style={keyboard ? { maxHeight: `calc(100dvh - ${keyboard}px - 1rem)` } : undefined}>
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="mb-3 flex items-center gap-2">
+          <BackArrow onClick={close} disabled={busy} />
           <div className="min-w-0">
             <p className="eyebrow">Reply</p>
             <h2 className="truncate font-semibold text-3xl leading-tight tracking-[-0.04em]">{subject ?? "(no subject)"}</h2>
           </div>
-          <button onClick={onClose} disabled={busy} className="rounded-full px-3 py-1 text-sm text-zinc-500 hover:bg-zinc-200/70 disabled:opacity-40 dark:hover:bg-zinc-800">
-            Cancel
-          </button>
         </div>
 
         <label className="text-sm font-medium" htmlFor="points">
@@ -320,6 +338,16 @@ export function Composer({
           </p>
         )}
       </div>
+      {askDiscard && (
+        <DiscardSheet
+          what="reply"
+          onDiscard={() => {
+            setAskDiscard(false);
+            onClose();
+          }}
+          onKeep={() => setAskDiscard(false)}
+        />
+      )}
     </div>
   );
 }

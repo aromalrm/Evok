@@ -383,3 +383,8 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 - `/api/feed?category=` accepts only the four known labels (anything else returns 400). The value goes into SQL as a bound parameter. Every query stays scoped to the signed-in user's accounts.
 - The label counts and the Needs action rows in To-do use the same user-scoped joins as the feed. The task check only looks at tasks on the same thread.
 - The back step writes only a fixed hash (`#todo`) and no user data.
+
+## D127: shared back steps and Reply discard
+
+- History entries hold only a fixed hash (`#compose`, `#email`, `#reply`, `#todo`) and a depth number (`evokDepth`), never email data. Next.js copies its own router state into each entry, so a back press never triggers a full reload.
+- Only a fixed set of screens writes history, one step each. The Discard sheet only changes local state. Nothing new is sent to the server: an Undo of a To-do Done sends the existing `later` action through the usual queue, which stays user-scoped.

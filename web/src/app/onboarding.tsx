@@ -441,7 +441,7 @@ function DemoCardBody({ card }: { card: (typeof DEMO_CARDS)[number] }) {
   );
 }
 
-export function ShortcutLegend({ className = "" }: { className?: string }) {
+export function ShortcutLegend({ className = "", left = "to-do" }: { className?: string; left?: string }) {
   return (
     <p
       className={`hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-zinc-500 sm:flex ${className}`}
@@ -450,7 +450,7 @@ export function ShortcutLegend({ className = "" }: { className?: string }) {
         <span className="kbd">→</span> done
       </span>
       <span>
-        <span className="kbd">←</span> to-do
+        <span className="kbd">←</span> {left}
       </span>
       <span>
         <span className="kbd">↵</span> open

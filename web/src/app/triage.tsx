@@ -77,7 +77,14 @@ function senderName(item: Pick<FeedItem, "from">): string {
   return item.from.name ?? item.from.email ?? "Unknown sender";
 }
 
-type Toast = { id: string; text: string; items: FeedItem[]; clientActionId: string };
+type Toast = {
+  id: string;
+  text: string;
+  items: FeedItem[];
+  clientActionId: string;
+  /** D127: Done on a To-do email: Undo puts it back in To-do, not the Inbox. */
+  fromLater?: boolean;
+};
 
 const byRank = (a: FeedItem, b: FeedItem) =>
   (b.rank?.score ?? UNRANKED_SCORE) - (a.rank?.score ?? UNRANKED_SCORE) || b.lastMessageAt.localeCompare(a.lastMessageAt);
@@ -136,6 +143,10 @@ export function Triage({
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [later, setLater] = useState<FeedItem[] | null>(null);
+  const laterRef = useRef(later);
+  useEffect(() => {
+    laterRef.current = later;
+  }, [later]);
   // D86: the AI's tasks, shown at the top of To-do.
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [openThread, setOpenThread] = useState<FeedItem | null>(null);
@@ -436,6 +447,7 @@ export function Triage({
   const markDone = useCallback(
     (item: FeedItem, label = "Done"): boolean => {
       if (!queue || !firstAction(item.id)) return false;
+      const fromLater = !item.autoTodo && (localLater.has(item.id) || !!laterRef.current?.some((i) => i.id === item.id));
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
       removeFromInbox(item);
       // Done leaves To-do too (an AI-picked Needs action email is in both, D126).
@@ -443,7 +455,7 @@ export function Triage({
       setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
       setCleared((c) => c + 1);
       setOpenThread(null);
-      showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
+      showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId, fromLater });
       return true;
     },
     [queue, showToast, localLater],
@@ -506,10 +518,20 @@ export function Triage({
     if (!toast || !queue) return;
     for (const item of toast.items) acted.current.delete(item.id);
     // Not sent yet: just drop it. Already sent: send an undo for each thread.
+    // A To-do email marked Done goes back to To-do: "later" again, as the server's undo means Inbox.
+    const back = toast.fromLater ? "later" : "undo";
     if (!queue.cancel(toast.clientActionId)) {
-      for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
+      for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: back }, 0);
     }
     const ids = new Set(toast.items.map((i) => i.id));
+    if (toast.fromLater) {
+      for (const item of toast.items) localLater.set(item.id, item);
+      setGone((g) => new Map([...g].filter(([id]) => !ids.has(id))));
+      setLater((prev) => (prev ? [...toast.items, ...prev.filter((i) => !ids.has(i.id))] : prev));
+      setCleared((c) => Math.max(0, c - ids.size));
+      setToast(null);
+      return;
+    }
     setCleared((c) => Math.max(0, c - ids.size));
     for (const id of ids) localLater.delete(id);
     setLater((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
@@ -553,29 +575,6 @@ export function Triage({
 
   const lowCount = items?.filter(isLow).length ?? 0;
 
-  // --- keyboard -----------------------------------------------------------------
-  const top = items?.[0] ?? null;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // Escape on an open email is handled by the email itself (D116), so it plays the close animation.
-      if (e.key === "Escape") return;
-      if (e.key === "z" || e.key === "u") return void undo();
-      if (replyTo || composing || tab !== "inbox") return;
-      const current = openThread ?? top;
-      if (!current) return;
-      if (e.key === "ArrowRight" || e.key === "e") markDone(current);
-      else if (e.key === "ArrowLeft" || e.key === "l") snooze(current);
-      else if ((e.key === "Enter" || e.key === "o") && !openThread) setOpenThread(current);
-      else if (e.key === "r") setReplyTo(current);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [top, openThread, replyTo, composing, tab, markDone, snooze, undo]);
 
   // Opens a thread from a search source or a notification: the feed's card if it is in the inbox.
   const openById = useCallback(
@@ -693,7 +692,8 @@ export function Triage({
     tab === "later" && todoDeck
       ? todoDeck.flatMap((id) => {
           const i = byId.get(id);
-          return i && !gone.has(id) && !skipped.has(id) ? [i] : [];
+          // Done or sent back to the Inbox from the deck: it has left `later` (skipped: AI-picked).
+          return i && !skipped.has(id) ? [i] : [];
         })
       : [];
   const openFromTodo = (item: FeedItem) => {
@@ -715,16 +715,50 @@ export function Triage({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [deckOpen, openThread]);
+
+
   /** Left on a To-do card: back to the Inbox. An AI-picked one is in the Inbox already: skip it. */
-  const deckLeft = (item: FeedItem): boolean => {
-    if (!firstAction(item.id)) return false;
-    if (item.autoTodo) setSkipped((k) => new Set(k).add(item.id));
-    else {
-      moveToInbox(item);
-      setToastMessage(`Back in Inbox · ${senderName(item)}`);
-    }
-    return true;
-  };
+  const deckLeft = useCallback(
+    (item: FeedItem): boolean => {
+      if (!firstAction(item.id)) return false;
+      setOpenThread((cur) => (cur?.id === item.id ? null : cur));
+      if (item.autoTodo) setSkipped((k) => new Set(k).add(item.id));
+      else {
+        moveToInbox(item);
+        setToastMessage(`Back in Inbox · ${senderName(item)}`);
+      }
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- firstAction reads a ref
+    [moveToInbox],
+  );
+
+  // --- keyboard -----------------------------------------------------------------
+  // The card on screen: the To-do deck's, a label's, or the Inbox's (D127: a label view used to
+  // act on the Inbox's first card, not the one shown).
+  const inDeck = deckItems.length > 0;
+  const top = inDeck ? deckItems[0] : (shown?.[0] ?? null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Escape on an open email is handled by the email itself (D116), so it plays the close animation.
+      if (e.key === "Escape") return;
+      if (e.key === "z" || e.key === "u") return void undo();
+      if (replyTo || composing || (tab !== "inbox" && !inDeck)) return;
+      const current = openThread ?? top;
+      if (!current) return;
+      if (e.key === "ArrowRight" || e.key === "e") markDone(current);
+      else if (e.key === "ArrowLeft" || e.key === "l") (inDeck ? deckLeft : snooze)(current);
+      else if ((e.key === "Enter" || e.key === "o") && !openThread) setOpenThread(current);
+      else if (e.key === "r") setReplyTo(current);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [top, inDeck, deckLeft, openThread, replyTo, composing, tab, markDone, snooze, undo]);
 
   // D79: phones show the top card edge to edge, under the floating bar and the tab bar.
   const fullCard = (tab === "inbox" && !!shown && shown.length > 0) || deckItems.length > 0;
@@ -851,7 +885,7 @@ export function Triage({
               <>
                 <div className="mx-auto mb-14 hidden w-full max-w-[34rem] items-center gap-4 sm:flex">
                     <p className="shrink-0 text-sm text-zinc-500">
-                      <span className="text-base font-bold text-ink dark:text-zinc-100">{remaining}{cursor ? "+" : ""}</span> to go
+                      <span className="text-base font-bold text-ink dark:text-zinc-100">{label ? labelCounts[label] : `${remaining}${cursor ? "+" : ""}`}</span> to go
                     </p>
                     <div
                       role="progressbar"
@@ -877,6 +911,16 @@ export function Triage({
               </>
             )
           ) : tab === "later" && deckItems.length > 0 ? (
+            <>
+            {/* PC: the way back to the list, where the Inbox shows its progress (phones: the chip). */}
+            <div className="mx-auto mb-14 hidden w-full max-w-[34rem] items-center justify-between gap-4 sm:flex">
+              <button onClick={closeDeck} className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-zinc-600 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800">
+                <span aria-hidden>←</span> To-do list
+              </button>
+              <p className="text-sm text-zinc-500">
+                <span className="text-base font-bold text-ink dark:text-zinc-100">{deckItems.length}</span> to go
+              </p>
+            </div>
             <CardStack
               key={todoDeck?.[0]}
               items={deckItems}
@@ -891,6 +935,7 @@ export function Triage({
               onScrolled={setCardScrolled}
               onReply={setReplyTo}
             />
+            </>
           ) : tab === "later" ? (
             <LaterList
               items={later}
@@ -1271,7 +1316,7 @@ function CardStack({
             </div>
           ))}
       </div>
-      <ShortcutLegend className="mt-6" />
+      <ShortcutLegend className="mt-6" left={leftLabel.toLowerCase()} />
     </div>
   );
 }

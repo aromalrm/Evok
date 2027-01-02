@@ -1,6 +1,8 @@
 "use client";
 
 import { useEscape } from "./use-escape";
+import { DiscardSheet } from "./discard-sheet";
+import { useBackStep } from "./use-back-step";
 import { Alien } from "./alien";
 import { useEffect, useRef, useState } from "react";
 import { useKeyboardInset } from "@/lib/keyboard";
@@ -32,6 +34,9 @@ function message(err: unknown): string {
  * them (filler words dropped), you can edit them, and nothing is sent until you tap Send.
  * "Draft with AI" hands what you wrote to the AI composer instead.
  */
+/** Shared with the AI composer, so switching to it keeps one step in the history. */
+export const REPLY_HASH = "#reply";
+
 export function ReplySheet({
   threadId,
   to,
@@ -109,14 +114,26 @@ export function ReplySheet({
     }
   };
 
+  // D127: back gesture, Esc or × close it; with something typed, Evok asks in its own sheet.
+  const [askDiscard, setAskDiscard] = useState(false);
+  const dirty = Boolean(text.trim() || attach.files.length);
   const close = () => {
     if (sending) return;
-    if ((text.trim() || attach.files.length) && !window.confirm("Discard this reply?")) return;
+    if (askDiscard) return setAskDiscard(false);
+    if (dirty) return setAskDiscard(true);
     onClose();
   };
 
   const busy = sending || transcribing;
   useEscape(close);
+  useBackStep(true, REPLY_HASH, () => {
+    if (sending) return false;
+    if (dirty) {
+      setAskDiscard(true);
+      return false;
+    }
+    onClose();
+  });
   const level = levels.length
     ? levels.reduce((a, b) => a + b, 0) / levels.length
     : 0;
@@ -269,6 +286,16 @@ export function ReplySheet({
           </p>
         )}
       </div>
+      {askDiscard && (
+        <DiscardSheet
+          what="reply"
+          onDiscard={() => {
+            setAskDiscard(false);
+            onClose();
+          }}
+          onKeep={() => setAskDiscard(false)}
+        />
+      )}
     </div>
   );
 }
