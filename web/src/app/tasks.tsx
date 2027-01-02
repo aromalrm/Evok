@@ -120,7 +120,8 @@ function EmailRow({ item, section, onOpen, onMoveToInbox }: { item: FeedItem; se
           <span className="min-w-0 truncate">{sender}</span>
         </span>
       </button>
-      <button
+      {/* An AI-picked Needs action email is in the Inbox already (D126). */}
+      {!item.autoTodo && <button
         onClick={() => onMoveToInbox(item)}
         aria-label="Move to inbox"
         title="Move to inbox"
@@ -129,7 +130,7 @@ function EmailRow({ item, section, onOpen, onMoveToInbox }: { item: FeedItem; se
         <svg viewBox="0 0 24 24" className="h-[1.15rem] w-[1.15rem]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M4 13h4l1.5 3h5L16 13h4M4 13l2.5-7h11L20 13v6H4z" />
         </svg>
-      </button>
+      </button>}
     </li>
   );
 }
