@@ -352,3 +352,11 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 
 - UI only: no new endpoint, data or dependency. The two new logos are static SVG paths checked to contain only path characters. The "In short" summary is Evok's stored summary, rendered as text by React (escaped). The short-email check reads the already-sanitised HTML only to count characters; it renders nothing from it.
 
+## D120: answering calendar invites
+
+- **New scope** `calendar.events` (sensitive, not restricted): requested only by `/api/auth/google/start?mode=calendar`, which needs a session and one of the user's own accounts (`getOwnedAccount`, 404 otherwise). The OAuth state cookie check is unchanged; the callback links to the signed-in user only (same path as adding an account: `AccountInUseError` if the Google account is someone else's) and issues no new session. The cached access token is dropped so the next one carries the scope.
+- **`/api/invite`** (GET status, POST answer): session required; the account must be the user's own; rate-limited (60/min). The UID is validated (printable ASCII, no spaces, at most 300 characters) and sent to Google only as a query value (`iCalUID`) or inside a URL-encoded path; the answer must be one of three values.
+- **Least change in Google Calendar**: only the primary calendar; only the event with that UID; a PATCH with `attendeesOmitted: true` carrying only the person's own attendee entry, so the guest list and event details cannot be changed by Evok. The organizer's own events and events where the person isn't a guest are refused (409).
+- **Nothing stored or logged** from the calendar. Errors map to fixed codes (`calendar_error`, `calendar_not_enabled`, `not_in_calendar`, `not_invited`); Google's messages are not passed to the client.
+- **Client**: the remembered answer lives in sessionStorage for one round trip, is validated when read and removed as it is read. The Google step is a plain link (no open redirect: the path is fixed and the account id is URL-encoded).
+

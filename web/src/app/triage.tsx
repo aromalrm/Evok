@@ -22,6 +22,7 @@ import { Composer } from "./composer";
 import { ReplySheet } from "./reply-sheet";
 import { clearContacts } from "./recipients";
 import { Alien, AlienButton } from "./alien";
+import { ANSWER_LABEL, sendAnswer, takePendingAnswer } from "./invite-answer";
 import { brandCover, type Brand } from "@/lib/brand-color";
 import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
@@ -126,6 +127,21 @@ export function Triage({
     },
     [onFatalError, setToastMessage],
   );
+  // D120: back from Google's calendar permission: send the answer that was tapped before leaving.
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("calendar");
+    if (!result) return;
+    window.history.replaceState(null, "", "/");
+    const pending = takePendingAnswer();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the redirect URL
+    if (result !== "connected") return setToastMessage("Evok needs calendar access to answer invites.");
+    if (!pending) return setToastMessage("Calendar connected. You can answer invites now.");
+    sendAnswer(pending)
+      .then((st) =>
+        setToastMessage(st.state === "answered" ? `Said ${ANSWER_LABEL[pending.answer]} to "${pending.title}"` : "Couldn't answer that invite. Open it and try again."),
+      )
+      .catch(() => setToastMessage("Couldn't answer that invite. Open it and try again."));
+  }, [setToastMessage]);
   const [deleting, setDeleting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [threshold, setThreshold] = useState<number | null>(me.user.notifyThreshold ?? null);

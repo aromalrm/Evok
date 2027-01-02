@@ -3,7 +3,8 @@ import type { GmailPart } from "./google/gmail";
 /**
  * D115: a calendar invite inside an email (the text/calendar part Google Calendar, Outlook and
  * Apple send), reduced to what the invite card shows. Display only: nothing is added to any
- * calendar, and Evok does not reply to the invite.
+ * calendar. D120: `uid` lets the person answer Yes / Maybe / No through Google Calendar
+ * (src/server/calendar.ts); `accountId` says which of their Gmail accounts it came to.
  */
 export type Invite = {
   title: string;
@@ -15,7 +16,17 @@ export type Invite = {
   organizer: string | null;
   /** REQUEST (an invite or update) or CANCEL. */
   method: "REQUEST" | "CANCEL";
+  /** D120: the event's iCalendar UID, how Google Calendar finds it; null when missing or odd. */
+  uid: string | null;
+  /** D120: the Gmail account the invite came to, set by the server when it knows (mailbox.ts). */
+  accountId?: string;
 };
+
+/** D120: a UID Evok will pass on: printable, no spaces around, at most 300 characters. */
+export function cleanUid(v: string | undefined): string | null {
+  const uid = v?.trim();
+  return uid && uid.length <= 300 && /^[\x21-\x7e]+$/.test(uid) ? uid : null;
+}
 
 const MAX_ICS_CHARS = 100_000;
 const MAX_FIELD = 200;
@@ -81,6 +92,7 @@ export function parseIcs(ics: string): Invite | null {
     location: text("LOCATION"),
     organizer: (orgName || orgMail || "").slice(0, MAX_FIELD) || null,
     method: method === "CANCEL" || status === "CANCELLED" ? "CANCEL" : "REQUEST",
+    uid: cleanUid(fields.get("UID")?.value),
   };
 }
 

@@ -151,13 +151,13 @@ export async function getMailboxThread(gmail: GmailClient, gmailThreadId: string
         html: html ? sanitizeEmailHtml(html, reader ? { image: (u) => proxiedImageUrl(reader.userId, u), cid: carried!.cid } : {}) : null,
         isSentByUser: labels.includes("SENT") || labels.includes("DRAFT"),
         ...(carried ? { attachments: carried.attachments } : {}),
-        ...inviteField(m.payload),
+        ...inviteField(m.payload, reader?.accountId),
       };
     })),
   };
 }
 
-function inviteField(payload: Parameters<typeof inviteOf>[0]): { invite?: Invite } {
+function inviteField(payload: Parameters<typeof inviteOf>[0], accountId?: string): { invite?: Invite } {
   const invite = inviteOf(payload);
-  return invite ? { invite } : {};
+  return invite ? { invite: accountId ? { ...invite, accountId } : invite } : {};
 }

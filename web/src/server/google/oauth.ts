@@ -17,18 +17,27 @@ const JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 /** The refresh token was revoked or expired: the user must sign in again. */
 export class GoogleAuthExpiredError extends Error {}
 
-export function buildAuthUrl(redirectUri: string, state: string, opts: { chooseAccount?: boolean } = {}): string {
+/** D120: asked for only when the person first answers a calendar invite (calendar.ts). */
+export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+
+export function buildAuthUrl(
+  redirectUri: string,
+  state: string,
+  opts: { chooseAccount?: boolean; calendar?: boolean; loginHint?: string } = {},
+): string {
   const params = new URLSearchParams({
     client_id: requireEnv("GOOGLE_CLIENT_ID"),
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
+    // D120: include_granted_scopes keeps Gmail; this adds the calendar for this account only.
+    scope: [...GOOGLE_SCOPES, ...(opts.calendar ? [CALENDAR_EVENTS_SCOPE] : [])].join(" "),
     access_type: "offline",
     // Adding a second Gmail account must not silently reuse the browser's current Google account.
     prompt: opts.chooseAccount ? "consent select_account" : "consent",
     include_granted_scopes: "true",
     state,
   });
+  if (opts.loginHint) params.set("login_hint", opts.loginHint);
   return `${AUTH_URL}?${params}`;
 }
 
@@ -116,6 +125,10 @@ export async function verifyIdToken(idToken: string, keys?: JWTVerifyGetKey): Pr
     email: payload.email.toLowerCase(),
     name: typeof payload.name === "string" ? payload.name : null,
   };
+}
+
+export function hasCalendarScope(scope: string): boolean {
+  return scope.split(" ").includes(CALENDAR_EVENTS_SCOPE);
 }
 
 export function hasRequiredScopes(scope: string): boolean {
