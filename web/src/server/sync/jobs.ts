@@ -2,7 +2,8 @@ import "server-only";
 import { eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db";
 import { accounts, type Account } from "@/db/schema";
-import { GmailBudgetError } from "../google/budget";
+import { GMAIL_COST, GmailBudgetError } from "../google/budget";
+import { BACKGROUND_UNITS_PER_SECOND } from "../google/pace";
 import { GoogleApiError } from "../google/fetch";
 import { GoogleAuthExpiredError } from "../google/oauth";
 import { errorRef } from "../http";
@@ -14,7 +15,7 @@ import { deepBackfillStep, isRateLimit } from "./backfill";
 import { clearCooldown, cooldowns, startCooldown, waiting } from "./cooldown";
 import type { Embedder } from "../search/embed";
 import { indexPending } from "../search/indexer";
-import { syncAccount } from "./incremental";
+import { MAX_THREADS_PER_SYNC, syncAccount } from "./incremental";
 import { restoreDueSnoozes } from "./snooze";
 import { pubsubTopic, renewWatches } from "./watch";
 
@@ -73,6 +74,12 @@ export async function runTick(
   // time limit, so when there are too many accounts for one run, a different one waits each time.
   const order = rotate(list, Math.floor(now.getTime() / 60_000));
   const deadline = Date.now() + budget.ms;
+  // D122: Gmail work for an account must end before the function's 60 s limit (the route's
+  // maxDuration), or the run is cut off before the history position is saved and its quota is
+  // wasted. Batches shrink to the time left at the background pace, with room for ranking.
+  const hardEnd = deadline + 12_000;
+  const threadsThatFit = () =>
+    Math.max(1, Math.min(MAX_THREADS_PER_SYNC, Math.floor((((hardEnd - Date.now()) / 1000 - 8) * BACKGROUND_UNITS_PER_SECOND) / GMAIL_COST.getThread)));
   let skipped = 0;
   let cooled = 0;
   let paced = 0;
@@ -103,11 +110,13 @@ export async function runTick(
       }
       try {
         const gmail = gmailFor(account);
-        await syncAccount(db, account, gmail, { onThread: rankHook(db, account.id, account.email, ranker, extra.notify ?? null) });
+        await syncAccount(db, account, gmail, { maxThreads: threadsThatFit(), onThread: rankHook(db, account.id, account.email, ranker, extra.notify ?? null) });
         // Retry threads whose ranking failed earlier (or arrived before the key was set). An AI
         // failure (a bad key, an outage) pauses ranking only: the sync and the import go on.
         try {
-          ranked += await rankPending(db, account, account.email, gmail, ranker, 20, extra.notify ?? null);
+          // Late in the run, rank from the stored copy: no Gmail call that could outlast it.
+          const late = hardEnd - Date.now() < 15_000;
+          ranked += await rankPending(db, account, account.email, late ? null : gmail, ranker, 20, extra.notify ?? null);
         } catch (err) {
           if (err instanceof GoogleAuthExpiredError || err instanceof GmailBudgetError || isRateLimit(err)) throw err;
           console.error("ranking paused", errorRef(err));

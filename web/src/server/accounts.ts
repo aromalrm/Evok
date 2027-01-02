@@ -133,7 +133,7 @@ export function gmailForAccount(
       fetch: f,
       retries,
       budget: db ? gmailBudget(db, account.userId, account.id, kind) : undefined,
-      pace: pacer(account.id),
+      pace: pacer(account.id, { kind }),
       // The minute job keeps its own count of refusals; screens start the cool-down here (D87).
       onRateLimit: db && kind === "screen" ? (err) => noteRefusal(db, account, new Date(), err.retryAt) : undefined,
     },

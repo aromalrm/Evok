@@ -33,7 +33,8 @@ export type TokenProvider = (forceRefresh?: boolean) => Promise<string>;
 
 export type GmailLabel = { id: string; name: string; type?: string };
 
-type HistoryMessageRef = { message?: { id: string; threadId: string } };
+/** A message in a history record; Gmail includes its labels after the change. */
+type HistoryMessageRef = { message?: { id: string; threadId: string; labelIds?: string[] }; labelIds?: string[] };
 export type GmailHistoryRecord = {
   id: string;
   messages?: { id: string; threadId: string }[];
@@ -62,6 +63,8 @@ export class GmailClient {
     } = {},
   ) {}
 
+  private refused: GoogleApiError | null = null;
+
   private async request<T>(
     units: number,
     method: "GET" | "POST",
@@ -76,6 +79,9 @@ export class GmailClient {
       for (const one of Array.isArray(v) ? v : v === undefined ? [] : [v]) qs.append(k, one);
     }
     const url = `${upload ? UPLOAD_BASE : BASE}${path}${qs.size ? `?${qs}` : ""}`;
+    // D122: once Gmail refuses this inbox, nothing more goes out from this client: each further
+    // call would be refused too, and keeps Google's block going.
+    if (this.refused) throw this.refused;
     await this.opts.budget?.(units);
     await this.opts.pace?.(units);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -92,7 +98,10 @@ export class GmailClient {
       if (res.status === 401 && attempt === 0) continue;
       if (!res.ok) {
         const err = await toGoogleError(res);
-        if (isGmailRateLimit(err)) await this.opts.onRateLimit?.(err).catch(() => undefined);
+        if (isGmailRateLimit(err)) {
+          this.refused = err;
+          await this.opts.onRateLimit?.(err).catch(() => undefined);
+        }
         throw err;
       }
       const text = await res.text();

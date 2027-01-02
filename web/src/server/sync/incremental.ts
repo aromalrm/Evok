@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { accounts, threads, type Account } from "@/db/schema";
+import { accounts, messages, threads, type Account } from "@/db/schema";
 import { GoogleApiError } from "../google/fetch";
 import type { GmailClient, GmailHistoryRecord } from "../google/gmail";
 import { parseThread, type ParsedThread } from "./parse";
@@ -16,27 +16,130 @@ export type SyncResult = {
 
 const MAX_PAGES = 10;
 /**
- * D84: threads fetched per sync. After a long gap there can be thousands of changes; taking 100
- * at a time (1,000 Gmail units, well inside the inbox's allowance) catches up over a few minutes
- * instead of tripping Gmail's limit again. The rest follow on the next run.
+ * D84: threads fetched per sync. After a long gap there can be thousands of changes; taking a
+ * batch at a time catches up over a few minutes instead of tripping Gmail's limit again. The rest
+ * follow on the next run. D122: label changes cost nothing now, so only new mail counts here; 30
+ * threads (300 units) take 10 s at the background pace. The minute job asks for fewer when it has
+ * less time left.
  */
-export const MAX_THREADS_PER_SYNC = 100;
+export const MAX_THREADS_PER_SYNC = 30;
 
+/**
+ * Runs `fn` over the items, `limit` at a time. The first failure stops every worker: after Gmail
+ * refuses one call, sending the rest only keeps Google's block going (and each is refused too).
+ */
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
   let i = 0;
+  let failed = false;
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (i < items.length) await fn(items[i++]);
+      while (!failed && i < items.length) {
+        try {
+          await fn(items[i++]);
+        } catch (err) {
+          failed = true;
+          throw err;
+        }
+      }
     }),
   );
 }
 
-function threadIdsIn(record: GmailHistoryRecord): string[] {
-  const ids = (record.messages ?? []).map((m) => m.threadId);
-  for (const list of [record.messagesAdded, record.messagesDeleted, record.labelsAdded, record.labelsRemoved]) {
-    for (const ref of list ?? []) if (ref.message?.threadId) ids.push(ref.message.threadId);
+/**
+ * D122: what a run of history records asks of Evok. Most records are label changes (read,
+ * archived, labelled) and draft autosaves; Gmail's history already says exactly what changed, so
+ * those are applied to the stored copy with no Gmail call. A thread is fetched (10 units) only
+ * for a new message, a deleted one Evok holds, a message Evok lacks in a thread it holds, one
+ * coming back to the inbox, or a change the record doesn't spell out.
+ */
+/** `after`: the message's labels once changed, when Gmail sent them; else the changes alone. */
+type LabelChange = { threadId: string; add: Set<string>; remove: Set<string>; after: string[] | null };
+type HistoryRef = { message?: { id: string; threadId: string; labelIds?: string[] }; labelIds?: string[] };
+type Known = { messages: Map<string, { id: string; threadId: string; labels: string[] }>; threads: Set<string> };
+
+const isDraft = (m: { labelIds?: string[] } | undefined) => !!m?.labelIds?.includes("DRAFT");
+
+/** Stored messages and threads of this account among a history page's ids. */
+async function lookUp(db: Db, accountId: string, page: GmailHistoryRecord[], known: Known): Promise<void> {
+  const msgIds = new Set<string>();
+  const threadIds = new Set<string>();
+  for (const r of page) {
+    for (const list of [r.messagesAdded, r.messagesDeleted, r.labelsAdded, r.labelsRemoved]) {
+      for (const ref of list ?? []) {
+        if (!ref.message) continue;
+        if (!known.messages.has(ref.message.id)) msgIds.add(ref.message.id);
+        threadIds.add(ref.message.threadId);
+      }
+    }
   }
-  return ids;
+  const ids = [...msgIds];
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = await db
+      .select({ gmailId: messages.gmailMessageId, id: messages.id, threadId: messages.threadId, labels: messages.labels })
+      .from(messages)
+      .where(and(eq(messages.accountId, accountId), inArray(messages.gmailMessageId, ids.slice(i, i + 500))));
+    for (const r of rows) known.messages.set(r.gmailId, { id: r.id, threadId: r.threadId, labels: r.labels ?? [] });
+  }
+  const tids = [...threadIds].filter((t) => !known.threads.has(t));
+  for (let i = 0; i < tids.length; i += 500) {
+    const rows = await db
+      .select({ g: threads.gmailThreadId })
+      .from(threads)
+      .where(and(eq(threads.accountId, accountId), inArray(threads.gmailThreadId, tids.slice(i, i + 500))));
+    for (const r of rows) known.threads.add(r.g);
+  }
+}
+
+/**
+ * Reads one record: the threads it needs fetched (returned), and label changes to stored messages
+ * (recorded in `changes`, applied only if the record is taken).
+ */
+function readRecord(record: GmailHistoryRecord, known: Known, changes: Map<string, LabelChange>): { fetch: Set<string>; apply: () => void } {
+  const fetch = new Set<string>();
+  const edits: (() => void)[] = [];
+  const { messagesAdded, messagesDeleted, labelsAdded, labelsRemoved } = record;
+  if (!messagesAdded && !messagesDeleted && !labelsAdded && !labelsRemoved) {
+    // A record of a kind Evok doesn't read: fetch its threads, as before.
+    for (const m of record.messages ?? []) fetch.add(m.threadId);
+    return { fetch, apply: () => {} };
+  }
+  for (const { message: m } of messagesAdded ?? []) {
+    if (!m) continue;
+    edits.push(() => changes.delete(m.id));
+    // A draft saved in Gmail: Evok never shows drafts, so there is nothing to fetch.
+    if (!isDraft(m)) fetch.add(m.threadId);
+  }
+  for (const { message: m } of messagesDeleted ?? []) {
+    if (!m) continue;
+    edits.push(() => changes.delete(m.id));
+    // The fetch brings the thread as it is now; the stored copy drops the deleted message.
+    if (known.messages.has(m.id)) fetch.add(m.threadId);
+  }
+  const relabel = (ref: HistoryRef, added: boolean) => {
+    const m = ref.message;
+    if (!m || isDraft(m)) return;
+    const stored = known.messages.get(m.id);
+    const spelled = !!m.labelIds || !!ref.labelIds?.length;
+    const intoInbox = added ? !!ref.labelIds?.includes("INBOX") : false;
+    if (!stored) {
+      // Mail Evok lacks: in a thread it holds (a reply sent from Gmail), or back in the inbox.
+      if (known.threads.has(m.threadId) || intoInbox || m.labelIds?.includes("INBOX") || !spelled) fetch.add(m.threadId);
+      return;
+    }
+    if (!spelled) return void fetch.add(m.threadId);
+    edits.push(() => {
+      let c = changes.get(m.id);
+      if (!c) changes.set(m.id, (c = { threadId: m.threadId, add: new Set(), remove: new Set(), after: null }));
+      if (m.labelIds) c.after = [...m.labelIds];
+      for (const l of ref.labelIds ?? []) {
+        (added ? c.add : c.remove).add(l);
+        (added ? c.remove : c.add).delete(l);
+      }
+    });
+  };
+  for (const ref of labelsAdded ?? []) relabel(ref, true);
+  for (const ref of labelsRemoved ?? []) relabel(ref, false);
+  return { fetch, apply: () => edits.forEach((e) => e()) };
 }
 
 /** Moves history_id forward only: concurrent syncs can never move it back. */
@@ -53,14 +156,40 @@ async function advanceHistoryId(db: Db, accountId: string, historyId: string) {
 }
 
 /**
+ * Applies label changes to stored messages and updates their threads' state by the same rule as a
+ * full fetch (parse.ts: in the inbox when any message has INBOX; a snoozed thread stays "later").
+ */
+async function applyLabels(db: Db, changes: { id: string; threadId: string; labels: string[] }[]): Promise<number> {
+  if (changes.length === 0) return 0;
+  const touched = [...new Set(changes.map((c) => c.threadId))];
+  await db.transaction(async (tx) => {
+    for (const c of changes) await tx.update(messages).set({ labels: c.labels }).where(eq(messages.id, c.id));
+    for (let i = 0; i < touched.length; i += 500) {
+      await tx
+        .update(threads)
+        .set({
+          state: sql`case
+            when exists (select 1 from ${messages} m where m.thread_id = ${threads.id} and 'INBOX' = any(m.labels)) then 'inbox'::thread_state
+            when ${threads.state} = 'later' then 'later'::thread_state
+            else 'done'::thread_state end`,
+        })
+        .where(inArray(threads.id, touched.slice(i, i + 500)));
+    }
+  });
+  return touched.length;
+}
+
+/**
  * Applies Gmail changes since the account's saved historyId (PRD sync step 2), then advances it.
- * Safe to run twice on the same event: thread upserts are idempotent.
+ * Safe to run twice on the same event: thread upserts are idempotent. `maxThreads` caps the
+ * threads fetched this run (the minute job shrinks it when little time is left); the history
+ * position stops at the last record fully handled, so the rest follow next run.
  */
 export async function syncAccount(
   db: Db,
   account: Pick<Account, "id" | "historyId">,
   gmail: GmailClient,
-  opts: { concurrency?: number; onThread?: (t: ParsedThread) => Promise<void> } = {},
+  opts: { concurrency?: number; maxThreads?: number; onThread?: (t: ParsedThread) => Promise<void> } = {},
 ): Promise<SyncResult> {
   if (!account.historyId) {
     const profile = await gmail.getProfile();
@@ -68,7 +197,10 @@ export async function syncAccount(
     return { threadsUpdated: 0, threadsDeleted: 0, fullResync: false, historyId: profile.historyId };
   }
 
-  const changed = new Set<string>();
+  const maxThreads = Math.max(1, opts.maxThreads ?? MAX_THREADS_PER_SYNC);
+  const fetch = new Set<string>();
+  const changes = new Map<string, LabelChange>();
+  const known: Known = { messages: new Map(), threads: new Set() };
   let pageToken: string | undefined;
   let newHistoryId = account.historyId;
   let lastRecordId: string | null = null;
@@ -76,13 +208,17 @@ export async function syncAccount(
   try {
     for (let page = 0; page < MAX_PAGES; page++) {
       const res = await gmail.listHistory(account.historyId, pageToken);
+      await lookUp(db, account.id, res.history ?? [], known);
       let full = false;
       for (const record of res.history ?? []) {
-        if (changed.size >= MAX_THREADS_PER_SYNC) {
+        const r = readRecord(record, known, changes);
+        const more = [...r.fetch].filter((t) => !fetch.has(t));
+        if (fetch.size + more.length > maxThreads && lastRecordId !== null) {
           full = true;
           break;
         }
-        threadIdsIn(record).forEach((id) => changed.add(id));
+        more.forEach((t) => fetch.add(t));
+        r.apply();
         lastRecordId = record.id;
       }
       if (full) break;
@@ -98,9 +234,17 @@ export async function syncAccount(
     throw err;
   }
 
-  let updated = 0;
+  const relabel: { id: string; threadId: string; labels: string[] }[] = [];
+  for (const [id, c] of changes) {
+    if (fetch.has(c.threadId)) continue; // the fetch brings every label of that thread
+    const m = known.messages.get(id);
+    if (!m) continue;
+    const labels = c.after ?? [...new Set([...m.labels.filter((l) => !c.remove.has(l)), ...c.add])];
+    if (labels.length !== m.labels.length || labels.some((l) => !m.labels.includes(l))) relabel.push({ id: m.id, threadId: m.threadId, labels });
+  }
+  let updated = await applyLabels(db, relabel);
   let deleted = 0;
-  await mapLimit([...changed], opts.concurrency ?? 5, async (gmailThreadId) => {
+  await mapLimit([...fetch], opts.concurrency ?? 5, async (gmailThreadId) => {
     try {
       const parsed = parseThread(await gmail.getThread(gmailThreadId));
       if (parsed) {
