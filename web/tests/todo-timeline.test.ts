@@ -32,10 +32,11 @@ describe("the To-do timeline (D111)", () => {
     const hour = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
     expect(
       shape(
-        [task("t-today", "2026-12-16")],
+        [task("t-old", "2026-12-14"), task("t-today", "2026-12-16")],
         [email("old-add", { added: hour(30) }), email("earlier", { added: hour(5), due: "2026-12-20" }), email("newest", { added: hour(0.1) })],
       ),
     ).toEqual([
+      ["overdue", ["t:t-old"]],
       ["just_added", ["e:newest", "e:earlier"]],
       ["today", ["t:t-today"]],
       ["no_date", ["e:old-add"]],
