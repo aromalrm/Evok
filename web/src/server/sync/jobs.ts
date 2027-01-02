@@ -16,6 +16,7 @@ import { clearCooldown, cooldowns, startCooldown, waiting } from "./cooldown";
 import type { Embedder } from "../search/embed";
 import { indexPending } from "../search/indexer";
 import { MAX_THREADS_PER_SYNC, syncAccount } from "./incremental";
+import { retryRefusedActions } from "./retry-actions";
 import { restoreDueSnoozes } from "./snooze";
 import { pubsubTopic, renewWatches } from "./watch";
 
@@ -53,10 +54,15 @@ export async function runTick(
   extra: { notify?: Notifier | null; embedder?: Embedder | null } = {},
   budget: TickBudget = TICK_BUDGET,
 ) {
+  // The time budget starts now: snooze restores and retried swipes count against it too (D128).
+  const started = Date.now();
   // D82/D83: accounts Gmail rate-limited recently get no Gmail calls from this run at all.
   const cooling = await cooldowns(db);
   const resting = waiting(cooling, now);
   const snoozes = await restoreDueSnoozes(db, gmailFor, now, 50, resting);
+  // D128: swipes Gmail refused earlier are carried out here, phone or no phone.
+  // At most 8 s of the minute, so the syncs keep their share of the time limit.
+  const retried = await retryRefusedActions(db, gmailFor, now, { skipAccounts: resting, deadline: Date.now() + 8_000 });
 
   const topic = pubsubTopic();
   const watches = topic ? await renewWatches(db, gmailFor, topic, new Date(now.getTime() + 24 * 3_600_000), resting) : null;
@@ -73,7 +79,7 @@ export async function runTick(
   // cannot hold up the rest. The start point rotates every minute and new work stops near the
   // time limit, so when there are too many accounts for one run, a different one waits each time.
   const order = rotate(list, Math.floor(now.getTime() / 60_000));
-  const deadline = Date.now() + budget.ms;
+  const deadline = started + budget.ms;
   // D122: Gmail work for an account must end before the function's 60 s limit (the route's
   // maxDuration), or the run is cut off before the history position is saved and its quota is
   // wasted. Batches shrink to the time left at the background pace, with room for ranking.
@@ -157,7 +163,7 @@ export async function runTick(
   };
   await Promise.all(Array.from({ length: Math.min(budget.concurrency, order.length) }, worker));
   if (failed > 0 || skipped > 0) console.error("evok_alert tick", JSON.stringify({ failed, skipped, accounts: order.length }));
-  return { snoozes, watches, accounts: { synced, failed, needsReauth, cooled, paced }, skipped, ranked, indexed, imported };
+  return { snoozes, retried, watches, accounts: { synced, failed, needsReauth, cooled, paced }, skipped, ranked, indexed, imported };
 }
 
 /** The list starting at position `by` (mod its length), wrapping round. */

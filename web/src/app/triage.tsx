@@ -24,8 +24,7 @@ import { ReplySheet } from "./reply-sheet";
 import { clearContacts } from "./recipients";
 import { Alien, AlienButton } from "./alien";
 import { ANSWER_LABEL, sendAnswer, takePendingAnswer } from "./invite-answer";
-import { brandCover, type Brand } from "@/lib/brand-color";
-import { initialsOf, prefetchSenders, SenderAvatar, useBrandColor } from "./sender-avatar";
+import { initialsOf, prefetchSenders, SenderAvatar } from "./sender-avatar";
 import { ShortcutLegend, Wordmark } from "./onboarding";
 import { Glow, Highlight } from "./landing";
 import { Drawer, FIRST_FOLDERS, LABELS, type Category } from "./drawer";
@@ -35,6 +34,7 @@ import { FOLDERS, FolderMenu, FullEmail, MailView, NewEmail, type FolderId } fro
 import { MessageList } from "./email-view";
 import { cardTilt, flickTracker, haptic, stackStyle, swipeDirection, TURNED_AWAY_MS, zoomedIn } from "@/lib/swipe";
 import { useOnce } from "@/lib/once";
+import { useDarkTheme } from "./theme-switch";
 
 export type Me = {
   user: { email: string; name: string | null; tonePreference?: string | null; notifyThreshold?: number | null; avatarUrl?: string | null };
@@ -149,6 +149,20 @@ export function Triage({
   }, [later]);
   // D86: the AI's tasks, shown at the top of To-do.
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  /** D128: the tasks a Done ticked, per email, so its Undo unticks exactly those. */
+  const tickedWith = useRef(new Map<string, string[]>());
+  /** Done finishes an email's tasks with it (the server does the same when the Done lands). */
+  const tickTasksOf = useCallback((threadIds: string[]) => {
+    const at = new Date().toISOString();
+    const ids = new Set(threadIds);
+    setTasks((prev) => {
+      const ticked = prev.filter((t) => ids.has(t.threadId) && !t.doneAt);
+      // (An updater can run twice in development: a Set keeps each task once.)
+      for (const t of ticked) tickedWith.current.set(t.threadId, [...new Set([...(tickedWith.current.get(t.threadId) ?? []), t.id])]);
+      const tickedIds = new Set(ticked.map((t) => t.id));
+      return ticked.length ? prev.map((t) => (tickedIds.has(t.id) ? { ...t, doneAt: at } : t)) : prev;
+    });
+  }, []);
   const [openThread, setOpenThread] = useState<FeedItem | null>(null);
   const [replyTo, setReplyTo] = useState<FeedItem | null>(null);
   const [threadVersion, setThreadVersion] = useState(0);
@@ -251,6 +265,21 @@ export function Triage({
     };
   }, [queue]);
 
+  /**
+   * D128: what the person just did on each email, and when. A list asked of the server just
+   * before an action reached it can still show the email in its old place; for a short while Evok
+   * trusts the person's own action over such an answer (new mail in the thread still shows).
+   */
+  const recent = useRef(new Map<string, { to: "done" | "later" | "inbox"; at: number }>());
+  const SETTLE_MS = 120_000;
+  const settled = useCallback((id: string, to: "done" | "later" | "inbox") => recent.current.set(id, { to, at: Date.now() }), []);
+  /** The emails a fresh answer for `view` must not bring back. */
+  const stale = useCallback((i: FeedItem, view: "inbox" | "later"): boolean => {
+    const r = recent.current.get(i.id);
+    if (!r || Date.now() - r.at > SETTLE_MS || r.to === view) return false;
+    return view === "later" || new Date(i.lastMessageAt).getTime() <= r.at;
+  }, []);
+
   /** Threads with an unsent done/later action stay hidden even if the server still lists them. */
   const hiddenIds = useCallback(() => {
     const hidden = new Set<string>();
@@ -259,8 +288,8 @@ export function Triage({
       else if (a.type === "undo") hidden.delete(a.threadId);
       else hidden.add(a.threadId);
     }
-    return hidden;
-  }, [queue]);
+    return (i: FeedItem) => hidden.has(i.id) || stale(i, "inbox");
+  }, [queue, stale]);
 
   // --- loading ----------------------------------------------------------------
   const prefetch = useCallback((list: FeedItem[]) => {
@@ -277,10 +306,9 @@ export function Triage({
       try {
         const page = await api<FeedPage>(`/api/feed${after ? `?cursor=${encodeURIComponent(after)}` : ""}`);
         const hidden = hiddenIds();
-        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        const fresh = page.items.filter((i) => !hidden(i));
         setItems((prev) => {
           const next = after && prev ? [...prev, ...fresh.filter((f) => !prev.some((p) => p.id === f.id))] : fresh;
-          if (!after) localStorage.setItem(FEED_CACHE, JSON.stringify(next.slice(0, 50)));
           return next;
         });
         setCursor(page.nextCursor);
@@ -302,12 +330,23 @@ export function Triage({
       const cached = JSON.parse(localStorage.getItem(FEED_CACHE) ?? "null") as FeedItem[] | null;
       const hidden = hiddenIds();
       // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from the local cache once
-      if (cached) setItems(cached.filter((i) => !hidden.has(i.id)));
+      if (cached) setItems(cached.filter((i) => !hidden(i)));
     } catch {
       /* ignore a corrupt cache */
     }
     void loadFeed(null);
   }, [loadFeed, hiddenIds]);
+
+  // D128: the saved copy follows every swipe, not only each load: saved at load time, a reload
+  // showed a Done email again until the server answered.
+  useEffect(() => {
+    if (!items) return;
+    try {
+      localStorage.setItem(FEED_CACHE, JSON.stringify(items.slice(0, 50)));
+    } catch {
+      /* storage full or blocked: the cache is only a head start */
+    }
+  }, [items]);
 
   // Live updates: re-check the first page every 15 s and when the tab regains focus.
   useEffect(() => {
@@ -316,7 +355,7 @@ export function Triage({
       try {
         const page = await api<FeedPage>("/api/feed");
         const hidden = hiddenIds();
-        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        const fresh = page.items.filter((i) => !hidden(i));
         setItems((prev) => (prev ? mergeFeed(prev, fresh, page.nextCursor === null) : fresh));
         if (page.counts) {
           setServerCounts(page.counts);
@@ -351,7 +390,7 @@ export function Triage({
         // Another label was picked meanwhile: this answer is for a list no longer shown.
         if (currentLabel.current !== l) return;
         const hidden = hiddenIds();
-        const fresh = page.items.filter((i) => !hidden.has(i.id));
+        const fresh = page.items.filter((i) => !hidden(i));
         setLabelFeed((prev) =>
           prev && prev.label === l && after
             ? { label: l, items: [...prev.items, ...fresh.filter((f) => !prev.items.some((p) => p.id === f.id))], cursor: page.nextCursor }
@@ -393,14 +432,14 @@ export function Triage({
     api<{ items: FeedItem[] }>("/api/later")
       .then((r) => {
         const pending = queue?.pending() ?? [];
-        const fromServer = r.items.filter((i) => !pending.some((a) => a.threadId === i.id && a.type !== "later"));
+        const fromServer = r.items.filter((i) => !pending.some((a) => a.threadId === i.id && a.type !== "later") && !stale(i, "later"));
         const local = [...localLater.values()].filter((i) => !fromServer.some((s) => s.id === i.id));
         setLater([...local, ...fromServer]);
       })
       // At startup the list only fills the To-do count; a failure there must not take over the
       // inbox. On the To-do tab itself the person is looking at it, so they hear about it.
       .catch((err) => (navigator.onLine && tab === "later" ? onError(err) : undefined));
-  }, [tab, queue, onError, localLater]);
+  }, [tab, queue, onError, localLater, stale]);
 
   // D86: tasks load with the app (for the To-do count) and again each time To-do opens.
   useEffect(() => {
@@ -449,6 +488,8 @@ export function Triage({
       if (!queue || !firstAction(item.id)) return false;
       const fromLater = !item.autoTodo && (localLater.has(item.id) || !!laterRef.current?.some((i) => i.id === item.id));
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "done" });
+      settled(item.id, "done");
+      tickTasksOf([item.id]);
       removeFromInbox(item);
       // Done leaves To-do too (an AI-picked Needs action email is in both, D126).
       localLater.delete(item.id);
@@ -458,7 +499,7 @@ export function Triage({
       showToast({ text: `${label} · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId, fromLater });
       return true;
     },
-    [queue, showToast, localLater],
+    [queue, showToast, localLater, settled, tickTasksOf],
   );
 
   /** Moves a thread to Later straight away, with no date: it stays there until moved back (D59). */
@@ -466,6 +507,7 @@ export function Triage({
     (item: FeedItem): boolean => {
       if (!queue || !firstAction(item.id)) return false;
       const a = queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "later" });
+      settled(item.id, "later");
       removeFromInbox(item);
       setCleared((c) => c + 1);
       const snoozed = { ...item, snoozeUntil: null, addedAt: new Date().toISOString() };
@@ -475,7 +517,7 @@ export function Triage({
       showToast({ text: `Moved to To-do · ${senderName(item)}`, items: [item], clientActionId: a.clientActionId });
       return true;
     },
-    [queue, showToast, localLater],
+    [queue, showToast, localLater, settled],
   );
 
   const moveToInbox = useCallback(
@@ -483,6 +525,7 @@ export function Triage({
       if (!queue) return;
       acted.current.delete(item.id);
       queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: "undo" }, 0);
+      settled(item.id, "inbox");
       localLater.delete(item.id);
       setLater((prev) => prev?.filter((i) => i.id !== item.id) ?? prev);
       setItems((prev) => (prev ? [{ ...item, snoozeUntil: null }, ...prev] : prev));
@@ -492,7 +535,7 @@ export function Triage({
         return n;
       });
     },
-    [queue, localLater],
+    [queue, localLater, settled],
   );
 
   const unsubscribed = useCallback((item: FeedItem) => markDone(item, "Unsubscribed"), [markDone]);
@@ -504,6 +547,8 @@ export function Triage({
     const batchId = newClientActionId();
     queue.enqueue({ clientActionId: batchId, threadId: `bulk:${batchId}`, type: "bulk_done", threadIds: low.map((i) => i.id) });
     const ids = new Set(low.map((i) => i.id));
+    for (const id of ids) settled(id, "done");
+    tickTasksOf([...ids]);
     setItems((prev) => prev?.filter((i) => !ids.has(i.id)) ?? prev);
     setGone((g) => {
       const n = new Map(g);
@@ -512,7 +557,7 @@ export function Triage({
     });
     setCleared((c) => c + low.length);
     showToast({ text: `Cleared ${low.length} low priority`, items: low, clientActionId: batchId });
-  }, [queue, items, showToast]);
+  }, [queue, items, showToast, settled, tickTasksOf]);
 
   const undo = useCallback(() => {
     if (!toast || !queue) return;
@@ -524,6 +569,10 @@ export function Triage({
       for (const item of toast.items) queue.enqueue({ clientActionId: newClientActionId(), threadId: item.id, type: back }, 0);
     }
     const ids = new Set(toast.items.map((i) => i.id));
+    for (const id of ids) settled(id, toast.fromLater ? "later" : "inbox");
+    const unticked = new Set([...ids].flatMap((id) => tickedWith.current.get(id) ?? []));
+    for (const id of ids) tickedWith.current.delete(id);
+    if (unticked.size) setTasks((prev) => prev.map((t) => (unticked.has(t.id) ? { ...t, doneAt: null } : t)));
     if (toast.fromLater) {
       for (const item of toast.items) localLater.set(item.id, item);
       setGone((g) => new Map([...g].filter(([id]) => !ids.has(id))));
@@ -543,7 +592,7 @@ export function Triage({
       return toast.items.length === 1 ? [...toast.items, ...rest] : [...rest, ...toast.items].sort(byRank);
     });
     setToast(null);
-  }, [toast, queue, localLater]);
+  }, [toast, queue, localLater, settled]);
 
   const correctRank = useCallback(
     async (item: FeedItem, score: number | null) => {
@@ -614,7 +663,7 @@ export function Triage({
     setReplyTo(null);
     setAiReply(null);
     threadCache.delete(item.id);
-    if (done && tab === "inbox") markDone(item, "Sent and done");
+    if (done) markDone(item, "Sent and done");
     else {
       setThreadVersion((v) => v + 1);
       setToastMessage(`Reply sent to ${senderName(item)}`);
@@ -804,7 +853,7 @@ export function Triage({
           fullCard && !overCard
             ? "pt-safe absolute inset-x-0 top-0 z-30 border-b border-zinc-200/70 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:border-zinc-800/70 dark:bg-black/85"
             : fullCard
-            ? "pt-safe pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/35 to-transparent px-4 sm:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+            ? "pt-safe pointer-events-none absolute inset-x-0 top-0 z-30 px-4 sm:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
             : "pt-safe sticky top-0 z-20 bg-zinc-50/90 px-4 backdrop-blur-xl sm:hidden dark:bg-black/90"
         }
       >
@@ -814,18 +863,18 @@ export function Triage({
               onClick={() => setDrawer(true)}
               aria-label="Open menu"
               aria-expanded={drawer}
-              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${overCard ? "bg-black/[0.06] text-ink backdrop-blur-md dark:bg-white/15 dark:text-white" : "border border-zinc-200/80 bg-white text-ink dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"}`}
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 <path d="M4 7h16M4 12h16M4 17h16" />
               </svg>
             </button>
-            <Wordmark className={`text-[1.45rem] ${overCard ? "!text-white drop-shadow-[0_1px_6px_rgb(0_0_0/0.35)]" : ""}`} />
+            <Wordmark className="text-[1.45rem]" />
             {deckOpen && (
               <button
                 onClick={closeDeck}
                 aria-label="Back to the To-do list"
-                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/[0.06] text-zinc-800 backdrop-blur-md dark:bg-white/15 dark:text-white" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
               >
                 <span className="truncate">To-do</span>
                 <span aria-hidden>✕</span>
@@ -835,7 +884,7 @@ export function Triage({
               <button
                 onClick={() => setLabel(null)}
                 aria-label={`Show all mail, not only ${LABELS.find((l) => l.id === label)?.label}`}
-                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/25 text-white backdrop-blur-md" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
+                className={`flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${overCard ? "bg-black/[0.06] text-zinc-800 backdrop-blur-md dark:bg-white/15 dark:text-white" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}
               >
                 <span className="truncate">{LABELS.find((l) => l.id === label)?.label}</span>
                 <span aria-hidden>×</span>
@@ -1044,7 +1093,7 @@ export function Triage({
           threadId={replyTo.id}
           to={senderName(replyTo)}
           subject={replyTo.subject}
-          canMarkDone={tab === "inbox" && !!items?.some((i) => i.id === replyTo.id)}
+          canMarkDone={!!items?.some((i) => i.id === replyTo.id) || !!later?.some((i) => i.id === replyTo.id)}
           onClose={() => setReplyTo(null)}
           onAuthError={onError}
           onDraftWithAi={(points, files) => setAiReply({ points, files })}
@@ -1179,36 +1228,6 @@ const CARD_HEIGHT = "h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset
 const initials = (name: string) => initialsOf(name);
 
 /**
- * The card's "photo": a deep gradient picked from the sender's address, so each sender keeps the
- * same colour. High-priority mail always gets Evok cherry.
- */
-function coverOf(item: FeedItem): string {
-  if ((item.rank?.score ?? 0) >= 70) return "linear-gradient(160deg, #e3173f 0%, #a10022 45%, #3d000d 100%)";
-  const key = (item.from?.email ?? item.from?.name ?? "").toLowerCase();
-  let h = 0;
-  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const hue = h % 360;
-  return `linear-gradient(160deg, hsl(${hue} 34% 34%) 0%, hsl(${(hue + 28) % 360} 38% 20%) 50%, hsl(${(hue + 40) % 360} 30% 9%) 100%)`;
-}
-
-/**
- * D70: the brand colour over the card's own cover. Known at once for most senders (kept on the
- * device, loaded ahead); when it arrives late it fades in instead of snapping.
- */
-function BrandLayer({ brand }: { brand: Brand | null }) {
-  const [last, setLast] = useState(brand);
-  if (brand && brand !== last) setLast(brand);
-  const shown = brand ?? last;
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-      style={{ backgroundImage: shown ? brandCover(shown) : undefined, opacity: brand ? 1 : 0 }}
-    />
-  );
-}
-
-/**
  * D71: one load per email at a time. The stack loads the next cards' emails ahead, and the card
  * waiting underneath asks for its own as it appears; each load reads Gmail (D70), so they share.
  */
@@ -1244,19 +1263,9 @@ function loadThread(id: string): Promise<ThreadDetail> {
   return p;
 }
 
-/** A card further back in the fan (D71: the next one is a whole SwipeCard), in its brand colour. */
-function PeekCard({ item }: { item: FeedItem }) {
-  const brand = useBrandColor(item.from?.email, item.from?.name);
-  return (
-    <div
-      aria-hidden
-      className="absolute inset-0 overflow-hidden rounded-[1.75rem] shadow-card"
-      style={{ backgroundImage: coverOf(item) }}
-    >
-      <BrandLayer brand={brand} />
-      <div className="absolute inset-0 bg-black/30" />
-    </div>
-  );
+/** A card further back in the fan (D71: the next one is a whole SwipeCard), plain like the top one (D129). */
+function PeekCard() {
+  return <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[1.75rem] bg-white shadow-card ring-1 ring-black/5 dark:bg-zinc-950 dark:ring-white/10" />;
 }
 
 function CardStack({
@@ -1311,7 +1320,7 @@ function CardStack({
               {depth <= 1 ? (
                 <SwipeCard behind={depth === 1} enter={item.id === firstId} item={item} cache={cache} epoch={epoch} onDone={onDone} onLater={onLater} onOpen={onOpen} unsub={unsub[item.id]} onUnsubscribe={run} onUnsubscribed={onUnsubscribed} onError={onError} onScrolled={depth === 0 ? onScrolled : undefined} onReply={onReply} leftLabel={leftLabel} />
               ) : (
-                <PeekCard item={item} />
+                <PeekCard />
               )}
             </div>
           ))}
@@ -1472,9 +1481,9 @@ function SwipeCard({
   // D77: the card's width, taken when a drag starts (how far it leans depends on it).
   const [width, setWidth] = useState(360);
   const cardRef = useRef<HTMLElement>(null);
-  // D69: a company's card takes its brand colour (dark text on light ones like Snapchat yellow).
-  const brand = useBrandColor(item.from?.email, item.from?.name);
-  const light = brand?.light ?? false;
+  // D129: every card is plain, white in light mode and black in dark mode, with only the round
+  // sender profile (brand colours were dropped: the developer wanted the card quiet).
+  const light = !useDarkTheme();
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   // Pointers that are down (id → last event time), to spot a second finger; stale ones expire.
   const down = useRef(new Map<number, number>());
@@ -1649,7 +1658,7 @@ function SwipeCard({
         setDragging(false);
         setDx(0);
       }}
-      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden bg-white text-white outline-none focus-visible:ring-4 sm:rounded-[1.75rem] sm:shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] sm:ring-1 sm:ring-black/5 focus-visible:ring-cherry/50 dark:bg-zinc-950 sm:dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] sm:dark:ring-white/10`}
+      className={`absolute inset-0 ${enter && !behind ? "animate-enter" : ""} ${behind ? "pointer-events-none" : ""} touch-pan-y select-none overflow-hidden bg-white text-ink outline-none focus-visible:ring-4 sm:rounded-[1.75rem] sm:shadow-[0_30px_60px_-24px_rgb(10_10_11/0.55)] sm:ring-1 sm:ring-black/5 focus-visible:ring-cherry/50 dark:bg-black dark:text-white sm:dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.9)] sm:dark:ring-white/10`}
       // Behind: its place in the stack is on the wrapper (stackStyle); it brightens as the top card goes.
       style={behind ? undefined : turn.card}
     >
@@ -1666,9 +1675,7 @@ function SwipeCard({
           report(el.scrollTop > el.clientHeight * 0.55);
         }} className="h-full touch-pan-y overflow-y-auto overflow-x-hidden overscroll-none [scrollbar-width:none]">
         {/* The cover: sender, subject and Evok's summary, like a profile photo */}
-        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden" style={{ backgroundImage: coverOf(item) }}>
-          <BrandLayer brand={brand} />
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_55%_at_50%_28%,rgb(255_255_255/0.16),transparent_70%)]" />
+        <div className="relative flex h-full min-h-[22rem] flex-col overflow-hidden bg-white dark:bg-black">
           <div aria-hidden className={`pointer-events-none absolute -right-6 -top-10 select-none text-[13rem] font-black leading-none tracking-[-0.08em] ${light ? "text-black/[0.05]" : "text-white/[0.06]"}`}>
             {initials(name)}
           </div>
@@ -1688,7 +1695,7 @@ function SwipeCard({
               name={name}
               email={item.from?.email}
               max={2}
-              className={`h-28 w-28 bg-white/12 text-[2.6rem] font-black tracking-[-0.04em] shadow-[0_24px_60px_-18px_rgb(0_0_0/0.6)] ring-[6px] backdrop-blur-sm sm:h-32 sm:w-32 sm:text-5xl ${light ? "ring-black/[0.06]" : "ring-white/20"}`}
+              className={`h-28 w-28 text-[2.6rem] font-black tracking-[-0.04em] ring-[6px] sm:h-32 sm:w-32 sm:text-5xl ${light ? "bg-zinc-100 text-ink shadow-[0_20px_50px_-20px_rgb(10_10_11/0.35)] ring-black/[0.05]" : "bg-zinc-900 text-white shadow-[0_24px_60px_-18px_rgb(0_0_0/0.9)] ring-white/10"}`}
               logoClassName="bg-white"
             />
             <WhyHere item={item} thread={thread} light={light} />
@@ -1696,12 +1703,14 @@ function SwipeCard({
 
           {/* Name, subject and summary on a dark fade; room below for the tab bar. D118: in the
               card's own layout, so the logo above centres in exactly the space that is left. */}
-          <div className="relative -mt-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-16 sm:pb-6">
-            <RankBadges item={item} onDark hideDue />
+          <div className="relative px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-6 sm:pb-6">
+            <div className="mt-4">
+              <RankBadges item={item} hideDue />
+            </div>
             <div className="mt-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[1.85rem] font-extrabold leading-tight tracking-[-0.035em]">{name}</p>
-                <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-white/95">{item.subject ?? "(no subject)"}</h2>
+                <h2 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug text-zinc-800 dark:text-white/90">{item.subject ?? "(no subject)"}</h2>
               </div>
               <span className="mb-1 flex shrink-0 items-center gap-2">
               <button
@@ -1712,7 +1721,7 @@ function SwipeCard({
                 }}
                 aria-label="Open email"
                 title="Open (↵)"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink shadow-lg transition-transform hover:scale-105 active:scale-95"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-white shadow-lg transition-transform hover:scale-105 active:scale-95 dark:bg-white dark:text-ink"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M4 20 20 4M9 4h11v11" />
@@ -1720,11 +1729,11 @@ function SwipeCard({
               </button>
               </span>
             </div>
-            <p className="mt-2 line-clamp-2 text-[0.9375rem] leading-snug text-white/75">{item.rank?.summary || item.preview || "No preview available."}</p>
+            <p className="mt-2 line-clamp-2 text-[0.9375rem] leading-snug text-zinc-600 dark:text-white/70">{item.rank?.summary || item.preview || "No preview available."}</p>
             {!behind && (
               <>
                 {hint && (
-                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-white/80 sm:hidden">
+                  <p aria-hidden className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-zinc-500 sm:hidden dark:text-white/70">
                     <span className="animate-[nudge-left_1.6s_ease-in-out_infinite]">←</span> Swipe for {leftLabel} or Done <span className="animate-[nudge-right_1.6s_ease-in-out_infinite]">→</span>
                   </p>
                 )}
@@ -1736,7 +1745,7 @@ function SwipeCard({
                       fly(-1);
                     }}
                     title={`${leftLabel} (←)`}
-                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/15 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25 active:scale-[0.97]"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-zinc-100 text-sm font-bold text-ink ring-1 ring-black/[0.06] transition hover:bg-zinc-200 active:scale-[0.97] dark:bg-white/10 dark:text-white dark:ring-white/15 dark:hover:bg-white/20"
                   >
                     <span aria-hidden>←</span> {leftLabel}
                   </button>
@@ -1747,7 +1756,7 @@ function SwipeCard({
                       fly(1);
                     }}
                     title="Done (→)"
-                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-ink shadow-lg transition hover:bg-zinc-100 active:scale-[0.97]"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-bold text-white shadow-lg transition hover:bg-zinc-800 active:scale-[0.97] dark:bg-white dark:text-ink dark:hover:bg-zinc-100"
                   >
                     Done <span aria-hidden>→</span>
                   </button>

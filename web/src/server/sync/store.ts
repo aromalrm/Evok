@@ -18,7 +18,26 @@ import type { ParsedThread } from "./parse";
 const hasBody = sql.raw("(excluded.body_text_enc is not null or excluded.body_html_enc is not null)");
 
 export async function upsertThread(db: Db, accountId: string, t: ParsedThread, opts: { headersOnly?: boolean } = {}): Promise<string> {
+  return (await storeThread(db, accountId, t, opts)).id;
+}
+
+/**
+ * upsertThread, also saying whether the copy was stored. `stored: false`: Evok already holds a
+ * newer version, so the copy is stale and must not be ranked or notified about either (D128).
+ */
+export async function storeThread(db: Db, accountId: string, t: ParsedThread, opts: { headersOnly?: boolean } = {}): Promise<{ id: string; stored: boolean }> {
   return db.transaction(async (tx) => {
+    // D128: a copy read from Gmail before a newer change landed (a Done made while a sync was
+    // reading) is stale: writing it would bring the email back. One lock per Gmail thread, taken
+    // even before its row exists, orders this against an action or another sync on that thread.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${accountId}:${t.gmailThreadId}`}))`);
+    const [held] = await tx
+      .select({ id: threads.id, version: threads.gmailHistoryId })
+      .from(threads)
+      .where(and(eq(threads.accountId, accountId), eq(threads.gmailThreadId, t.gmailThreadId)))
+      .for("update");
+    if (held && held.version !== null && t.historyId !== null && t.historyId < held.version) return { id: held.id, stored: false };
+
     const [row] = await tx
       .insert(threads)
       .values({
@@ -27,6 +46,7 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread, o
         subject: t.subject,
         lastMessageAt: t.lastMessageAt,
         state: t.state,
+        gmailHistoryId: t.historyId,
       })
       .onConflictDoUpdate({
         target: [threads.accountId, threads.gmailThreadId],
@@ -35,6 +55,7 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread, o
           lastMessageAt: t.lastMessageAt,
           // A snoozed thread has no INBOX label in Gmail; keep it in "later" until it returns.
           state: sql`case when ${threads.state} = 'later' and excluded.state = 'done' then 'later'::thread_state else excluded.state end`,
+          gmailHistoryId: sql`greatest(${threads.gmailHistoryId}, excluded.gmail_history_id)`,
         },
       })
       .returning({ id: threads.id });
@@ -84,6 +105,6 @@ export async function upsertThread(db: Db, accountId: string, t: ParsedThread, o
       ),
     );
 
-    return row.id;
+    return { id: row.id, stored: true };
   });
 }

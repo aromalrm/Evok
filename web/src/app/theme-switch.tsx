@@ -56,6 +56,11 @@ export function AppearanceControl() {
 
 const isDark = () => document.documentElement.dataset.theme === "dark";
 
+/** D129: whether the page is in dark mode now, following the switch (false on the server). */
+export function useDarkTheme(): boolean {
+  return useSyncExternalStore(subscribe, isDark, () => false);
+}
+
 /**
  * D110: one-tap light/dark switch for page headers (landing, privacy, terms). A little face rides
  * the knob: eyes open in light mode; in dark mode it slides over a cherry track and falls asleep.

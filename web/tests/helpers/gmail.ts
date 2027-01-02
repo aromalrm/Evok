@@ -120,6 +120,8 @@ export function fakeGoogle(
         change.addLabelIds?.forEach((l) => set.add(l));
         m.labelIds = [...set];
       }
+      // Like Gmail: each change is a new history record, and the thread's version moves to it.
+      if (t.historyId) t.historyId = String(Number(t.historyId) + 1);
       return json(t);
     }
     if (path === "/messages/send" && method === "POST") {

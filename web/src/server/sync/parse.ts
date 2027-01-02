@@ -27,8 +27,16 @@ export type ParsedThread = {
   subject: string | null;
   lastMessageAt: Date;
   state: "inbox" | "done";
+  /** D128: Gmail's version of the thread when it was read (null when Gmail didn't say). */
+  historyId: number | null;
   messages: ParsedMessage[];
 };
+
+/** Gmail's historyId as a number (ids fit well within 2^53), or null. */
+export function historyNumber(id: string | null | undefined): number | null {
+  const n = id ? Number(id) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
 
 /** D70: generous, so long newsletters arrive whole (Gmail itself clips at about 100 KB). */
 export const MAX_BODY_CHARS = 1_000_000;
@@ -129,6 +137,7 @@ export function parseThread(t: GmailThread, opts: { snippetAsBody?: boolean } = 
     subject: messages[0].subject,
     lastMessageAt: messages[messages.length - 1].sentAt,
     state: inInbox ? "inbox" : "done",
+    historyId: historyNumber(t.historyId),
     messages,
   };
 }

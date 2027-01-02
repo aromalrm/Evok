@@ -1,0 +1,1 @@
+ALTER TABLE "threads" ADD COLUMN "gmail_history_id" bigint;
