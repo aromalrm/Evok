@@ -5,6 +5,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { api, limitMessage } from "@/lib/api";
 import { WORDMARK_PATH } from "@/lib/wordmark";
 import { Landing } from "./landing-next";
+import { afterImport } from "./after-import";
 
 /** Set once the user has finished (or skipped) the swipe tutorial on this device. */
 export const ONBOARDED_KEY = "evok:onboarded";
@@ -296,8 +297,9 @@ export function Tutorial({ initialTone, onFinish }: { initialTone: string | null
         return;
       }
     }
-    // D115: learn Taste in the background; it needs a few sent replies, so a refusal here is fine.
-    if (save && learn) void api("/api/taste/learn", { method: "POST" }).catch(() => {});
+    // D115: learn Taste in the background, once the sent replies it reads are imported (the quick
+    // first screen has previews only). It needs a few of them, so a refusal here is fine.
+    if (save && learn) afterImport(() => void api("/api/taste/learn", { method: "POST" }).catch(() => {}));
     try {
       localStorage.setItem(ONBOARDED_KEY, "1");
     } catch {

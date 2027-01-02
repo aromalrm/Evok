@@ -360,3 +360,10 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 - **Nothing stored or logged** from the calendar. Errors map to fixed codes (`calendar_error`, `calendar_not_enabled`, `not_in_calendar`, `not_invited`); Google's messages are not passed to the client.
 - **Client**: the remembered answer lives in sessionStorage for one round trip, is validated when read and removed as it is read. The Google step is a plain link (no open redirect: the path is fixed and the account id is URL-encoded).
 
+## D121: review fixes
+
+- **Calendar callback bound to the asking account**: the OAuth mode cookie (httpOnly, set by the server) carries `calendar:<accountId>`; the callback loads that account for the signed-in user and requires the returned Google identity (`sub`) to match, else redirects with `wrong_account` and changes nothing (no new account, no token change). The calendar path also skips the Gmail watch and history calls.
+- **Redirect codes** after a failed add-account or calendar trip are fixed strings (`account_error=…`, `calendar=…`); the app shows messages from fixed maps (`Object.hasOwn`), never the raw code.
+- **Recurrence id** from the client must be a date or an ISO instant (strict regex) and is sent to Google only as a query value; the series id comes from Google and is URL-encoded.
+- **Taste quote cutting** uses substring search for HTML markers (linear) and bounded repeats over at most 8,000 characters of text (HTML capped at 200 KB), tested against megabyte-sized crafted input.
+

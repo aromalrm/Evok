@@ -4,6 +4,7 @@ import { ErrorScreen, PILL } from "./error-screen";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, clearLocalData, Triage, type Me } from "./triage";
 import { errorLabel } from "@/lib/api";
+import { importStarted } from "./after-import";
 import {
   hasOnboarded,
   Importing,
@@ -187,8 +188,10 @@ export function InboxApp({
         await importAll((count) => setView({ kind: "importing", me, count }));
         return setView(ready(opened));
       }
+      const background = importAll();
+      importStarted(background);
       setView(ready(opened));
-      void importAll()
+      void background
         // Cards opened from the first screen hold previews only; this tells the inbox to refetch them.
         .then(() => window.dispatchEvent(new Event("evok:imported")))
         .catch((err) =>

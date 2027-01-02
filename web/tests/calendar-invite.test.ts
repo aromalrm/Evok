@@ -171,7 +171,7 @@ describe("/api/invite and the calendar permission (D120)", () => {
 
     vi.stubGlobal("fetch", (async () => Response.json({ historyId: "9", emailAddress: "me@example.com" })) as typeof fetch);
     oauth.verifyIdToken.mockResolvedValue({ sub: "sub-me@example.com", email: "me@example.com", name: "me" });
-    const cookies = ["evok_oauth_state=s", "evok_oauth_mode=calendar"];
+    const cookies = ["evok_oauth_state=s", `evok_oauth_mode=calendar:${mine.id}`];
     const gmail = "openid email profile https://www.googleapis.com/auth/gmail.modify";
     oauth.exchangeCode.mockResolvedValue({ access_token: "a", expires_in: 3600, refresh_token: "r2", id_token: "id", scope: `${gmail} ${CALENDAR_EVENTS_SCOPE}` });
     let back = await callback(await req("/api/auth/google/callback?code=c&state=s", user.id, { cookies }));
@@ -181,6 +181,18 @@ describe("/api/invite and the calendar permission (D120)", () => {
     oauth.exchangeCode.mockResolvedValue({ access_token: "a", expires_in: 3600, refresh_token: "r3", id_token: "id", scope: gmail });
     back = await callback(await req("/api/auth/google/callback?code=c&state=s", user.id, { cookies }));
     expect(back.headers.get("location")).toBe(`${BASE}/?calendar=denied`);
+ 
+    // Google came back with another of the person's Google accounts: nothing is added or changed.
+    oauth.verifyIdToken.mockResolvedValue({ sub: "sub-other@gmail.com", email: "other@gmail.com", name: "o" });
+    back = await callback(await req("/api/auth/google/callback?code=c&state=s", user.id, { cookies }));
+    expect(back.headers.get("location")).toBe(`${BASE}/?calendar=wrong_account`);
+    expect(await db.query.accounts.findMany()).toHaveLength(1);
+    // The person cancelled on Google's screen: they stay signed in, back in their inbox.
+    back = await callback(await req("/api/auth/google/callback?error=access_denied&state=s", user.id, { cookies }));
+    expect(back.headers.get("location")).toBe(`${BASE}/?calendar=denied`);
+    back = await callback(await req("/api/auth/google/callback?error=access_denied&state=s", user.id, { cookies: ["evok_oauth_state=s", "evok_oauth_mode=add"] }));
+    expect(back.headers.get("location")).toBe(`${BASE}/?account_error=denied`);
+    expect(res.headers.get("set-cookie")).toContain(`evok_oauth_mode=calendar%3A${mine.id}`);
   });
 });
 
@@ -194,11 +206,68 @@ describe("invite status in the app (D120)", () => {
       return Response.json(init?.method === "POST" ? { state: "answered", answer: "accepted" } : { state: "open" });
     }) as typeof fetch);
     const { readStatus, sendAnswer } = await import("@/app/invite-answer");
-    const [a, b, c] = await Promise.all([readStatus("acc", "u1"), readStatus("acc", "u1"), readStatus("acc", "u1")]);
+    const [a, b, c] = await Promise.all([readStatus({ accountId: "acc", uid: "u1", recurrenceId: null }), readStatus({ accountId: "acc", uid: "u1", recurrenceId: null }), readStatus({ accountId: "acc", uid: "u1", recurrenceId: null })]);
     expect([a, b, c]).toEqual([{ state: "open" }, { state: "open" }, { state: "open" }]);
     expect(calls.filter((x) => x.startsWith("GET"))).toHaveLength(1);
-    await sendAnswer({ accountId: "acc", uid: "u1", answer: "accepted" });
-    expect(await readStatus("acc", "u1")).toEqual({ state: "answered", answer: "accepted" });
+    await sendAnswer({ accountId: "acc", uid: "u1", recurrenceId: null, answer: "accepted" });
+    expect(await readStatus({ accountId: "acc", uid: "u1", recurrenceId: null })).toEqual({ state: "answered", answer: "accepted" });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("one meeting of a series (D120)", () => {
+  const series = { id: "s1", status: "confirmed", recurrence: ["RRULE:FREQ=WEEKLY"], attendees: [{ email: "me@example.com", self: true, responseStatus: "accepted" }] };
+  it("answers that meeting, never the series", async () => {
+    // Not changed yet: Google's instance of the series at that start.
+    let c = calendar(
+      { status: 200, body: { items: [series] } },
+      { status: 200, body: { items: [{ id: "s1_20270105T100000Z", recurringEventId: "s1", attendees: [{ email: "me@example.com", self: true, responseStatus: "needsAction" }] }] } },
+      { status: 200, body: { id: "s1_20270105T100000Z" } },
+    );
+    await answerInvite(account, UID, "declined", tokens().tokenFor, c.f, "2027-01-05T10:00:00.000Z");
+    expect(c.calls[1].url.pathname).toBe("/calendar/v3/calendars/primary/events/s1/instances");
+    expect(c.calls[1].url.searchParams.get("originalStart")).toBe("2027-01-05T10:00:00.000Z");
+    expect(c.calls[2].url.pathname).toBe("/calendar/v3/calendars/primary/events/s1_20270105T100000Z");
+
+    // Already changed: its own copy comes back with the series.
+    const moved = { id: "s1_x", recurringEventId: "s1", originalStartTime: { dateTime: "2027-01-05T15:30:00+05:30" }, attendees: [{ email: "me@example.com", self: true, responseStatus: "tentative" }] };
+    c = calendar({ status: 200, body: { items: [series, moved] } });
+    expect(await inviteStatus(account, UID, tokens().tokenFor, c.f, "2027-01-05T10:00:00.000Z")).toEqual({ state: "answered", answer: "tentative" });
+    expect(c.calls).toHaveLength(1);
+
+    // Without a RECURRENCE-ID the series itself is meant.
+    c = calendar({ status: 200, body: { items: [moved, series] } });
+    expect(await inviteStatus(account, UID, tokens().tokenFor, c.f)).toEqual({ state: "answered", answer: "accepted" });
+    await expect(inviteStatus(account, UID, tokens().tokenFor, calendar().f, "next tuesday")).rejects.toMatchObject({ status: 400, code: "invalid_recurrence_id" });
+  });
+});
+
+describe("invites from Outlook and Exchange (D120)", () => {
+  const ics = (body: string, zones = "") => `BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\n${zones}BEGIN:VEVENT\r\nUID:u\r\n${body}\r\nSUMMARY:Sync\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+  it("reads a quoted zone name with a colon in it", () => {
+    const zone = 'BEGIN:VTIMEZONE\r\nTZID:(UTC+05:30) Chennai, Kolkata\r\nBEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0530\r\nTZOFFSETTO:+0530\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n';
+    expect(parseIcs(ics('DTSTART;TZID="(UTC+05:30) Chennai, Kolkata":20270105T100000', zone))?.start).toBe("2027-01-05T04:30:00.000Z");
+  });
+  it("uses the invite's own zone when the name isn't a real one", () => {
+    const india = "BEGIN:VTIMEZONE\r\nTZID:Customized Time Zone\r\nBEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETTO:+0530\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+    expect(parseIcs(ics("DTSTART;TZID=Customized Time Zone:20270105T100000", india))?.start).toBe("2027-01-05T04:30:00.000Z");
+    const us =
+      "BEGIN:VTIMEZONE\r\nTZID:Customized Time Zone\r\nBEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\n" +
+      "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n";
+    expect(parseIcs(ics("DTSTART;TZID=Customized Time Zone:20270105T100000", us))?.start).toBe("2027-01-05T15:00:00.000Z");
+    expect(parseIcs(ics("DTSTART;TZID=Customized Time Zone:20270705T100000", us))?.start).toBe("2027-07-05T14:00:00.000Z");
+    // 2027: daylight time starts Sunday 14 March, ends Sunday 7 November.
+    expect(parseIcs(ics("DTSTART;TZID=Customized Time Zone:20270313T100000", us))?.start).toBe("2027-03-13T15:00:00.000Z");
+    expect(parseIcs(ics("DTSTART;TZID=Customized Time Zone:20270315T100000", us))?.start).toBe("2027-03-15T14:00:00.000Z");
+    const south =
+      "BEGIN:VTIMEZONE\r\nTZID:Custom AU\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETTO:+1000\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=4\r\nEND:STANDARD\r\n" +
+      "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETTO:+1100\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=10\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n";
+    expect(parseIcs(ics("DTSTART;TZID=Custom AU:20270105T100000", south))?.start).toBe("2027-01-04T23:00:00.000Z");
+    expect(parseIcs(ics("DTSTART;TZID=Custom AU:20270705T100000", south))?.start).toBe("2027-07-05T00:00:00.000Z");
+  });
+  it("says which meeting of a series an invite is for", () => {
+    expect(parseIcs(ics("DTSTART:20270105T100000Z\r\nRECURRENCE-ID:20270105T100000Z"))?.recurrenceId).toBe("2027-01-05T10:00:00.000Z");
+    expect(parseIcs(ics("DTSTART;VALUE=DATE:20270105\r\nRECURRENCE-ID;VALUE=DATE:20270105"))?.recurrenceId).toBe("2027-01-05");
+    expect(parseIcs(ics("DTSTART:20270105T100000Z"))?.recurrenceId).toBeNull();
   });
 });

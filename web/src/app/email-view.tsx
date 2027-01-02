@@ -6,7 +6,7 @@ import { swipePoint, usePageZoomed, type SwipeInput } from "@/lib/swipe";
 import type { ThreadMessage } from "@/server/threads";
 import type { Invite } from "@/server/invite";
 import { ApiError } from "@/lib/api";
-import { ANSWER_LABEL, calendarAccessUrl, readStatus, rememberAnswer, sendAnswer, type Answer, type InviteStatus } from "./invite-answer";
+import { ANSWER_LABEL, calendarAccessUrl, readStatus, rememberAnswer, sendAnswer, type Answer, type InviteRef, type InviteStatus } from "./invite-answer";
 
 /**
  * The email exactly as it was sent (D61): every message of a thread, full width on phones, with
@@ -165,7 +165,7 @@ function InviteCard({ invite }: { invite: Invite }) {
         </div>
       </div>
       {!cancelled && (invite.uid && invite.accountId ? (
-        <InviteAnswer invite={invite} accountId={invite.accountId} uid={invite.uid} />
+        <InviteAnswer invite={invite} accountId={invite.accountId} uid={invite.uid} recurrenceId={invite.recurrenceId ?? null} />
       ) : (
         <AddToCalendar invite={invite} />
       ))}
@@ -187,7 +187,7 @@ const ANSWER_ORDER: Answer[] = ["accepted", "tentative", "declined"];
  * D120: Yes / Maybe / No, as in Gmail, answered in the person's Google Calendar (the organizer is
  * told). The first time, Google asks once for calendar access; the tap is kept and sent on return.
  */
-function InviteAnswer({ invite, accountId, uid }: { invite: Invite; accountId: string; uid: string }) {
+function InviteAnswer({ invite, accountId, uid, recurrenceId }: { invite: Invite } & InviteRef) {
   const [status, setStatus] = useState<InviteStatus | null>(null);
   const [busy, setBusy] = useState<Answer | null>(null);
   const [ask, setAsk] = useState<Answer | null>(null);
@@ -195,13 +195,13 @@ function InviteAnswer({ invite, accountId, uid }: { invite: Invite; accountId: s
 
   useEffect(() => {
     let live = true;
-    readStatus(accountId, uid)
+    readStatus({ accountId, uid, recurrenceId })
       .then((s) => live && setStatus(s))
       .catch(() => live && setStatus({ state: "open" }));
     return () => {
       live = false;
     };
-  }, [accountId, uid]);
+  }, [accountId, uid, recurrenceId]);
 
   if (status?.state === "not_invited") return null;
   if (status?.state === "not_in_calendar") return <AddToCalendar invite={invite} />;
@@ -213,7 +213,7 @@ function InviteAnswer({ invite, accountId, uid }: { invite: Invite; accountId: s
     if (status?.state === "needs_permission") return setAsk(a);
     setBusy(a);
     try {
-      const s = await sendAnswer({ accountId, uid, answer: a });
+      const s = await sendAnswer({ accountId, uid, recurrenceId, answer: a });
       if (s.state === "needs_permission") setAsk(a);
       else setStatus(s);
     } catch (err) {
@@ -263,7 +263,7 @@ function InviteAnswer({ invite, accountId, uid }: { invite: Invite; accountId: s
           <div className="mt-3 flex gap-2">
             <a
               href={calendarAccessUrl(accountId)}
-              onClick={() => rememberAnswer({ accountId, uid, answer: ask, title: invite.title })}
+              onClick={() => rememberAnswer({ accountId, uid, recurrenceId, answer: ask, title: invite.title })}
               className="rounded-full bg-cherry px-4 py-2 text-[0.8125rem] font-bold text-white hover:bg-cherry-deep"
             >
               Continue with Google

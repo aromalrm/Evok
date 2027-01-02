@@ -2,7 +2,7 @@ import "server-only";
 import type { Account } from "@/db/schema";
 import { fetchWithBackoff, toGoogleError, type GoogleApiError } from "./google/fetch";
 import { HttpError } from "./http";
-import { cleanUid } from "./invite";
+import { cleanRecurrenceId, cleanUid } from "./invite";
 
 /**
  * D120: answering a calendar invite (Yes / Maybe / No) the way Gmail does: through the person's
@@ -29,7 +29,17 @@ export type InviteStatus =
 export type TokenFor = (account: Pick<Account, "id" | "refreshTokenEnc">, forceRefresh?: boolean) => Promise<string>;
 
 type Attendee = { email?: string; self?: boolean; responseStatus?: string };
-type CalEvent = { id: string; status?: string; organizer?: { self?: boolean }; attendees?: Attendee[] };
+type CalEvent = {
+  id: string;
+  status?: string;
+  organizer?: { self?: boolean };
+  attendees?: Attendee[];
+  /** Set on one meeting of a series; the series itself carries `recurrence`. */
+  recurringEventId?: string;
+  recurrence?: string[];
+  originalStartTime?: { date?: string; dateTime?: string };
+};
+const FIELDS = "id,status,recurringEventId,recurrence,originalStartTime,organizer(self),attendees(email,self,responseStatus)";
 
 /** Google's answer when the token lacks the calendar permission. */
 function lacksPermission(err: GoogleApiError): boolean {
@@ -55,16 +65,39 @@ async function call(account: Account, tokenFor: TokenFor, url: string, init: Req
   return "needs_permission";
 }
 
-async function findEvent(account: Account, uid: string, tokenFor: TokenFor, f: typeof fetch): Promise<CalEvent | null | "needs_permission"> {
-  const q = new URLSearchParams({
-    iCalUID: uid,
-    maxResults: "5",
-    fields: "items(id,status,organizer(self),attendees(email,self,responseStatus))",
-  });
+/**
+ * The event the invite is about. Google returns every event with that UID: a series and the
+ * meetings of it that were changed. An invite to one meeting (RECURRENCE-ID) must answer that
+ * meeting only, never the series: it is the changed copy when there is one, else Google's instance
+ * of the series at that start. Without a RECURRENCE-ID the invite is for the series or a one-off.
+ */
+async function findEvent(account: Account, uid: string, recurrenceId: string | null, tokenFor: TokenFor, f: typeof fetch): Promise<CalEvent | null | "needs_permission"> {
+  const q = new URLSearchParams({ iCalUID: uid, maxResults: "100", fields: `items(${FIELDS})` });
   const res = await call(account, tokenFor, `${BASE}?${q}`, { method: "GET" }, f);
   if (res === "needs_permission") return res;
-  const body = (await res.json()) as { items?: CalEvent[] };
-  return (body.items ?? []).find((e) => e.status !== "cancelled") ?? null;
+  const items = ((await res.json()) as { items?: CalEvent[] }).items ?? [];
+  const series = items.find((e) => !e.recurringEventId);
+  if (!recurrenceId) return series && series.status !== "cancelled" ? series : (items.find((e) => e.status !== "cancelled") ?? null);
+
+  const isThat = (e: CalEvent) =>
+    recurrenceId.length === 10
+      ? e.originalStartTime?.date === recurrenceId
+      : !!e.originalStartTime?.dateTime && Date.parse(e.originalStartTime.dateTime) === Date.parse(recurrenceId);
+  const changed = items.find((e) => e.recurringEventId && isThat(e));
+  if (changed) return changed.status === "cancelled" ? null : changed;
+  if (!series || series.status === "cancelled") return null;
+  // A one-off event sent with a RECURRENCE-ID: there is nothing else it could be.
+  if (!series.recurrence?.length) return series;
+  const one = await call(
+    account,
+    tokenFor,
+    `${BASE}/${encodeURIComponent(series.id)}/instances?${new URLSearchParams({ originalStart: recurrenceId, maxResults: "1", fields: `items(${FIELDS})` })}`,
+    { method: "GET" },
+    f,
+  );
+  if (one === "needs_permission") return one;
+  const meeting = ((await one.json()) as { items?: CalEvent[] }).items?.[0];
+  return meeting && meeting.status !== "cancelled" ? meeting : null;
 }
 
 const me = (e: CalEvent) => e.attendees?.find((a) => a.self);
@@ -84,17 +117,32 @@ function uidOrThrow(raw: unknown): string {
   return uid;
 }
 
+function recurrenceOrThrow(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const id = cleanRecurrenceId(raw);
+  if (!id) throw new HttpError(400, "invalid_recurrence_id");
+  return id;
+}
+
 /** Where the person stands on this invite: answered (and how), open, or why they can't answer. */
-export async function inviteStatus(account: Account, rawUid: unknown, tokenFor: TokenFor, f: typeof fetch = fetch): Promise<InviteStatus> {
-  return statusOf(await findEvent(account, uidOrThrow(rawUid), tokenFor, f));
+export async function inviteStatus(account: Account, rawUid: unknown, tokenFor: TokenFor, f: typeof fetch = fetch, rawRecurrenceId?: unknown): Promise<InviteStatus> {
+  return statusOf(await findEvent(account, uidOrThrow(rawUid), recurrenceOrThrow(rawRecurrenceId), tokenFor, f));
 }
 
 /** Sets the person's own answer on the event; Google emails the organizer (sendUpdates=all). */
-export async function answerInvite(account: Account, rawUid: unknown, rawAnswer: unknown, tokenFor: TokenFor, f: typeof fetch = fetch): Promise<InviteStatus> {
+export async function answerInvite(
+  account: Account,
+  rawUid: unknown,
+  rawAnswer: unknown,
+  tokenFor: TokenFor,
+  f: typeof fetch = fetch,
+  rawRecurrenceId?: unknown,
+): Promise<InviteStatus> {
   const uid = uidOrThrow(rawUid);
+  const recurrenceId = recurrenceOrThrow(rawRecurrenceId);
   const answer = ANSWERS.find((a) => a === rawAnswer);
   if (!answer) throw new HttpError(400, "invalid_answer");
-  const event = await findEvent(account, uid, tokenFor, f);
+  const event = await findEvent(account, uid, recurrenceId, tokenFor, f);
   const status = statusOf(event);
   if (status.state === "needs_permission") return status;
   if (status.state === "not_in_calendar") throw new HttpError(404, "not_in_calendar");

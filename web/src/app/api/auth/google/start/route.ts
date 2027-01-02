@@ -31,7 +31,8 @@ export const GET = handle(async (request: Request) => {
   const res = NextResponse.redirect(authUrl);
   const cookie = { httpOnly: true, secure: base.startsWith("https://"), sameSite: "lax" as const, path: "/api/auth/google", maxAge: 600 };
   res.cookies.set("evok_oauth_state", state, cookie);
-  if (adding || calendar) res.cookies.set("evok_oauth_mode", adding ? "add" : "calendar", cookie);
+  // D120: the calendar trip remembers which account asked, so the callback can insist on it.
+  if (adding || calendar) res.cookies.set("evok_oauth_mode", adding ? "add" : `calendar:${account!.id}`, cookie);
   else res.cookies.delete({ name: "evok_oauth_mode", path: "/api/auth/google" });
   return res;
 });

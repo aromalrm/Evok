@@ -986,6 +986,16 @@ function useCloseEmail(onClose: () => void, closing: boolean, setClosing: (v: bo
       // Closed some other way (a button, a swipe): take back the step this email added.
       if (mine && window.location.hash === EMAIL_HASH) {
         ownBack = true;
+        // When no other email opens to hear this step back, nothing would clear the flag, and the
+        // next email would ignore the person's first back gesture. Clear it once the step lands,
+        // after any email that did open has seen it (listeners run first, then this timeout).
+        const clear = () => {
+          window.removeEventListener("popstate", clear);
+          setTimeout(() => {
+            ownBack = false;
+          }, 0);
+        };
+        window.addEventListener("popstate", clear);
         window.history.back();
       }
     };

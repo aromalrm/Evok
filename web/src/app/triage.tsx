@@ -83,6 +83,16 @@ const byRank = (a: FeedItem, b: FeedItem) =>
 
 const isLow = (i: FeedItem) => i.rank !== null && i.rank.score < LOW_PRIORITY_BELOW;
 
+/** Adding another Gmail account stopped: what the person sees in their inbox (M10). */
+const ACCOUNT_ERRORS: Record<string, string> = {
+  denied: "Adding the account was cancelled.",
+  state_mismatch: "That took too long. Add the account again.",
+  missing_scope: "Tick the Gmail box on Google's screen to add the account.",
+  no_refresh_token: "Google didn't allow offline access. Add the account again.",
+  account_in_use: "That Gmail account is already connected to another Evok account.",
+  too_many_accounts: "You've connected the most Gmail accounts allowed during the beta.",
+};
+
 export function Triage({
   me,
   onSignOut,
@@ -128,13 +138,20 @@ export function Triage({
     [onFatalError, setToastMessage],
   );
   // D120: back from Google's calendar permission: send the answer that was tapped before leaving.
+  // Also back from adding a Gmail account that didn't go through: the person stays in their inbox.
   useEffect(() => {
-    const result = new URLSearchParams(window.location.search).get("calendar");
-    if (!result) return;
+    const params = new URLSearchParams(window.location.search);
+    const accountError = params.get("account_error");
+    const result = params.get("calendar");
+    if (!result && !accountError) return;
     window.history.replaceState(null, "", "/");
+    if (accountError) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the redirect URL
+      return setToastMessage((Object.hasOwn(ACCOUNT_ERRORS, accountError) && ACCOUNT_ERRORS[accountError]) || "Couldn't add that account. Try again.");
+    }
     const pending = takePendingAnswer();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the redirect URL
-    if (result !== "connected") return setToastMessage("Evok needs calendar access to answer invites.");
+    if (result === "wrong_account") return setToastMessage("Pick the Google account the invite came to, then try again.");
+    if (result !== "connected") return setToastMessage(result === "denied" ? "Evok needs calendar access to answer invites." : "Couldn't connect the calendar. Try again.");
     if (!pending) return setToastMessage("Calendar connected. You can answer invites now.");
     sendAnswer(pending)
       .then((st) =>
@@ -303,7 +320,9 @@ export function Triage({
         const local = [...localLater.values()].filter((i) => !fromServer.some((s) => s.id === i.id));
         setLater([...fromServer, ...local]);
       })
-      .catch((err) => (navigator.onLine ? onError(err) : undefined));
+      // At startup the list only fills the To-do count; a failure there must not take over the
+      // inbox. On the To-do tab itself the person is looking at it, so they hear about it.
+      .catch((err) => (navigator.onLine && tab === "later" ? onError(err) : undefined));
   }, [tab, queue, onError, localLater]);
 
   // D86: tasks load with the app (for the To-do count) and again each time To-do opens.

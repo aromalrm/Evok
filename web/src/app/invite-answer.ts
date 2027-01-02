@@ -7,7 +7,9 @@ export type { Answer, InviteStatus };
 
 export const ANSWER_LABEL: Record<Answer, string> = { accepted: "Yes", tentative: "Maybe", declined: "No" };
 
-export type PendingAnswer = { accountId: string; uid: string; answer: Answer; title: string };
+/** Which invite: the account it came to, its UID and, for one meeting of a series, which one. */
+export type InviteRef = { accountId: string; uid: string; recurrenceId: string | null };
+export type PendingAnswer = InviteRef & { answer: Answer; title: string };
 const KEY = "evok:invite-answer";
 
 /**
@@ -16,26 +18,28 @@ const KEY = "evok:invite-answer";
  * request is dropped so the next view asks again.
  */
 const statuses = new Map<string, Promise<InviteStatus>>();
-const keyOf = (accountId: string, uid: string) => `${accountId}\n${uid}`;
+const keyOf = (r: InviteRef) => `${r.accountId}\n${r.uid}\n${r.recurrenceId ?? ""}`;
 
-export function readStatus(accountId: string, uid: string): Promise<InviteStatus> {
-  const key = keyOf(accountId, uid);
+export function readStatus(ref: InviteRef): Promise<InviteStatus> {
+  const key = keyOf(ref);
   let p = statuses.get(key);
   if (!p) {
-    p = api<InviteStatus>(`/api/invite?${new URLSearchParams({ accountId, uid })}`);
+    const q = new URLSearchParams({ accountId: ref.accountId, uid: ref.uid });
+    if (ref.recurrenceId) q.set("recurrenceId", ref.recurrenceId);
+    p = api<InviteStatus>(`/api/invite?${q}`);
     statuses.set(key, p);
     p.catch(() => statuses.get(key) === p && statuses.delete(key));
   }
   return p;
 }
 
-export async function sendAnswer(p: Omit<PendingAnswer, "title">): Promise<InviteStatus> {
+export async function sendAnswer(p: InviteRef & { answer: Answer }): Promise<InviteStatus> {
   const status = await api<InviteStatus>("/api/invite", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accountId: p.accountId, uid: p.uid, answer: p.answer }),
+    body: JSON.stringify({ accountId: p.accountId, uid: p.uid, recurrenceId: p.recurrenceId, answer: p.answer }),
   });
-  statuses.set(keyOf(p.accountId, p.uid), Promise.resolve(status));
+  statuses.set(keyOf(p), Promise.resolve(status));
   return status;
 }
 
@@ -61,7 +65,8 @@ export function takePendingAnswer(): PendingAnswer | null {
     const v = raw ? (JSON.parse(raw) as Partial<PendingAnswer>) : null;
     if (!v || typeof v.accountId !== "string" || typeof v.uid !== "string" || typeof v.title !== "string") return null;
     if (v.answer !== "accepted" && v.answer !== "tentative" && v.answer !== "declined") return null;
-    return { accountId: v.accountId, uid: v.uid, answer: v.answer, title: v.title.slice(0, 200) };
+    const recurrenceId = typeof v.recurrenceId === "string" ? v.recurrenceId : null;
+    return { accountId: v.accountId, uid: v.uid, recurrenceId, answer: v.answer, title: v.title.slice(0, 200) };
   } catch {
     return null;
   }
