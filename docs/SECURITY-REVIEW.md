@@ -373,3 +373,7 @@ Scope: `server/sync/cooldown.ts` (strike reset after an hour), `server/sync/jobs
 - The label arrays from Gmail are stored as they are, as before. State is recomputed by a fixed SQL rule with no user text in it.
 - Deleting stale message rows is limited to the thread being upserted. Their rankings and tasks go with them (cascade), as a full resync already did.
 - Stopping after a refusal lowers load on Google. It can't hide an error, because the refusal is rethrown and still starts the cool-down.
+
+## D123: To-do order
+
+- There are no new inputs. The "moved at" time is read from the user's own actions rows, through the same account-scoped query as before. Nothing else is exposed.
