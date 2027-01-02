@@ -3,6 +3,8 @@
 import { AttachButton, AttachmentList, FILE_ERRORS, sendInit, useAttachments } from "./attach";
 import { RecipientField } from "./recipients";
 import { useEscape } from "./use-escape";
+import { BackArrow, DiscardSheet } from "./discard-sheet";
+import { useBackStep } from "./use-back-step";
 import { SenderAvatar } from "./sender-avatar";
 import { appendWords, useDictation } from "@/lib/dictation";
 import { Alien } from "./alien";
@@ -632,8 +634,6 @@ export function FullEmail({
 
 /** A new email from scratch (D61). Nothing is sent until the user taps Send. */
 const COMPOSE_HASH = "#compose";
-/** Set while this screen takes back its own history step, so that step isn't read as "back". */
-let composeOwnBack = false;
 
 export function NewEmail({
   accounts,
@@ -672,10 +672,6 @@ export function NewEmail({
   // D124: leaving is easy, as on Netflix or Spotify: the back arrow, the phone's back gesture or
   // Esc. With something typed, Evok asks first in its own sheet, and Esc there keeps editing.
   const [askDiscard, setAskDiscard] = useState(false);
-  const live = useRef({ dirty, sending, onClose });
-  useEffect(() => {
-    live.current = { dirty, sending, onClose };
-  });
   const close = () => {
     if (sending) return;
     if (askDiscard) return setAskDiscard(false);
@@ -683,51 +679,16 @@ export function NewEmail({
     onClose();
   };
   useEscape(close);
-  useEffect(() => {
-    // One step in the browser's history (#compose), so the back gesture closes this screen and not
-    // the inbox under it.
-    let mine = window.location.hash !== COMPOSE_HASH;
-    if (mine) window.history.pushState(null, "", COMPOSE_HASH);
-    const onPop = () => {
-      if (composeOwnBack) {
-        // An earlier mount took back its step after this one opened: add this one's own.
-        composeOwnBack = false;
-        if (window.location.hash !== COMPOSE_HASH) {
-          window.history.pushState(null, "", COMPOSE_HASH);
-          mine = true;
-        }
-        return;
-      }
-      if (window.location.hash === COMPOSE_HASH) return;
-      const { dirty, sending, onClose } = live.current;
-      if (sending || dirty) {
-        // Stay: put the step back, and ask when there is a draft to lose.
-        window.history.pushState(null, "", COMPOSE_HASH);
-        mine = true;
-        if (!sending) setAskDiscard(true);
-        return;
-      }
-      mine = false;
-      onClose();
-    };
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      // Closed with the arrow, after sending, or by Discard: take back the step this screen added.
-      if (mine && window.location.hash === COMPOSE_HASH) {
-        composeOwnBack = true;
-        // With nothing listening, clear the flag once the step lands (as the email view does).
-        const clear = () => {
-          window.removeEventListener("popstate", clear);
-          setTimeout(() => {
-            composeOwnBack = false;
-          }, 0);
-        };
-        window.addEventListener("popstate", clear);
-        window.history.back();
-      }
-    };
-  }, []);
+  // One step in the browser's history (#compose), so the back gesture closes this screen and not
+  // the inbox under it; with a draft it asks first and stays.
+  useBackStep(true, COMPOSE_HASH, () => {
+    if (sending) return false;
+    if (dirty) {
+      setAskDiscard(true);
+      return false;
+    }
+    onClose();
+  });
 
   const send = async () => {
     setSending(true);
@@ -787,17 +748,7 @@ export function NewEmail({
         }
       >
         <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3 sm:px-6 sm:pt-5">
-          <button
-            onClick={close}
-            disabled={sending}
-            aria-label="Back"
-            title="Back"
-            className="-ml-1 grid size-11 place-items-center rounded-full text-zinc-700 transition-colors hover:bg-zinc-200/70 active:scale-95 disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            <svg aria-hidden viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M15 5l-7 7 7 7" />
-            </svg>
-          </button>
+          <BackArrow onClick={close} disabled={sending} />
           <h2 className="text-base font-bold">New email</h2>
           <button
             onClick={send}
@@ -911,27 +862,14 @@ export function NewEmail({
           <TalkButton voice={voice} disabled={sending} />
         </div>
         {askDiscard && (
-          <div className="absolute inset-0 z-10 flex items-end justify-center bg-ink/40 p-3 backdrop-blur-[2px] sm:items-center sm:rounded-[2rem]">
-            <div role="alertdialog" aria-modal aria-labelledby="discard-title" className="pb-safe-3 w-full max-w-sm rounded-[1.75rem] bg-paper p-5 shadow-float dark:bg-zinc-900">
-              <h3 id="discard-title" className="text-lg font-bold">Discard this email?</h3>
-              <p className="mt-1 text-[0.9375rem] text-zinc-500">What you wrote won&apos;t be saved.</p>
-              <div className="mt-5 flex flex-col gap-2">
-                <button
-                  autoFocus
-                  onClick={() => {
-                    setAskDiscard(false);
-                    onClose();
-                  }}
-                  className="btn-cherry w-full py-3 text-[0.9375rem]"
-                >
-                  Discard
-                </button>
-                <button onClick={() => setAskDiscard(false)} className="w-full rounded-full py-3 text-[0.9375rem] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                  Keep editing
-                </button>
-              </div>
-            </div>
-          </div>
+          <DiscardSheet
+            what="email"
+            onDiscard={() => {
+              setAskDiscard(false);
+              onClose();
+            }}
+            onKeep={() => setAskDiscard(false)}
+          />
         )}
       </div>
     </div>
@@ -1013,8 +951,6 @@ function TalkButton({
 }
 
 const EMAIL_HASH = "#email";
-/** Set while Evok itself steps back past an email's history entry, so that step doesn't close anything. */
-let ownBack = false;
 
 /**
  * D116: one way to close an open email, whichever way the person closes it: the Back button,
@@ -1038,23 +974,11 @@ function useCloseEmail(onClose: () => void, closing: boolean, setClosing: (v: bo
     setTimeout(() => closeRef.current(), 170);
   }, [setClosing]);
 
+  // One step in the browser's history (#email), shared with the other screens (D127).
+  useBackStep(true, EMAIL_HASH, () => {
+    close();
+  });
   useEffect(() => {
-    // The step is marked in the address (#email): Next.js keeps its own data in each history
-    // entry and folds a same-address step into the current one, so a plain step would be lost.
-    let mine = window.location.hash !== EMAIL_HASH;
-    if (mine) window.history.pushState(null, "", EMAIL_HASH);
-    const onPop = () => {
-      if (ownBack) {
-        ownBack = false;
-        // The email before this one took its step back after this one opened: add this one's own.
-        if (window.location.hash !== EMAIL_HASH) {
-          window.history.pushState(null, "", EMAIL_HASH);
-          mine = true;
-        }
-        return;
-      }
-      if (window.location.hash !== EMAIL_HASH) close();
-    };
     // Escape closes the email, but not while typing (a field handles its own Escape).
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -1062,27 +986,8 @@ function useCloseEmail(onClose: () => void, closing: boolean, setClosing: (v: bo
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       close();
     };
-    window.addEventListener("popstate", onPop);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      window.removeEventListener("keydown", onKey);
-      // Closed some other way (a button, a swipe): take back the step this email added.
-      if (mine && window.location.hash === EMAIL_HASH) {
-        ownBack = true;
-        // When no other email opens to hear this step back, nothing would clear the flag, and the
-        // next email would ignore the person's first back gesture. Clear it once the step lands,
-        // after any email that did open has seen it (listeners run first, then this timeout).
-        const clear = () => {
-          window.removeEventListener("popstate", clear);
-          setTimeout(() => {
-            ownBack = false;
-          }, 0);
-        };
-        window.addEventListener("popstate", clear);
-        window.history.back();
-      }
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [close]);
   return close;
 }
